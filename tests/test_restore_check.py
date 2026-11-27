@@ -1,4 +1,4 @@
-"""The monthly restore test's checks on a copy (item 90, D-205), against real PostgreSQL.
+"""The monthly restore test's checks on a copy (item 90, D-206), against real PostgreSQL.
 
 Two scratch databases stand in for production and its restored copy:
 "production" is migrated to head by the real release step
@@ -9,7 +9,10 @@ Both are read as a throwaway app login made by the real `ensure_app_login`,
 and both are dropped afterwards, so the shared database is never touched.
 
 A faithful copy passes; each check is then broken on purpose in the copy and
-seen to fail by name. The pure rules beside them are tested at their edges.
+seen to fail by name, in a latest-moment month and, where the rule differs,
+in a random-moment one (D2). Every table is classified for the 1% rule (D1).
+Every statement is cut to the run's time. The pure rules beside them are
+tested at their edges.
 """
 
 import os
@@ -25,7 +28,7 @@ from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from app.core.deadline import Deadline
+from app.core.deadline import Deadline, DeadlinePassed
 from app.db import restore_check
 from app.db.restore_check import (
     SETTLE,
@@ -33,6 +36,7 @@ from app.db.restore_check import (
     database_problems,
     expected_rights,
     image_heads,
+    image_revisions,
     setting_problems,
     target_problems,
     version_at_least,
@@ -40,6 +44,7 @@ from app.db.restore_check import (
 from app.db.restore_copy import Copy
 from app.db.roles import ensure_app_login
 from app.modules.admin.models.admin_action import AdminAction
+from app.modules.safety.takedown_models import Takedown
 from tests.factories import create_account
 from tests.modules.test_app_role import KEPT, SEALED
 from tests.owner import owner_engine
@@ -47,6 +52,77 @@ from tests.owner import owner_engine
 ROOT = Path(__file__).resolve().parents[1]
 CREATORS = 20
 RESTORED_AT = datetime.now(UTC) + timedelta(hours=1)
+# D1: every table, by whether a row of it can be deleted. "sealed": nothing
+# may change it (item 97's SEALED); "kept": the app's login holds no DELETE
+# on it (takedowns, item 52; the one migration-version row); "deletes": the
+# login may delete its rows, so production may since hold far fewer than the
+# copy and only the lower bound applies. A table not listed here fails
+# test_every_table_is_classified_for_the_one_percent_rule.
+CLASSES = {
+    "sealed": {
+        "admin_action",
+        "deal_feedback",
+        "deal_note",
+        "deal_record_checkpoint",
+        "deal_record_entry",
+        "deal_record_timestamp",
+        "dispute_event",
+    },
+    "kept": {"alembic_version", "takedown"},
+    "deletes": {
+        "account",
+        "account_attribution",
+        "account_block",
+        "account_phone_change",
+        "agent_token",
+        "application",
+        "auth_session",
+        "barter_shipment",
+        "brand",
+        "brand_domain",
+        "brand_invite",
+        "brand_member",
+        "campaign",
+        "campaign_alert",
+        "campaign_alert_send",
+        "campaign_brief_draft",
+        "campaign_deliverable",
+        "campaign_embedding",
+        "city_rate_report",
+        "connected_account",
+        "connection_attempt",
+        "content_draft",
+        "creator",
+        "creator_channel",
+        "creator_embedding",
+        "creator_list",
+        "creator_list_entry",
+        "creator_package",
+        "creator_upi",
+        "creator_upi_change",
+        "data_export",
+        "deal_memo",
+        "deliverable_proof",
+        "device_token",
+        "dispute",
+        "invite_code",
+        "memo_deliverable",
+        "notification",
+        "notification_preference",
+        "otp_challenge",
+        "passkey",
+        "passkey_challenge",
+        "passkey_reset",
+        "payment_status",
+        "platform_deletion_request",
+        "proof_file",
+        "proof_file_reading",
+        "quote_offer",
+        "report",
+        "step_up_challenge",
+        "totp_factor",
+    },
+}
 
 
 def owner_url(database: str) -> str:
@@ -131,13 +207,23 @@ def as_login(login: tuple[str, str], database: str) -> str:
     )
 
 
-def problems(production: str, copy: str, login: tuple[str, str]) -> list[str]:
+def problems(
+    production: str,
+    copy: str,
+    login: tuple[str, str],
+    *,
+    latest: bool = True,
+    deadline: Deadline | None = None,
+    copy_login: tuple[str, str] | None = None,
+) -> list[str]:
     return database_problems(
         as_login(login, production),
-        as_login(login, copy),
+        as_login(copy_login or login, copy),
         cutoff=RESTORED_AT - SETTLE,
         heads=image_heads(),
-        deadline=Deadline(600),
+        revisions=image_revisions(),
+        latest=latest,
+        deadline=deadline or Deadline(600),
     )
 
 
@@ -162,21 +248,62 @@ def add_accounts(copy: str, count: int, **fields: object) -> None:
         engine.dispose()
 
 
+def older_revision() -> tuple[str, str]:
+    (head,) = image_heads()
+    script = restore_check.ScriptDirectory.from_config(restore_check.alembic_config())
+    older = script.get_revision(head).down_revision
+    assert isinstance(older, str)
+    return head, older
+
+
+class Stepped:
+    """A monotonic clock that moves `step` seconds each time it is read."""
+
+    def __init__(self, step: float) -> None:
+        self.now = 0.0
+        self.step = step
+
+    def __call__(self) -> float:
+        found = self.now
+        self.now += self.step
+        return found
+
+
 # --- against real copies ------------------------------------------------------------------
 
 
 def test_a_faithful_copy_passes_every_check(production, copy, login):
     assert problems(production, copy, login) == []
+    assert problems(production, copy, login, latest=False) == []
 
 
-def test_a_copy_at_an_older_migration_fails(production, copy, login):
-    (head,) = image_heads()
-    script = restore_check.ScriptDirectory.from_config(restore_check.alembic_config())
-    older = script.get_revision(head).down_revision
+def test_a_copy_at_an_older_migration_fails_in_a_latest_moment_month(
+    production, copy, login
+):
+    head, older = older_revision()
     break_copy(copy, f"UPDATE alembic_version SET version_num = '{older}'")  # noqa: S608 - a revision id from the scripts
 
     assert problems(production, copy, login) == [
         f"migration: copy at {older}, image at {head}"
+    ]
+
+
+def test_a_copy_at_an_older_migration_passes_in_a_random_moment_month(
+    production, copy, login
+):
+    _, older = older_revision()
+    break_copy(copy, f"UPDATE alembic_version SET version_num = '{older}'")  # noqa: S608 - a revision id from the scripts
+
+    assert problems(production, copy, login, latest=False) == []
+
+
+def test_a_copy_at_a_revision_this_image_never_had_fails_in_any_month(
+    production, copy, login
+):
+    break_copy(copy, "UPDATE alembic_version SET version_num = 'deadbeef0000'")
+
+    assert problems(production, copy, login, latest=False) == [
+        "migration: copy at deadbeef0000, not a revision of this image"
     ]
 
 
@@ -192,6 +319,7 @@ def test_a_copy_without_dbos_schema_fails(production, copy, login):
     assert problems(production, copy, login) == ["dbos: schema missing"]
 
 
+@pytest.mark.parametrize("latest", [True, False], ids=["latest", "random"])
 @pytest.mark.parametrize(
     "change",
     [
@@ -201,7 +329,7 @@ def test_a_copy_without_dbos_schema_fails(production, copy, login):
     ],
     ids=["altered", "removed"],
 )
-def test_a_sealed_row_altered_or_removed_fails(production, copy, login, change):
+def test_a_sealed_row_altered_or_removed_fails(production, copy, login, change, latest):
     break_copy(
         copy,
         "ALTER TABLE admin_action DISABLE TRIGGER USER",
@@ -209,9 +337,55 @@ def test_a_sealed_row_altered_or_removed_fails(production, copy, login, change):
         "ALTER TABLE admin_action ENABLE TRIGGER USER",
     )
 
-    assert problems(production, copy, login) == [
+    assert problems(production, copy, login, latest=latest) == [
         "sealed: admin_action differs from production"
     ]
+
+
+def test_sealed_rows_in_another_order_on_disk_still_match(production, copy, login):
+    """The first row deleted and put back, so it is read last; the hashes are sorted."""
+    break_copy(
+        copy,
+        "CREATE TEMP TABLE kept AS SELECT * FROM admin_action"
+        " WHERE id = (SELECT id FROM admin_action ORDER BY ctid LIMIT 1)",
+        "ALTER TABLE admin_action DISABLE TRIGGER USER",
+        "DELETE FROM admin_action WHERE id = (SELECT id FROM kept)",
+        "INSERT INTO admin_action SELECT * FROM kept",
+        "ALTER TABLE admin_action ENABLE TRIGGER USER",
+    )
+
+    assert problems(production, copy, login) == []
+
+
+def test_a_sealed_row_production_made_after_the_cut_off_is_not_compared(
+    production, copy, login
+):
+    later = as_owner(production)
+    try:
+        with later.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO admin_action (admin_account_id, action, note, created_at)"
+                    " SELECT admin_account_id, action, 'later', :at FROM admin_action LIMIT 1"
+                ),
+                {"at": RESTORED_AT + timedelta(days=1)},
+            )
+    finally:
+        later.dispose()
+
+    assert problems(production, copy, login) == []
+
+
+def test_a_sealed_column_the_copy_lacks_fails_only_in_a_latest_moment_month(
+    production, copy, login
+):
+    """A random-moment copy may predate a column; the hash covers the columns both hold."""
+    break_copy(copy, "ALTER TABLE admin_action DROP COLUMN note")
+
+    assert problems(production, copy, login) == [
+        "sealed: admin_action has other columns than production"
+    ]
+    assert problems(production, copy, login, latest=False) == []
 
 
 def test_rows_lost_in_the_copy_fail(production, copy, login):
@@ -225,26 +399,69 @@ def test_rows_lost_in_the_copy_fail(production, copy, login):
     ]
 
 
-def test_over_one_percent_more_rows_than_production_fails(production, copy, login):
-    add_accounts(copy, 2)
-
-    assert problems(production, copy, login) == [
-        f"rows: account has {CREATORS + 3} in the copy, over 1% more than {CREATORS + 1}"
-    ]
-
-
-def test_rows_made_after_the_cut_off_are_not_compared(production, copy, login):
-    add_accounts(copy, 2, created_at=RESTORED_AT)
+def test_more_rows_than_production_pass_where_rows_are_deleted(production, copy, login):
+    """D1: production may have deleted any number of accounts' rows since."""
+    add_accounts(copy, 5)
 
     assert problems(production, copy, login) == []
 
 
-def test_a_table_missing_from_the_copy_fails(production, copy, login):
-    break_copy(copy, "DROP TABLE creator_embedding")
+def test_over_one_percent_more_rows_fail_where_nothing_is_deleted(
+    production, copy, login
+):
+    engine = as_owner(copy)
+    try:
+        with Session(engine) as db:
+            owner = create_account(db, "admin")
+            moment = datetime.now(UTC)
+            db.add(
+                Takedown(
+                    subject_kind="brand",
+                    subject_id=owner.id,
+                    owner_account_id=owner.id,
+                    basis="court_order",
+                    issued_by="Madras High Court",
+                    order_reference="WP 1234 of 2026",
+                    reference_sealed=False,
+                    preserved={},
+                    withheld_at=moment,
+                    withheld_by_account_id=owner.id,
+                    received_at=moment,
+                    due_at=moment + timedelta(hours=3),
+                )
+            )
+            db.commit()
+    finally:
+        engine.dispose()
 
     assert problems(production, copy, login) == [
-        "rows: creator_embedding missing from the copy"
+        "rows: takedown has 1 in the copy, over 1% more than 0"
     ]
+
+
+def test_rows_made_after_the_cut_off_are_not_compared(production, copy, login):
+    break_copy(
+        copy,
+        "DELETE FROM account WHERE id = (SELECT id FROM account WHERE role = 'creator' ORDER BY id LIMIT 1)",
+    )
+    add_accounts(copy, 1, created_at=RESTORED_AT)
+
+    assert problems(production, copy, login) == [
+        f"rows: account has {CREATORS} in the copy, {CREATORS + 1} in production"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("latest", "found"),
+    [(True, ["rows: creator_embedding missing from the copy"]), (False, [])],
+    ids=["latest", "random"],
+)
+def test_a_table_missing_from_the_copy_fails_only_in_a_latest_moment_month(
+    production, copy, login, latest, found
+):
+    break_copy(copy, "DROP TABLE creator_embedding")
+
+    assert problems(production, copy, login, latest=latest) == found
 
 
 @pytest.mark.parametrize(
@@ -273,6 +490,102 @@ def test_a_login_with_powers_of_its_own_fails(production, copy, login):
             connection.execute(text(f"ALTER ROLE {login[0]} NOCREATEDB"))
 
     assert found == ["rights: the login has powers of its own or is not app_writer"]
+
+
+@pytest.mark.parametrize(
+    ("latest", "found"),
+    [
+        (True, ["database: the copy refused the app's login"]),
+        (
+            False,
+            [
+                "database: the copy refused the app's login. This copy is of a random"
+                " moment, so it keeps the password from then: if APP_DATABASE_PASSWORD"
+                " was changed after the restore moment, this is that known case;"
+                " otherwise the restore is broken"
+            ],
+        ),
+    ],
+    ids=["latest", "random"],
+)
+def test_a_copy_that_refuses_the_login_s_password_fails_and_names_the_known_case(
+    production, copy, login, latest, found
+):
+    old_password = (login[0], secrets.token_hex(20))
+
+    assert (
+        problems(production, copy, login, latest=latest, copy_login=old_password) == found
+    )
+
+
+def test_a_copy_that_cannot_be_reached_otherwise_says_so(production, login):
+    assert problems(production, "restore_check_no_such_copy", login, latest=False) == [
+        "database: could not connect to the copy (OperationalError)"
+    ]
+
+
+# --- the run's time limit, statement by statement ---------------------------------------------
+
+
+def test_the_checks_stop_once_the_run_s_time_is_spent(production, copy, login):
+    """Each read of the clock moves it 60 s: the limit passes between statements."""
+    with pytest.raises(DeadlinePassed):
+        problems(production, copy, login, deadline=Deadline(600, Stepped(60)))
+
+
+def test_each_statement_is_cut_to_the_time_left(production):
+    engine = as_owner(production)
+    try:
+        with engine.connect() as connection:
+            found = restore_check._run(
+                connection,
+                Deadline(2.5, lambda: 0.0),
+                "SELECT current_setting('statement_timeout')",
+            ).scalar()
+    finally:
+        engine.dispose()
+
+    assert found == "2500ms"
+
+
+def test_a_statement_the_limit_cuts_reads_as_the_time_limit(
+    production, copy, login, monkeypatch
+):
+    def slow(connection, deadline):
+        restore_check._run(connection, deadline, "SELECT pg_sleep(30)")
+        return []
+
+    monkeypatch.setattr(restore_check, "extension_problems", slow)
+
+    with pytest.raises(DeadlinePassed):
+        problems(production, copy, login, deadline=Deadline(3))
+
+
+# --- every table classified (D1) --------------------------------------------------------------
+
+
+def test_every_table_is_classified_for_the_one_percent_rule(production):
+    engine = as_owner(production)
+    try:
+        with engine.connect() as connection:
+            tables = set(
+                connection.execute(
+                    text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+                ).scalars()
+            )
+    finally:
+        engine.dispose()
+    classified = set().union(*CLASSES.values())
+
+    assert len(tables) >= 50
+    assert tables == classified, (tables - classified, classified - tables)
+    for kind, names in CLASSES.items():
+        for table in names:
+            deletes = expected_rights(table)[3]
+            assert deletes is (kind == "deletes"), table
+            assert (table not in restore_check.NEVER_DELETED) is (kind == "deletes"), (
+                table
+            )
 
 
 # --- the pure rules -------------------------------------------------------------------------
@@ -308,25 +621,28 @@ def test_pgvector_must_be_0_8_2_or_later(found, ok):
 
 
 @pytest.mark.parametrize(
-    ("production", "copy", "problem"),
+    ("production", "copy", "deletes", "problem"),
     [
-        (0, 0, None),
-        (100, 100, None),
-        (100, 101, None),
-        (100, 102, "rows: t has 102 in the copy, over 1% more than 100"),
-        (100, 99, "rows: t has 99 in the copy, 100 in production"),
-        (0, 1, "rows: t has 1 in the copy, over 1% more than 0"),
+        (0, 0, False, None),
+        (100, 100, False, None),
+        (100, 101, False, None),
+        (100, 102, False, "rows: t has 102 in the copy, over 1% more than 100"),
+        (0, 1, False, "rows: t has 1 in the copy, over 1% more than 0"),
+        (100, 99, False, "rows: t has 99 in the copy, 100 in production"),
+        (100, 500, True, None),
+        (0, 1, True, None),
+        (100, 99, True, "rows: t has 99 in the copy, 100 in production"),
     ],
 )
-def test_the_copy_holds_production_s_rows_and_at_most_one_percent_more(
-    production, copy, problem
+def test_the_copy_holds_production_s_rows_and_at_most_one_percent_more_where_kept(
+    production, copy, deletes, problem
 ):
-    assert count_problem("t", production, copy) == problem
+    assert count_problem("t", production, copy, deletes=deletes) == problem
 
 
 def made(**overrides: object) -> Copy:
     fields: dict[str, object] = {
-        "identifier": "nicheconnect-production-restore-check-20261201-0230",
+        "identifier": "nicheconnect-production-restore-check-20261201-0230-0a1b",
         "host": "copy.internal",
         "port": 5432,
         "public": False,
@@ -371,5 +687,16 @@ def test_a_copy_that_is_public_unencrypted_protected_or_backed_up_fails(
         ),
     ],
 )
-def test_a_restore_over_an_hour_or_over_five_minutes_lost_fails(rto, rpo, found):
-    assert target_problems(rto, rpo) == found
+def test_a_restore_over_an_hour_or_over_five_minutes_lost_fails_once_rpo_counts(
+    rto, rpo, found
+):
+    assert target_problems(rto, rpo, rpo_report_only=False) == found
+
+
+def test_while_rpo_is_report_only_only_the_restore_time_fails():
+    """D3: the first three runs record the loss; a later decision sets its threshold."""
+    assert restore_check.RPO_REPORT_ONLY is True
+    assert target_problems(timedelta(0), timedelta(minutes=50)) == []
+    assert target_problems(timedelta(hours=2), timedelta(minutes=50)) == [
+        "target: restore took 7200 s, over 3600"
+    ]
