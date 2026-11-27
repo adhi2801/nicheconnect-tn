@@ -20,7 +20,7 @@ from alembic.config import Config
 from dbos import DBOS
 
 from app.core.config import settings
-from app.core.jobs import DBOS_SCHEMA
+from app.core.dbos_schema import DBOS_SCHEMA
 from app.db.roles import APP_WRITER, ensure_app_login
 from app.db.session import engine
 
