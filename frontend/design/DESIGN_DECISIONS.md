@@ -62,3 +62,10 @@ Started 27 November 2026. Earlier choices he made in sessions before this file e
 - His words: "brands side of the web looks empty...it also needs dashboard to view the information about ongoing campaign and about the engagement of the reels and insights if the reel that colabed with the creator....it should be very interactable and looks very professional and aesthetic"
 - What it means: the brand's Campaigns page and a campaign page (overview, creators and collaborations, and insights of the posts: engagement, with a click-through for each post) are built next, interactive, in the merged look. The brand's Today gets the same switchable insights and a guided first-steps card in place of an empty look.
 - Data limit unchanged (HD-008): numbers are what the creators' screenshots said, labelled so; engagement is calculated from them and says it is.
+
+## HD-010: The dashboards and the brand's campaign pages are approved, and become the frontend on main
+
+- Date: 2026-11-28
+- His words: "localhost 3200 is perfect lets fix it.....push that to the git and let that be updated frontend as of now"
+- What it means: approved as shown in the sample-data preview: the creator's and the brand's Today, and the brand's Campaigns and campaign page (Overview, Creators, Insights). They go to `main` now (main's D-204: straight to `main` once the gates and the independent review have passed).
+- Not approved yet, so not claimed: Home in the new look (asked twice, no answer yet), creating a campaign, and the creator's own view of a campaign.
