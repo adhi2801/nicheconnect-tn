@@ -34,8 +34,12 @@ Locks, in the order every path takes them, so nothing can wait in a circle
 (40P01 would be a 500): the brand's phone (the login's advisory lock), then
 the creator's row, then the offer's row. Erasing a creator takes their
 phone, their row, then their applications and offers; sending takes the
-creator's row, then the number's advisory lock. Every refusal after a lock
-rolls back before it raises.
+creator's row, then the number's advisory lock; asking for the code takes
+the brand's phone, then the number's lock; "stop these" takes the number's
+lock, then the link's offer, then the creator's other waiting offers to
+that number, oldest id first. Nothing takes the number's lock and then
+waits for the brand's phone, so the three never wait in a circle. Every
+refusal after a lock rolls back before it raises.
 """
 
 import logging
@@ -106,6 +110,7 @@ from app.modules.notifications import service as notifications
 from app.modules.profiles import brand_name_service
 from app.modules.profiles.exceptions import EmailTaken, MustBeAnAdult
 from app.modules.profiles.profile_service import is_adult
+from app.modules.safety import blocks
 
 logger = logging.getLogger(__name__)
 
@@ -475,31 +480,104 @@ def link_notice() -> str:
     return notices.LINK_PAGE_NOTICE
 
 
-def request_code(db: Session, token: str, now: datetime) -> login.PendingOtp:
+@dataclass(frozen=True)
+class CodeRequest:
+    """What asking for the code answers: when the code expires, and the code
+    to deliver, or None when nothing may be sent to that number."""
+
+    expires_at: datetime
+    to_deliver: login.PendingOtp | None
+
+
+def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
     """A code to the offer's number, through the login's own code and caps.
 
-    Raises DirectOfferNotFound, the ended errors, and OtpSendLimitReached.
+    The brand's phone is locked first, as login locks it, then the number's
+    lock, the one "stop these" holds while it ends the offers: so a stop
+    landing at the same moment is either seen here, and the code refused, or
+    waits until the code is made. Under it, any stop from this creator to
+    this number refuses the code (DirectOfferStopped), whether it ended this
+    offer or only another of theirs to the number.
+
+    An account on the number blocked from or by the creator (item 59) is
+    sent nothing, and the answer is exactly as for any other number: the
+    code is still made and counted against the number's caps, so neither
+    the 202, nor its expiry, nor a later 429 tells the creator, who holds
+    the link too, that a block exists. Only its delivery is left out.
+
+    Raises DirectOfferNotFound, the ended errors, DirectOfferStopped and
+    OtpSendLimitReached.
     """
     view = _find_by_token(db, token)
     ensure_on()
     _ensure_waiting(db, view.offer, now)
     phone = cast("str", view.offer.recipient_phone)
-    return login.request_otp(db, phone, now)
+    login.lock_phone(db, phone)
+    _lock_number(db, view.offer.recipient_phone_hash)
+    if _stopped(db, view.offer.creator_id, view.offer.recipient_phone_hash):
+        db.rollback()
+        raise DirectOfferStopped()
+    blocked = _number_blocks_creator(db, phone, view.creator.account_id)
+    pending = login.request_otp(db, phone, now)
+    return CodeRequest(
+        expires_at=pending.expires_at, to_deliver=None if blocked else pending
+    )
+
+
+def _stopped(db: Session, creator_id: uuid.UUID, phone_hash: str) -> bool:
+    """Whether the number's holder said "stop these" to this creator. Asked
+    only under the number's lock."""
+    return (
+        db.scalar(
+            select(DirectOffer.id)
+            .where(
+                DirectOffer.creator_id == creator_id,
+                DirectOffer.recipient_phone_hash == phone_hash,
+                DirectOffer.status == "stopped",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _number_blocks_creator(
+    db: Session, phone: str, creator_account_id: uuid.UUID
+) -> bool:
+    """Whether an account on this number and the creator's have blocked each
+    other, either way (a block works both ways, item 59). One query."""
+    return (
+        db.scalar(
+            select(Account.id)
+            .where(
+                Account.phone == phone,
+                ~blocks.not_blocked(Account.id, creator_account_id),
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def stop(db: Session, token: str, now: datetime) -> None:
     """ "Stop these": this creator may send this number nothing more.
 
     No account is needed: the link proves the number's holder received it.
-    The offer ends as `stopped`, its number, name and terms erased; its
-    creator and the number's keyed hash stay, as the block, and nothing
-    else. Allowed on a waiting, withdrawn or expired offer; a second tap
-    changes nothing. Works whatever has become of the creator's account:
-    it is the number's holder's protection, not the creator's offer.
+    The offer ends as `stopped`, and so does every other offer from this
+    creator still waiting at this number, each one's number, name and terms
+    erased: "stop these" means all of them, not only the link tapped (the
+    independent review of 27 November 2026). The creator and the number's
+    keyed hash stay, as the block, and nothing else. Allowed on a waiting,
+    withdrawn or expired offer; a second tap changes nothing. Works whatever
+    has become of the creator's account: it is the number's holder's
+    protection, not the creator's offer. Other creators' offers to the
+    number are untouched: the block is this creator's (D-189).
 
-    The number's lock is taken first, the one every send to it takes, so a
-    send at the same moment either lands before the block or is refused by
-    it; then the offer's row. Works while the feature is off too. Raises
+    The number's lock is taken first, the one every send to it and every
+    code for it takes, so a send or a code at the same moment either lands
+    before the block (and a sent offer is ended by it) or is refused by it;
+    then the offer's row, then the creator's other waiting offers to the
+    number, oldest id first. Works while the feature is off too. Raises
     DirectOfferNotFound and DirectOfferAlreadyAccepted.
     """
     if not rules.is_link_token(token):
@@ -528,14 +606,35 @@ def stop(db: Session, token: str, now: datetime) -> None:
     if offer.status == "accepted":
         db.rollback()
         raise DirectOfferAlreadyAccepted()
-    if offer.status != "stopped":
-        _end(offer, "stopped", now)
-        # A block for good keeps only what it needs: who, and which number.
-        offer.deliverables = None
-        offer.deliverable_items = []
-        offer.fee_amount_paise = None
-        offer.extra_terms = None
+    # Every offer from this creator still waiting at this number, each read
+    # again under its lock: one an acceptance held and accepted meanwhile no
+    # longer matches, and stays the deal it became.
+    waiting = db.scalars(
+        select(DirectOffer)
+        .where(
+            DirectOffer.creator_id == offer.creator_id,
+            DirectOffer.recipient_phone_hash == phone_hash,
+            DirectOffer.status == "sent",
+            DirectOffer.id != offer.id,
+        )
+        .order_by(DirectOffer.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    for each in (offer, *waiting):
+        if each.status != "stopped":
+            _stop_one(each, now)
     db.commit()
+
+
+def _stop_one(offer: DirectOffer, now: datetime) -> None:
+    """End one offer as `stopped`. A block for good keeps only what it
+    needs: who, and which number."""
+    _end(offer, "stopped", now)
+    offer.deliverables = None
+    offer.deliverable_items = []
+    offer.fee_amount_paise = None
+    offer.extra_terms = None
 
 
 @dataclass(frozen=True)

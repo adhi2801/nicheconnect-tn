@@ -15,7 +15,12 @@ success, the rest clean domain errors, and a consistent final state.
   the number's advisory lock, either of which alone queues them (so no
   break of one lock alone can fail this test; each lock has its own above);
 - a "stop these" and a send to its number at once: the number's advisory
-  lock, which both take, and the send's check for a stop made under it.
+  lock, which both take, and the send's check for a stop made under it;
+  in the other order, the stop waits for the send and ends the offer it
+  sent, since a stop ends every offer that creator left waiting there;
+- a "stop these" and a code on that creator's other link to the number:
+  the number's lock, which the code takes too, and the code's check for a
+  stop made under it.
 """
 
 import threading
@@ -431,6 +436,133 @@ def test_a_send_waits_for_a_stop_to_its_number_and_is_refused_by_it(world, monke
                 .where(DirectOffer.creator_id == creator.id)
             )
             == 1
+        )
+
+
+def run_in_thread(results: dict[str, Any], name: str, work: Callable[[Any], Any]):
+    """Start `work(session)` on a thread of its own; its answer or its error
+    lands in `results[name]`."""
+
+    def run() -> None:
+        with SessionLocal() as session:
+            try:
+                results[name] = work(session)
+            except Exception as exc:  # collected and asserted by the test
+                session.rollback()
+                results[name] = exc
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+
+
+def offers_from(creator: Creator, phone: str) -> list[str]:
+    with SessionLocal() as session:
+        return list(
+            session.scalars(
+                select(DirectOffer.status).where(
+                    DirectOffer.creator_id == creator.id,
+                    DirectOffer.recipient_phone_hash == rules.hash_recipient_phone(phone),
+                )
+            ).all()
+        )
+
+
+def test_a_stop_waits_for_a_send_to_its_number_and_ends_the_offer_it_sent(
+    world, monkeypatch
+):
+    """The other order of a stop racing a send: the send is held inside its
+    transaction, after the number's lock; a stop at one of the creator's
+    earlier links to that number must wait for it, then end the new offer
+    too, so no offer from that creator is left waiting at that number. A
+    stop that ended only the link tapped leaves the new one sent."""
+    creator, phone = world.creator(), world.number()
+    first = send(creator, phone)
+    sending, release = threading.Event(), threading.Event()
+    real_token = rules.new_link_token
+
+    def held_token() -> str:
+        sending.set()
+        release.wait(timeout=10)
+        return real_token()
+
+    monkeypatch.setattr(rules, "new_link_token", held_token)
+    results: dict[str, Any] = {}
+    sender = run_in_thread(
+        results,
+        "send",
+        lambda session: offers.send(
+            session, creator, terms(phone), NOW + timedelta(minutes=1)
+        ),
+    )
+    assert sending.wait(timeout=10)
+    stopper = run_in_thread(
+        results,
+        "stop",
+        lambda session: offers.stop(
+            session, first.link_token, NOW + timedelta(minutes=2)
+        ),
+    )
+    stopper.join(timeout=1)
+    stopped_while_held = not stopper.is_alive()
+    release.set()
+    sender.join(timeout=10)
+    stopper.join(timeout=10)
+
+    assert not stopped_while_held, results
+    assert isinstance(results["send"], offers.SentOffer), results
+    assert results["stop"] is None, results
+    assert sorted(offers_from(creator, phone)) == ["stopped", "stopped"]
+
+
+def test_a_code_waits_for_a_stop_to_its_number_and_is_refused_by_it(world, monkeypatch):
+    """A stop is held inside its transaction, after its locks; a code asked
+    for on the creator's other link to that number, started then, must wait
+    for it and find that offer stopped, never make a code beside it. Without
+    the number's lock in the code's path, the code is made while the stop is
+    held, and goes out after the holder said stop."""
+    creator, phone = world.creator(), world.number()
+    tapped, other = send(creator, phone), send(creator, phone)
+    stopping, release = threading.Event(), threading.Event()
+    real_end = offers._end
+
+    def held_end(offer, status, now):
+        real_end(offer, status, now)
+        if status == "stopped":
+            stopping.set()
+            release.wait(timeout=10)
+
+    monkeypatch.setattr(offers, "_end", held_end)
+    results: dict[str, Any] = {}
+    stopper = run_in_thread(
+        results, "stop", lambda session: offers.stop(session, tapped.link_token, NOW)
+    )
+    assert stopping.wait(timeout=10)
+    asker = run_in_thread(
+        results,
+        "code",
+        lambda session: offers.request_code(
+            session, other.link_token, NOW + timedelta(minutes=1)
+        ),
+    )
+    asker.join(timeout=1)
+    coded_while_held = not asker.is_alive()
+    release.set()
+    stopper.join(timeout=10)
+    asker.join(timeout=10)
+
+    assert not coded_while_held, results
+    assert results["stop"] is None, results
+    assert isinstance(results["code"], DirectOfferStopped), results
+    assert sorted(offers_from(creator, phone)) == ["stopped", "stopped"]
+    with SessionLocal() as session:
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(OtpChallenge)
+                .where(OtpChallenge.phone == phone)
+            )
+            == 0
         )
 
 

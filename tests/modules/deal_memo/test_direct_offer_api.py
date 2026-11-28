@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.config import settings
 from app.main import app
@@ -817,6 +817,85 @@ def test_stop_these_blocks_that_creator_from_that_number_only(client, db, clock,
     assert send(client, creator).status_code == 201
     gone = client.get(LINK_URL, headers=link(offer["link_token"]))
     assert gone.json()["code"] == "direct_offer_stopped"
+
+
+def test_stop_these_ends_every_offer_that_creator_left_waiting_at_that_number(
+    client, db, clock, on, sender
+):
+    """ "Stop these" means all of them (the independent review of 27 November
+    2026): one tap ends every offer from that creator still waiting at that
+    number, each erased as a block is, and no code goes out on any of them.
+    Another creator's offer to the number, and the creator's offer to
+    another number, wait on (D-189: that creator, that number)."""
+    creator, other = creator_user(db, clock), creator_user(db, clock)
+    phone, elsewhere = fake_phone(), fake_phone()
+    tapped = sent(client, creator, phone)
+    second = sent(client, creator, phone)
+    others_offer = sent(client, other, phone)
+    to_elsewhere = sent(client, creator, elsewhere)
+
+    assert client.post(STOP_URL, headers=link(tapped["link_token"])).status_code == 204
+
+    for offer in (tapped, second):
+        stored = row(db, offer["id"])
+        assert stored.status == "stopped"
+        assert stored.ended_at is not None
+        assert (stored.recipient_phone, stored.brand_name) == (None, None)
+        assert (stored.deliverables, stored.fee_amount_paise, stored.extra_terms) == (
+            None,
+            None,
+            None,
+        )
+        assert stored.deliverable_items == []
+    assert row(db, others_offer["id"]).status == "sent"
+    assert row(db, to_elsewhere["id"]).status == "sent"
+    gone = client.get(LINK_URL, headers=link(second["link_token"]))
+    assert (gone.status_code, gone.json()["code"]) == (409, "direct_offer_stopped")
+    no_code = client.post(CODE_URL, headers=link(second["link_token"]))
+    assert (no_code.status_code, no_code.json()["code"]) == (409, "direct_offer_stopped")
+    assert sender.sent == []
+    refused = send(client, creator, phone)
+    assert (refused.status_code, refused.json()["code"]) == (
+        409,
+        "direct_offer_stopped_by_recipient",
+    )
+    assert send(client, other, phone).status_code == 201
+
+
+def test_no_code_on_a_link_whose_creator_that_number_stopped(
+    client, db, clock, on, sender
+):
+    """The code asks for a stop itself, under the number's lock, rather than
+    trusting every waiting offer to have been ended by it: a waiting offer
+    beside a stopped one (as a stop made before 27 November 2026 left them)
+    sends nothing."""
+    creator = creator_user(db, clock)
+    phone = fake_phone()
+    stopped, waiting = sent(client, creator, phone), sent(client, creator, phone)
+    db.execute(
+        update(DirectOffer)
+        .where(DirectOffer.id == stopped["id"])
+        .values(
+            status="stopped",
+            ended_at=clock.now,
+            recipient_phone=None,
+            brand_name=None,
+            deliverables=None,
+            deliverable_items=[],
+            fee_amount_paise=None,
+            extra_terms=None,
+        )
+    )
+    db.flush()
+    assert row(db, waiting["id"]).status == "sent"
+
+    response = client.post(CODE_URL, headers=link(waiting["link_token"]))
+
+    assert (response.status_code, response.json()["code"]) == (
+        409,
+        "direct_offer_stopped",
+    )
+    assert sender.sent == []
 
 
 def test_stop_these_works_after_a_withdrawal_or_expiry_and_twice(client, db, clock, on):

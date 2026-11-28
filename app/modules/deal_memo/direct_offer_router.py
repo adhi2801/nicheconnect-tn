@@ -351,8 +351,10 @@ def read_offer_link(
     description=(
         "Public, no account needed: the link proves its holder received it. "
         "This creator can send this number no more direct offers, and this "
-        "offer ends, its number, name and terms erased: only the creator and "
-        "the number's keyed hash stay, as the block. Works on a waiting, "
+        "offer ends, with every other offer from this creator still waiting at "
+        "this number, each one's number, name and terms erased: only the "
+        "creator and the number's keyed hash stay, as the block. Other "
+        "creators' offers are untouched. Works on a waiting, "
         "withdrawn or expired offer, whatever became of the creator's account, "
         "and while direct offers are switched off; a second tap changes nothing, "
         "and it takes no `Idempotency-Key`, needing none. "
@@ -392,7 +394,9 @@ def stop_offers(
         "other: the number is not shown, and needs no typing. It goes as the "
         "direct offer's own WhatsApp message, carrying its notice, never the "
         "login message. The same caps as a login code: 3 codes in 10 minutes "
-        "and 10 a day per number, and 3 requests in 10 minutes per address."
+        "and 10 a day per number, and 3 requests in 10 minutes per address. "
+        "Nothing is sent to a number whose account and the creator have "
+        "blocked each other, and the answer is the same as for any number."
     ),
     responses={
         **_LINK_ERRORS,
@@ -409,10 +413,13 @@ def request_offer_code(
     sender: OtpSender = Depends(get_direct_offer_code_sender),
     now: datetime = Depends(get_now),
 ) -> OtpRequestAccepted:
-    pending = offers.request_code(db, offer_token, now)
-    background_tasks.add_task(login.deliver_otp, sender, pending)
+    asked = offers.request_code(db, offer_token, now)
+    # Nothing is delivered to a number whose account and the creator have
+    # blocked each other; the answer is the same either way (item 59).
+    if asked.to_deliver is not None:
+        background_tasks.add_task(login.deliver_otp, sender, asked.to_deliver)
     return OtpRequestAccepted(
-        expires_in_seconds=int((pending.expires_at - now).total_seconds())
+        expires_in_seconds=int((asked.expires_at - now).total_seconds())
     )
 
 

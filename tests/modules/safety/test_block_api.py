@@ -721,3 +721,57 @@ def test_a_block_holds_on_a_deal_agreed_at_a_link(
     else:
         assert response.status_code == 404
         assert response.json()["code"] == "creator_not_found"
+
+
+@pytest.mark.parametrize("blocker", ["creator", "brand"])
+def test_a_direct_offer_s_code_never_crosses_a_block_and_never_tells(
+    client, db, clock, monkeypatch, unlimited, blocker
+):
+    """A creator holds every link they send, so they can ask for its code
+    themselves. To a number whose brand account and the creator have blocked
+    each other, either way, nothing is sent, and every answer is the one an
+    unblocked number gets, its 202, its expiry and the number's own caps'
+    429 alike, so the creator cannot learn of the block (item 59, D-189)."""
+    from app.main import app
+    from app.modules.auth.sender import FakeOtpSender, get_otp_sender
+    from tests.direct_offers import CODE_URL, link, phone_of, sent, switch_on
+
+    switch_on(monkeypatch)
+    sender = FakeOtpSender()
+    app.dependency_overrides[get_otp_sender] = lambda: sender
+    creator = creator_user(db, clock)
+    blocking, open_brand = brand_user(db, clock), brand_user(db, clock)
+    blocked_phone, open_phone = phone_of(db, blocking), phone_of(db, open_brand)
+    brand_id, creator_id = ids(db, blocking, creator)
+    if blocker == "creator":
+        placed = client.post(URL, json={"brand_id": brand_id}, headers=creator.headers)
+    else:
+        placed = client.post(
+            URL, json={"creator_id": creator_id}, headers=blocking.headers
+        )
+    assert placed.status_code == 201, placed.text
+    to_blocked = sent(client, creator, blocked_phone)
+    to_open = sent(client, creator, open_phone)
+
+    def ask(offer: dict) -> list:
+        return [
+            client.post(CODE_URL, headers=link(offer["link_token"])) for _ in range(4)
+        ]
+
+    blocked_answers, open_answers = ask(to_blocked), ask(to_open)
+
+    for blocked_answer, open_answer in zip(blocked_answers, open_answers, strict=True):
+        assert blocked_answer.status_code == open_answer.status_code
+        assert set(blocked_answer.headers) == set(open_answer.headers)
+        assert blocked_answer.headers.get("Retry-After") == open_answer.headers.get(
+            "Retry-After"
+        )
+        blocked_body, open_body = blocked_answer.json(), open_answer.json()
+        blocked_body.pop("request_id", None)
+        open_body.pop("request_id", None)
+        assert blocked_body == open_body
+    assert [answer.status_code for answer in blocked_answers] == [202, 202, 202, 429]
+    assert blocked_answers[0].json() == {"expires_in_seconds": 300}
+    assert blocked_answers[3].json()["code"] == "otp_send_limit_reached"
+    # Nothing reached the blocked number; the open one had its three codes.
+    assert [code.phone for code in sender.sent] == [open_phone] * 3
