@@ -87,6 +87,24 @@ On `feature/city-rate-report`, `scripts/measure_performance.py --runs 50` (30 wh
 
 A report read is one query by its unique quarter (`test_a_report_read_costs_one_query`); the archive costs the same queries however many reports (`test_the_archive_costs_the_same_queries_however_long`); the build is four queries for one city or three (`test_the_build_costs_the_same_queries_for_one_city_or_three`). The seeded data has few cities with five published creators, so the build's time at 20 cities is not measured; its query count does not grow with them.
 
+## Added 29 November: direct offers after their third review (D-207)
+
+On `feature/direct-offers`, the code of `de7f49b` (a stop erasing every term and ending every waiting offer, one `ORDER BY id FOR UPDATE` for its rows, the code reading its offer again under a shared lock, a blocked number refused at accept, the number's codes purged when an offer ends), `scripts/measure_performance.py --runs 50 --deals 30`, against a database of its own on the test server (`nicheconnect_perf` on port 5434, migrated to head and seeded with `scripts/seed_dev_data.py --reset`: 150 campaigns, 785 applications, 200 creators, 958 packages), the same laptop, nothing else running against that server. The script's direct-offer phase is unchanged (above, 19 November): each round sends three offers, opens the first, asks its code and accepts it, withdraws the second (now also purging its number's codes) and stops the third (now erasing every term and purging). **108 timings, all within budget**, the export job included this time (406.8 ms p95).
+
+| Route | p50 ms | p95 ms | max ms | Budget | Samples |
+|---|---|---|---|---|---|
+| `POST /direct-offers` | 18.5 | 33.8 | 147.3 | 500 | 90 |
+| `GET /direct-offers` | 11.6 | 17.8 | 18.4 | 300 | 30 |
+| `GET /direct-offers/{id}` | 10.9 | 14.7 | 16.7 | 300 | 30 |
+| `GET /direct-offer-link` | 12.5 | 17.3 | 17.5 | 300 | 30 |
+| `POST /auth/direct-offer-link/code` (now also the offer's row, shared, read again) | 16.4 | 25.6 | 26.7 | 500 | 30 |
+| `POST /auth/direct-offer-link/accept` (now also the block check) | 40.0 | 86.9 | 87.8 | 500 | 30 |
+| `POST /direct-offers/{id}/withdraw` (now also purging the number's codes) | 16.2 | 26.3 | 27.8 | 500 | 30 |
+| `POST /direct-offer-link/stop` (one locking statement, every term erased, codes purged) | 12.1 | 19.8 | 22.6 | 500 | 30 |
+| The hourly job, one run over the rounds' offers (now selecting, then updating, then purging) | 5.1 (one run) | | | none (a job) | 1 |
+
+Every maximum is under D-179's 99th-percentile bars. The send's 147.3 ms maximum is one sample of its 90 (p95 33.8). Each new statement is bounded: the purge is one `DELETE` by number, the stop one locking `SELECT` however many offers it ends. Thirty samples a route make each p95 close to its maximum; the verdict holds with room. The one-off database was dropped after the run; the shared local database was never used.
+
 ## Added 19 November: direct offers (D-189)
 
 On `feature/direct-offers` at `ee2c088` (the independent review's fixes, `main` merged in), `scripts/measure_performance.py --runs 50` (30 rounds for the writes), against a database of its own (`nicheconnect_direct`: 150 campaigns, 785 applications, 200 creators, 958 packages), the same laptop, the database server with no other active query when the run began. The routes measured on 12 November came out alike (a memo's acceptance 48.2 ms p95 then, 46.4 now; an edit 46.6 then, 32.6 now). The script's phase for this change (`measure_direct_offers`): each round a seeded creator sends three offers to new numbers and reads its list and one offer; the first link is opened, its code asked for and the offer accepted; the second is withdrawn, the third stopped at its link; then the hourly job once. The switch is turned on, the link page's placeholder replaced by marked measuring text and a measuring name given for the code's template (the fake sender sends nothing), for the run only; everything is rolled back. **101 timings, 100 within budget**; the one over is the export job (756.9 ms p95), not on this change's path and nobody's request, over as on every run since 11 November.
