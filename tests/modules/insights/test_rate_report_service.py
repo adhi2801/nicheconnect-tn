@@ -751,6 +751,7 @@ def test_any_other_refusal_is_not_a_lost_rebuild(db, fields, constraint):
     assert service._is_lost_rebuild(error) is False
 
 
+@pytest.mark.owner  # turning a trigger off needs the table's owner
 def test_the_supersedes_foreign_key_s_refusal_is_not_a_lost_rebuild(db):
     """The lookalike: the foreign key's name holds the trigger's name
     without its colon, so only the colon tells the two apart. The trigger
