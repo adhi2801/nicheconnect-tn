@@ -5,24 +5,37 @@ The creator's offers are in the creator's export, and the one that became
 its deal in the brand's; the brand's number, and every keyed hash, are in
 nobody's. A departing creator's offers that never became a deal are
 erased with the account; one that did stays, as the deal's history, its
-number and name already gone; nobody else's offer is touched.
+number and name already gone; nobody else's offer is touched. A stopped
+offer keeps none of its terms (D-207). The login codes sent to a number no
+account holds go when its last waiting offer ends, however it ends (D-207).
 """
 
 from collections.abc import Iterator
+from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.main import app
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
+from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
 from app.modules.deal_memo import direct_offer_service as offers
-from app.modules.deal_memo.direct_offer_models import DirectOffer
+from app.modules.deal_memo.direct_offer_models import DIRECT_OFFER_LIFETIME, DirectOffer
 from app.modules.me import export_service
 from app.modules.me.account_deletion_registry import KEPT
-from tests.deal_flow import creator_user
-from tests.direct_offers import OFFERS_URL, accept, sent, switch_on
+from tests.deal_flow import brand_user, creator_user
+from tests.direct_offers import (
+    OFFERS_URL,
+    STOP_URL,
+    accept,
+    code_for,
+    link,
+    phone_of,
+    sent,
+    switch_on,
+)
 from tests.factories import fake_phone
 
 
@@ -150,3 +163,126 @@ def test_the_registry_keeps_only_offers_that_became_deals():
 
     assert "direct_offer" in kept
     assert frozenset({"direct_offer"}) == offers.EXPORTED_TABLES
+
+
+def test_a_stopped_offer_is_exported_with_none_of_its_terms(client, db, clock, on):
+    """A stop erases every term (D-207); the creator's export still reads the
+    row cleanly, as the block it is, with nothing of the terms in it."""
+    creator = creator_user(db, clock)
+    offer = sent(client, creator)
+    client.post(STOP_URL, headers=link(offer["link_token"]))
+
+    (row,) = section(db, creator.account_id, clock)
+
+    assert row["status"] == "stopped"
+    assert row["deliverable_items"] == []
+    erased = set(row) - {
+        "id",
+        "status",
+        "currency",
+        "deliverable_items",
+        "expires_at",
+        "ended_at",
+        "created_at",
+        "updated_at",
+    }
+    assert {key: row[key] for key in erased} == dict.fromkeys(erased)
+    assert "terms_sha256" in erased and "content_due_on" in erased
+
+
+# --- the number's codes, once its offers end (D-207, "purge on end") -------------
+
+ENDINGS = ["withdraw", "stop", "expire", "erase"]
+
+
+def end(kind: str, client, db, clock, creator, offer: dict) -> None:
+    """End `offer` the way `kind` names: each path that ends a waiting offer."""
+    if kind == "withdraw":
+        response = client.post(
+            f"{OFFERS_URL}/{offer['id']}/withdraw", headers=creator.headers
+        )
+        assert response.status_code == 200, response.text
+    elif kind == "stop":
+        response = client.post(STOP_URL, headers=link(offer["link_token"]))
+        assert response.status_code == 204, response.text
+    elif kind == "expire":
+        assert offers.expire_and_erase(db, clock.now + DIRECT_OFFER_LIFETIME).expired
+    else:
+        offers.erase_for_creator(db, creator_id_of(db, creator))
+        db.flush()
+
+
+def codes_for(db, phone: str) -> int:
+    db.expire_all()
+    return db.scalar(
+        select(func.count()).select_from(OtpChallenge).where(OtpChallenge.phone == phone)
+    )
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_the_codes_of_a_number_nobody_holds_go_when_its_offer_ends(
+    client, db, clock, on, sender, ending
+):
+    creator, bystander = creator_user(db, clock), creator_user(db, clock)
+    phone, elsewhere, signing_up = fake_phone(), fake_phone(), fake_phone()
+    offer = sent(client, creator, phone)
+    code_for(client, sender, offer["link_token"], phone)
+    # Someone signing up: a login code for a number with no account and no
+    # offer, which no offer's ending may take.
+    asked = client.post("/api/v1/auth/otp/request", json={"phone": signing_up})
+    assert asked.status_code == 202, asked.text
+    # A day later, so the expiry that ends the first leaves this one waiting.
+    clock.advance(timedelta(days=1))
+    other = sent(client, bystander, elsewhere)
+    code_for(client, sender, other["link_token"], elsewhere)
+    clock.advance(-timedelta(days=1))
+    assert codes_for(db, phone) == 1
+
+    end(ending, client, db, clock, creator, offer)
+
+    assert codes_for(db, phone) == 0
+    # Another number's codes are not touched, whether or not an offer waits.
+    assert codes_for(db, elsewhere) == 1
+    assert codes_for(db, signing_up) == 1
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_the_codes_stay_while_another_offer_to_the_number_waits(
+    client, db, clock, on, sender, ending
+):
+    """Another creator's offer to the same number still waits (sent a day
+    later, so the expiry that ends the first leaves it): its holder may
+    still need the code. Once that one ends too, the codes go."""
+    creator, other_creator = creator_user(db, clock), creator_user(db, clock)
+    phone = fake_phone()
+    offer = sent(client, creator, phone)
+    clock.advance(timedelta(days=1))
+    waiting = sent(client, other_creator, phone)
+    code_for(client, sender, offer["link_token"], phone)
+    clock.advance(-timedelta(days=1))
+
+    end(ending, client, db, clock, creator, offer)
+
+    assert codes_for(db, phone) == 1
+    clock.advance(timedelta(days=1))
+    withdrawn = client.post(
+        f"{OFFERS_URL}/{waiting['id']}/withdraw", headers=other_creator.headers
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert codes_for(db, phone) == 0
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_the_codes_of_a_number_an_account_holds_are_never_touched(
+    client, db, clock, on, sender, ending
+):
+    creator, brand = creator_user(db, clock), brand_user(db, clock)
+    phone = phone_of(db, brand)
+    offer = sent(client, creator, phone)
+    code_for(client, sender, offer["link_token"], phone)
+    before = codes_for(db, phone)
+    assert before >= 1
+
+    end(ending, client, db, clock, creator, offer)
+
+    assert codes_for(db, phone) == before

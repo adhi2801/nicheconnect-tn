@@ -21,36 +21,55 @@ Threat model (security.md section 4, STRIDE):
 - **Information disclosure**: the link shows the creator's public name and
   the terms, nothing else; the link's token is kept only as an HMAC; the
   number and the name are erased when the offer ends; whether a number has
-  a brand account is said only after its own code was right.
+  a brand account is said only after its own code was right; a stop keeps
+  no terms (D-207); the codes sent to a number no account holds are
+  deleted once nothing waits for it (D-207).
 - **Denial of service**: rate limits on every route, the phone's code caps,
   10 offers a Tamil Nadu day per creator, and in any 7 days 3 from one
   creator to one number and 10 to one number from everyone (a withdrawn
   offer counted in neither, a stopped one in no number's 10).
 - **Elevation of privilege**: accepting makes an ordinary brand account, on
   a number that has none, after the checks a second side on a number takes
-  (D-126); never on an admin's number, a suspended side or a moving one.
+  (D-126); never on an admin's number, a suspended side or a moving one,
+  and never on a number whose account and the creator have blocked each
+  other (item 59, D-207), refused exactly as an expired offer is.
 
 Locks, in the order every path takes them, so nothing can wait in a circle
-(40P01 would be a 500): the brand's phone (the login's advisory lock), then
-the creator's row, then the offer's row. Erasing a creator takes their
-phone, their row, then their applications and offers; sending takes the
-creator's row, then the number's advisory lock; asking for the code takes
-the brand's phone, then the number's lock; "stop these" takes the number's
-lock, then the link's offer, then the creator's other waiting offers to
-that number, oldest id first. Nothing takes the number's lock and then
-waits for the brand's phone, so the three never wait in a circle. Every
-refusal after a lock rolls back before it raises.
+(40P01 would be a 500). Advisory locks come before row locks, the brand's
+phone (the login's advisory lock) before the number's (an advisory lock on
+its keyed hash); offers' rows are always the last locks taken, and several
+of them only ever in one statement, oldest id first:
+
+- sending: the creator's row, then the number's lock;
+- asking for the code: the brand's phone, then the number's lock, then the
+  offer's row, shared, read again under it;
+- accepting: the brand's phone, then the creator's row, then the offer's;
+- withdrawing: the offer's row;
+- "stop these": the number's lock, then the offer tapped and every offer
+  from its creator still waiting at the number, together, oldest id first
+  (D-207: until then the tapped row was locked first and the rest after,
+  and a creator's erasure, deleting the same rows in scan order, could
+  meet it halfway, the 40P01 the independent review of 28 November 2026
+  found);
+- erasing a creator: their phone, their row, then their offers, oldest id
+  first, before they are deleted;
+- the hourly job: offers' rows, oldest id first, skipping any locked.
+
+Nothing takes the number's lock and then waits for the brand's phone, or an
+offer's row and then any other lock, so none of them waits in a circle.
+Deleting a number's codes once an offer ends (D-207) takes no lock beyond
+the rows it deletes. Every refusal after a lock rolls back before it raises.
 """
 
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, delete, func, select, text, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.clock import india_date
 from app.core.config import settings
@@ -85,6 +104,8 @@ from app.modules.deal_memo import service as memos
 from app.modules.deal_memo.direct_offer_models import (
     DIRECT_OFFER_LIFETIME,
     ENDED_OFFER_KEPT_FOR,
+    OPTIONAL_ERASED_ON_STOP,
+    TERMS_ERASED_ON_STOP,
     DirectOffer,
 )
 from app.modules.deal_memo.exceptions import (
@@ -386,21 +407,44 @@ def _end(offer: DirectOffer, status: str, now: datetime) -> None:
     offer.updated_at = now
 
 
+def _forget_codes(db: Session, phones: list[str]) -> None:
+    """Delete the login codes sent to numbers whose offers just ended, where
+    no account holds the number and no other offer to it still waits
+    (D-207, "purge on end"). The caller has ended the offers in this
+    transaction, so they no longer count as waiting; the caller commits.
+
+    Waiting means stored as `sent`, which is exactly an offer that keeps its
+    number in clear (`ck_direct_offer_recipient_kept_only_while_waiting`),
+    so the question is asked of the number itself, in the same statement.
+    """
+
+    def an_offer_still_waits(phone: InstrumentedAttribute[str]) -> ColumnElement[bool]:
+        return exists().where(
+            DirectOffer.recipient_phone == phone, DirectOffer.status == "sent"
+        )
+
+    login.forget_codes_of_unheld_numbers(db, phones, still_needed=an_offer_still_waits)
+
+
 def withdraw(db: Session, offer: DirectOffer, now: datetime) -> DirectOffer:
     """Take back an offer still waiting. Locked first, so an acceptance at the
     same moment lands wholly before (and this is refused) or after (and it
-    finds the offer withdrawn). Raises the ended errors, and
-    DirectOfferNotFound if it was deleted meanwhile."""
+    finds the offer withdrawn). The number's codes go with it, if nothing
+    else waits for the number (`_forget_codes`). Raises the ended errors,
+    and DirectOfferNotFound if it was deleted meanwhile."""
     _lock(db, offer)
     _ensure_waiting(db, offer, now)
+    phone = cast("str", offer.recipient_phone)
     _end(offer, "withdrawn", now)
+    _forget_codes(db, [phone])
     db.commit()
     db.refresh(offer)
     return offer
 
 
-def _lock(db: Session, offer: DirectOffer) -> None:
-    """Lock the offer's row and read it again, every column.
+def _lock(db: Session, offer: DirectOffer, *, shared: bool = False) -> None:
+    """Lock the offer's row and read it again, every column: for update, or
+    `shared` (FOR SHARE) where it is only read.
 
     Gone meanwhile (the job deleted it, or its creator's erasure did, which
     holds the creator's row an acceptance waits on) is DirectOfferNotFound,
@@ -409,7 +453,7 @@ def _lock(db: Session, offer: DirectOffer) -> None:
     found = db.scalars(
         select(DirectOffer)
         .where(DirectOffer.id == offer.id)
-        .with_for_update()
+        .with_for_update(read=shared)
         .execution_options(populate_existing=True)
     ).first()
     if found is None:
@@ -497,7 +541,10 @@ def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
     landing at the same moment is either seen here, and the code refused, or
     waits until the code is made. Under it, any stop from this creator to
     this number refuses the code (DirectOfferStopped), whether it ended this
-    offer or only another of theirs to the number.
+    offer or only another of theirs to the number. Then the offer's own row,
+    shared, read again: a withdrawal or the job's expiry committed since the
+    link was read refuses the code too, and neither can land until the code
+    is made (D-207).
 
     An account on the number blocked from or by the creator (item 59) is
     sent nothing, and the answer is exactly as for any other number: the
@@ -517,6 +564,8 @@ def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
     if _stopped(db, view.offer.creator_id, view.offer.recipient_phone_hash):
         db.rollback()
         raise DirectOfferStopped()
+    _lock(db, view.offer, shared=True)
+    _ensure_waiting(db, view.offer, now)
     blocked = _number_blocks_creator(db, phone, view.creator.account_id)
     pending = login.request_otp(db, phone, now)
     return CodeRequest(
@@ -564,39 +613,58 @@ def stop(db: Session, token: str, now: datetime) -> None:
 
     No account is needed: the link proves the number's holder received it.
     The offer ends as `stopped`, and so does every other offer from this
-    creator still waiting at this number, each one's number, name and terms
-    erased: "stop these" means all of them, not only the link tapped (the
-    independent review of 27 November 2026). The creator and the number's
-    keyed hash stay, as the block, and nothing else. Allowed on a waiting,
-    withdrawn or expired offer; a second tap changes nothing. Works whatever
-    has become of the creator's account: it is the number's holder's
-    protection, not the creator's offer. Other creators' offers to the
-    number are untouched: the block is this creator's (D-189).
+    creator still waiting at this number, each one erased to what a block
+    keeps (`_stop_one`): "stop these" means all of them, not only the link
+    tapped (the independent review of 27 November 2026). Allowed on a
+    waiting, withdrawn or expired offer; a second tap changes nothing.
+    Works whatever has become of the creator's account: it is the number's
+    holder's protection, not the creator's offer. Other creators' offers to
+    the number, and this creator's accepted or withdrawn ones, are
+    untouched: the block is this creator's (D-189), and only a waiting
+    offer is ended by it. The number's codes go with the offers it ends, if
+    nothing else waits for the number (`_forget_codes`).
 
-    The number's lock is taken first, the one every send to it and every
-    code for it takes, so a send or a code at the same moment either lands
-    before the block (and a sent offer is ended by it) or is refused by it;
-    then the offer's row, then the creator's other waiting offers to the
-    number, oldest id first. Works while the feature is off too. Raises
-    DirectOfferNotFound and DirectOfferAlreadyAccepted.
+    The tapped offer's creator and number are read first without a lock
+    (neither ever changes), then the number's lock is taken, the one every
+    send to it and every code for it takes, so a send or a code at the same
+    moment either lands before the block (and a sent offer is ended by it)
+    or is refused by it; then the tapped offer and the creator's other
+    waiting offers to the number, in one statement, oldest id first, each
+    read again under its lock, so a creator's erasure, which locks the same
+    rows oldest id first, waits for the stop or the stop for it, never each
+    for the other (D-207). Works while the feature is off too. Raises
+    DirectOfferNotFound (gone meanwhile too) and DirectOfferAlreadyAccepted.
     """
     if not rules.is_link_token(token):
         raise DirectOfferNotFound()
-    token_hash = rules.hash_link_token(token)
-    phone_hash = db.scalar(
-        select(DirectOffer.recipient_phone_hash).where(
-            DirectOffer.token_hash == token_hash
-        )
-    )
-    if phone_hash is None:
+    found = db.execute(
+        select(
+            DirectOffer.id, DirectOffer.creator_id, DirectOffer.recipient_phone_hash
+        ).where(DirectOffer.token_hash == rules.hash_link_token(token))
+    ).first()
+    if found is None:
         raise DirectOfferNotFound()
+    offer_id, creator_id, phone_hash = found
     _lock_number(db, phone_hash)
-    offer = db.scalars(
+    # The tapped offer whatever its status, and every offer from its creator
+    # still waiting at this number, each read again under its lock: one an
+    # acceptance held and accepted meanwhile no longer matches, and stays the
+    # deal it became.
+    locked = db.scalars(
         select(DirectOffer)
-        .where(DirectOffer.token_hash == token_hash)
+        .where(
+            or_(
+                DirectOffer.id == offer_id,
+                (DirectOffer.creator_id == creator_id)
+                & (DirectOffer.recipient_phone_hash == phone_hash)
+                & (DirectOffer.status == "sent"),
+            )
+        )
+        .order_by(DirectOffer.id)
         .with_for_update()
         .execution_options(populate_existing=True)
-    ).first()
+    ).all()
+    offer = next((each for each in locked if each.id == offer_id), None)
     if offer is None:
         db.rollback()
         raise DirectOfferNotFound()
@@ -606,35 +674,23 @@ def stop(db: Session, token: str, now: datetime) -> None:
     if offer.status == "accepted":
         db.rollback()
         raise DirectOfferAlreadyAccepted()
-    # Every offer from this creator still waiting at this number, each read
-    # again under its lock: one an acceptance held and accepted meanwhile no
-    # longer matches, and stays the deal it became.
-    waiting = db.scalars(
-        select(DirectOffer)
-        .where(
-            DirectOffer.creator_id == offer.creator_id,
-            DirectOffer.recipient_phone_hash == phone_hash,
-            DirectOffer.status == "sent",
-            DirectOffer.id != offer.id,
-        )
-        .order_by(DirectOffer.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).all()
-    for each in (offer, *waiting):
-        if each.status != "stopped":
-            _stop_one(each, now)
+    ending = [each for each in locked if each.status != "stopped"]
+    phones = [each.recipient_phone for each in ending if each.recipient_phone]
+    for each in ending:
+        _stop_one(each, now)
+    _forget_codes(db, phones)
     db.commit()
 
 
 def _stop_one(offer: DirectOffer, now: datetime) -> None:
-    """End one offer as `stopped`. A block for good keeps only what it
-    needs: who, and which number."""
+    """End one offer as `stopped`. A block for good keeps only what it needs
+    (D-207): its id, its creator, the number's and the link's keyed hashes,
+    its status, its times and its currency. Every term, and when it was
+    first opened, is erased (`ck_direct_offer_terms_erased_only_when_stopped`)."""
     _end(offer, "stopped", now)
-    offer.deliverables = None
+    for column in (*TERMS_ERASED_ON_STOP, *OPTIONAL_ERASED_ON_STOP):
+        setattr(offer, column, None)
     offer.deliverable_items = []
-    offer.fee_amount_paise = None
-    offer.extra_terms = None
 
 
 @dataclass(frozen=True)
@@ -649,7 +705,10 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
 
     `fields` holds `brand_name`, `email`, `date_of_birth`, `code` and
     `terms_sha256`. The code is checked first, under the phone's lock and
-    caps; every refusal after it leaves the code unused. Raises
+    caps; every refusal after it leaves the code unused. A number whose
+    account and the creator have blocked each other, either way (item 59),
+    is refused exactly as an expired offer is (D-207): the creator holds
+    the link too, and must not learn that a block exists. Raises
     DirectOfferNotFound, the ended errors, OtpVerifyLimitReached, OtpInvalid,
     DirectOfferTermsMismatch, DueDateHasPassed, BrandAccountExists,
     DirectOfferOwnNumber, PhoneChangeWaiting, RoleMismatch, AccountSuspended,
@@ -680,10 +739,16 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
     if offer.recipient_phone != phone:  # pragma: no cover - ended above
         db.rollback()
         raise DirectOfferNotFound()
+    if _number_blocks_creator(db, phone, creator.account_id):
+        # Answered as an offer whose days ran out, byte for byte, so the
+        # creator, who holds the link and could ask, learns nothing (D-207).
+        db.rollback()
+        raise DirectOfferExpired()
     if fields["terms_sha256"] != offer.terms_sha256:
         db.rollback()
         raise DirectOfferTermsMismatch()
-    if offer.content_due_on < india_date(now):
+    # A waiting offer keeps every term (the model's checks).
+    if cast("date", offer.content_due_on) < india_date(now):
         db.rollback()
         raise DueDateHasPassed()
     _ensure_number_may_hold_a_brand(db, phone, creator)
@@ -856,22 +921,22 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
     a deal 30 days ago. Commits; safe to run twice.
 
     An expired offer's number and name are erased in the statement that
-    marks it expired. An offer an acceptance holds is skipped (SKIP LOCKED),
-    and found accepted by the next run. Stopped offers stay: each is the
-    block its number's holder asked for.
+    marks it expired, and the number's codes with them, if nothing else
+    waits for the number (`_forget_codes`). An offer an acceptance holds is
+    skipped (SKIP LOCKED), and found accepted by the next run. Stopped
+    offers stay: each is the block its number's holder asked for.
     """
-    waiting = (
-        select(DirectOffer.id)
+    ran_out = db.execute(
+        select(DirectOffer.id, DirectOffer.recipient_phone)
         .where(DirectOffer.status == "sent", DirectOffer.expires_at <= now)
+        .order_by(DirectOffer.id)
         .limit(JOB_BATCH)
         .with_for_update(skip_locked=True)
-        .scalar_subquery()
-    )
-    expired = cast(
-        "CursorResult[Any]",
+    ).all()
+    if ran_out:
         db.execute(
             update(DirectOffer)
-            .where(DirectOffer.id.in_(waiting))
+            .where(DirectOffer.id.in_([row[0] for row in ran_out]))
             .values(
                 status="expired",
                 ended_at=DirectOffer.expires_at,
@@ -879,40 +944,48 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
                 brand_name=None,
                 updated_at=now,
             )
-        ),
-    ).rowcount
-    old = (
+        )
+        _forget_codes(db, [row[1] for row in ran_out if row[1] is not None])
+    old = db.scalars(
         select(DirectOffer.id)
         .where(
             DirectOffer.status.in_(("withdrawn", "expired")),
             DirectOffer.ended_at <= now - ENDED_OFFER_KEPT_FOR,
         )
+        .order_by(DirectOffer.id)
         .limit(JOB_BATCH)
         .with_for_update(skip_locked=True)
-        .scalar_subquery()
-    )
-    deleted = cast(
-        "CursorResult[Any]",
-        db.execute(delete(DirectOffer).where(DirectOffer.id.in_(old))),
-    ).rowcount
+    ).all()
+    if old:
+        db.execute(delete(DirectOffer).where(DirectOffer.id.in_(old)))
     db.commit()
     # Counts only: an offer's number or name never reaches a log line.
-    logger.info("direct_offers.run expired=%d deleted=%d", expired, deleted)
-    return JobRun(expired=expired, deleted=deleted)
+    logger.info("direct_offers.run expired=%d deleted=%d", len(ran_out), len(old))
+    return JobRun(expired=len(ran_out), deleted=len(old))
 
 
 def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
     """Delete a departing creator's offers that never became a deal (D-122).
 
     The erasure holds the creator's row, which every acceptance reads under
-    a lock first, so none lands meanwhile. Offers that became deals stay,
-    their number and name already erased, as deal history. Never commits.
+    a lock first, so none lands meanwhile. The offers are locked first,
+    oldest id first, as "stop these" locks them, so the two wait one for
+    the other and never each for the other (D-207); then deleted, and the
+    codes sent to the numbers of those still waiting with them, where
+    nothing else waits for the number (`_forget_codes`). Offers that became
+    deals stay, their number and name already erased, as deal history.
+    Never commits.
     """
-    db.execute(
-        delete(DirectOffer).where(
-            DirectOffer.creator_id == creator_id, DirectOffer.status != "accepted"
-        )
-    )
+    erased = db.execute(
+        select(DirectOffer.id, DirectOffer.recipient_phone)
+        .where(DirectOffer.creator_id == creator_id, DirectOffer.status != "accepted")
+        .order_by(DirectOffer.id)
+        .with_for_update()
+    ).all()
+    if not erased:
+        return
+    db.execute(delete(DirectOffer).where(DirectOffer.id.in_([row[0] for row in erased])))
+    _forget_codes(db, [row[1] for row in erased if row[1] is not None])
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:

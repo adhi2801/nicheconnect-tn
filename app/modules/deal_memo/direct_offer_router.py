@@ -228,7 +228,8 @@ def send_direct_offer(
     description=(
         "Your offers, newest first: sent, opened, accepted (with the deal), "
         "withdrawn, stopped or expired. An offer that ended without a deal is "
-        "deleted 30 days after it ended, except a stopped one."
+        "deleted 30 days after it ended, except a stopped one, which stays as "
+        "the number's block with none of its terms."
     ),
     responses={
         **_CREATOR_ERRORS,
@@ -280,7 +281,8 @@ def read_my_direct_offer(
     summary="Withdraw a direct offer",
     description=(
         "Takes back an offer still waiting: its link stops working at once, and "
-        "the brand's number and name are erased."
+        "the brand's number and name are erased, with the codes sent to the "
+        "number if no account holds it and no other offer waits for it."
     ),
     responses={
         **_CREATOR_ERRORS,
@@ -352,9 +354,13 @@ def read_offer_link(
         "Public, no account needed: the link proves its holder received it. "
         "This creator can send this number no more direct offers, and this "
         "offer ends, with every other offer from this creator still waiting at "
-        "this number, each one's number, name and terms erased: only the "
-        "creator and the number's keyed hash stay, as the block. Other "
-        "creators' offers are untouched. Works on a waiting, "
+        "this number. Each keeps only what the block needs: its id, the "
+        "creator, keyed hashes of the number and the link, its status, its "
+        "times (sent, changed, due to expire, ended) and its currency; the "
+        "number, the brand's name, every term and when it was opened are "
+        "erased, and so are the codes sent to the number, if no account holds "
+        "it and no other offer waits for it. Other creators' offers, and this "
+        "creator's accepted or withdrawn ones, are untouched. Works on a waiting, "
         "withdrawn or expired offer, whatever became of the creator's account, "
         "and while direct offers are switched off; a second tap changes nothing, "
         "and it takes no `Idempotency-Key`, needing none. "
@@ -433,8 +439,9 @@ def request_offer_code(
         "code sent to the offer's number, and the `terms_sha256` it was shown. "
         "In one transaction this makes the brand's account and profile and the "
         "deal, agreed by both, its record sealed with the creator's proposal "
-        "and this acceptance; then signs the brand in. "
-        "Limit: 10 in 10 minutes per address; each code allows 5 attempts."
+        "and this acceptance; then signs the brand in. A number whose account "
+        "and the creator have blocked each other is answered as an expired "
+        "offer. Limit: 10 in 10 minutes per address; each code allows 5 attempts."
     ),
     responses={
         **_LINK_ERRORS,

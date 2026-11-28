@@ -775,3 +775,75 @@ def test_a_direct_offer_s_code_never_crosses_a_block_and_never_tells(
     assert blocked_answers[3].json()["code"] == "otp_send_limit_reached"
     # Nothing reached the blocked number; the open one had its three codes.
     assert [code.phone for code in sender.sent] == [open_phone] * 3
+
+
+@pytest.mark.parametrize("blocker", ["creator", "brand"])
+def test_a_direct_offer_is_never_accepted_across_a_block_and_never_tells(
+    client, db, clock, monkeypatch, unlimited, blocker
+):
+    """A code that reached the number before a block, either way, still
+    accepts nothing: the acceptance is refused exactly as an expired offer's
+    is, status, body and every header alike, so the creator, who holds the
+    link, cannot tell a block from an offer that ran out; and the code stays
+    unused (item 59, D-207)."""
+    from datetime import timedelta
+
+    from app.main import app
+    from app.modules.auth.models.account import Account
+    from app.modules.auth.models.otp_challenge import OtpChallenge
+    from app.modules.auth.sender import FakeOtpSender, get_otp_sender
+    from tests.direct_offers import (
+        ACCEPT_URL,
+        accept_body,
+        code_for,
+        link,
+        phone_of,
+        sent,
+        switch_on,
+    )
+
+    switch_on(monkeypatch)
+    sender = FakeOtpSender()
+    app.dependency_overrides[get_otp_sender] = lambda: sender
+    creator, brand = creator_user(db, clock), brand_user(db, clock)
+    phone = phone_of(db, brand)
+    offer = sent(client, creator, phone)
+    code = code_for(client, sender, offer["link_token"], phone)
+    brand_id, creator_id = ids(db, brand, creator)
+    if blocker == "creator":
+        placed = client.post(URL, json={"brand_id": brand_id}, headers=creator.headers)
+    else:
+        placed = client.post(URL, json={"creator_id": creator_id}, headers=brand.headers)
+    assert placed.status_code == 201, placed.text
+    same_id = {"X-Request-ID": "same-request"}
+
+    refused = client.post(
+        ACCEPT_URL,
+        json=accept_body(code, offer["terms_sha256"]),
+        headers={**link(offer["link_token"]), **same_id},
+    )
+    running_out = sent(client, creator)
+    clock.advance(timedelta(days=15))
+    ran_out = client.post(
+        ACCEPT_URL,
+        json=accept_body("123456", running_out["terms_sha256"]),
+        headers={**link(running_out["link_token"]), **same_id},
+    )
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "direct_offer_expired")
+    assert refused.status_code == ran_out.status_code
+    assert refused.content == ran_out.content
+    assert refused.headers.items() == ran_out.headers.items()
+    # Nothing was made, and the code was left unused.
+    assert (
+        db.scalar(
+            select(Account.id).where(Account.phone == phone, Account.role == "brand")
+        )
+        == brand.account_id
+    )
+    challenge = db.scalars(
+        select(OtpChallenge)
+        .where(OtpChallenge.phone == phone)
+        .execution_options(populate_existing=True)
+    ).one()
+    assert challenge.consumed_at is None and challenge.attempts == 0

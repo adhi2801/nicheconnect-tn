@@ -743,7 +743,7 @@ export interface paths {
         put?: never;
         /**
          * Accept an offer: become a brand here, and agree the deal
-         * @description The brand's one step: confirm its name, give an email and a date of birth (adults only, D-086; only the confirmation's time is kept), the code sent to the offer's number, and the `terms_sha256` it was shown. In one transaction this makes the brand's account and profile and the deal, agreed by both, its record sealed with the creator's proposal and this acceptance; then signs the brand in. Limit: 10 in 10 minutes per address; each code allows 5 attempts.
+         * @description The brand's one step: confirm its name, give an email and a date of birth (adults only, D-086; only the confirmation's time is kept), the code sent to the offer's number, and the `terms_sha256` it was shown. In one transaction this makes the brand's account and profile and the deal, agreed by both, its record sealed with the creator's proposal and this acceptance; then signs the brand in. A number whose account and the creator have blocked each other is answered as an expired offer. Limit: 10 in 10 minutes per address; each code allows 5 attempts.
          */
         post: operations["accept_offer_api_v1_auth_direct_offer_link_accept_post"];
         delete?: never;
@@ -763,7 +763,7 @@ export interface paths {
         put?: never;
         /**
          * Send the code that accepts an offer
-         * @description Sends a 6-digit code to the number the creator named, never to any other: the number is not shown, and needs no typing. It goes as the direct offer's own WhatsApp message, carrying its notice, never the login message. The same caps as a login code: 3 codes in 10 minutes and 10 a day per number, and 3 requests in 10 minutes per address.
+         * @description Sends a 6-digit code to the number the creator named, never to any other: the number is not shown, and needs no typing. It goes as the direct offer's own WhatsApp message, carrying its notice, never the login message. The same caps as a login code: 3 codes in 10 minutes and 10 a day per number, and 3 requests in 10 minutes per address. Nothing is sent to a number whose account and the creator have blocked each other, and the answer is the same as for any number.
          */
         post: operations["request_offer_code_api_v1_auth_direct_offer_link_code_post"];
         delete?: never;
@@ -3063,7 +3063,7 @@ export interface paths {
         put?: never;
         /**
          * Stop offers from this creator to my number
-         * @description Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, its number, name and terms erased: only the creator and the number's keyed hash stay, as the block. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.
+         * @description Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased, and so are the codes sent to the number, if no account holds it and no other offer waits for it. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.
          */
         post: operations["stop_offers_api_v1_direct_offer_link_stop_post"];
         delete?: never;
@@ -3081,7 +3081,7 @@ export interface paths {
         };
         /**
          * List my direct offers
-         * @description Your offers, newest first: sent, opened, accepted (with the deal), withdrawn, stopped or expired. An offer that ended without a deal is deleted 30 days after it ended, except a stopped one.
+         * @description Your offers, newest first: sent, opened, accepted (with the deal), withdrawn, stopped or expired. An offer that ended without a deal is deleted 30 days after it ended, except a stopped one, which stays as the number's block with none of its terms.
          */
         get: operations["list_my_direct_offers_api_v1_direct_offers_get"];
         put?: never;
@@ -3127,7 +3127,7 @@ export interface paths {
         put?: never;
         /**
          * Withdraw a direct offer
-         * @description Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased.
+         * @description Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased, with the codes sent to the number if no account holds it and no other offer waits for it.
          */
         post: operations["withdraw_direct_offer_api_v1_direct_offers__direct_offer_id__withdraw_post"];
         delete?: never;
@@ -7404,22 +7404,32 @@ export interface components {
         /**
          * DirectOfferRead
          * @description One of the creator's own offers, as their sent list shows it.
+         *
+         *     Every term is as `DirectOfferTerms` has it while the offer is anything
+         *     but stopped; a stopped offer keeps none, so each is null then (D-207),
+         *     `deliverable_items` empty, and `opened_at` null.
          */
         DirectOfferRead: {
-            /** Approval Window Days */
-            approval_window_days: number;
+            /**
+             * Approval Window Days
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            approval_window_days: number | null;
             /**
              * Brand Name
              * @description The name you gave the brand, while the offer waits; null once it ended, when it is erased (the accepted deal names the brand)
              */
             brand_name: string | null;
-            /** Cancellation Fee Paise */
-            cancellation_fee_paise: number;
+            /**
+             * Cancellation Fee Paise
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            cancellation_fee_paise: number | null;
             /**
              * Content Due On
-             * Format: date
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
              */
-            content_due_on: string;
+            content_due_on: string | null;
             /**
              * Currency
              * @constant
@@ -7430,17 +7440,26 @@ export interface components {
              * @description The deal it became, once accepted; read it at /api/v1/deal-memos/{id}
              */
             deal_memo_id: string | null;
-            /** Deliverable Items */
+            /**
+             * Deliverable Items
+             * @description Empty once the number's holder stopped your offers
+             */
             deliverable_items: components["schemas"]["DeliverableRead"][];
             /**
              * Deliverables
              * @description Null once the number's holder stopped your offers: a stop keeps no terms
              */
             deliverables: string | null;
-            /** Disclosure Required */
-            disclosure_required: boolean;
-            /** Draft Review */
-            draft_review: boolean;
+            /**
+             * Disclosure Required
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            disclosure_required: boolean | null;
+            /**
+             * Draft Review
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            draft_review: boolean | null;
             /**
              * Ended At
              * @description When it was accepted, withdrawn, stopped or expired; null while it waits
@@ -7451,7 +7470,10 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
-            /** Extra Terms */
+            /**
+             * Extra Terms
+             * @description Null when there are none, or once the offer was stopped
+             */
             extra_terms: string | null;
             /**
              * Fee Amount Paise
@@ -7465,11 +7487,14 @@ export interface components {
             id: string;
             /**
              * Opened At
-             * @description When the brand first opened the link; null until then
+             * @description When the brand first opened the link; null until then, and once the number's holder stopped your offers
              */
             opened_at: string | null;
-            /** Payment Due Days */
-            payment_due_days: number;
+            /**
+             * Payment Due Days
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            payment_due_days: number | null;
             /**
              * Sent At
              * Format: date-time
@@ -7483,11 +7508,14 @@ export interface components {
             status: "sent" | "accepted" | "withdrawn" | "stopped" | "expired";
             /**
              * Terms Sha256
-             * @description The SHA-256 of the offer's terms, as the deal record seals them
+             * @description The SHA-256 of the offer's terms, as the deal record seals them; null once the number's holder stopped your offers
              * @example 9f2c000000000000000000000000000000000000000000000000000000000000
              */
-            terms_sha256: string;
-            /** Usage Rights Days */
+            terms_sha256: string | null;
+            /**
+             * Usage Rights Days
+             * @description Null when no usage rights were agreed, or once the offer was stopped
+             */
             usage_rights_days: number | null;
         };
         /**
@@ -7495,20 +7523,26 @@ export interface components {
          * @description A new offer, with its link's token: shown this once, never again.
          */
         DirectOfferSent: {
-            /** Approval Window Days */
-            approval_window_days: number;
+            /**
+             * Approval Window Days
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            approval_window_days: number | null;
             /**
              * Brand Name
              * @description The name you gave the brand, while the offer waits; null once it ended, when it is erased (the accepted deal names the brand)
              */
             brand_name: string | null;
-            /** Cancellation Fee Paise */
-            cancellation_fee_paise: number;
+            /**
+             * Cancellation Fee Paise
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            cancellation_fee_paise: number | null;
             /**
              * Content Due On
-             * Format: date
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
              */
-            content_due_on: string;
+            content_due_on: string | null;
             /**
              * Currency
              * @constant
@@ -7519,17 +7553,26 @@ export interface components {
              * @description The deal it became, once accepted; read it at /api/v1/deal-memos/{id}
              */
             deal_memo_id: string | null;
-            /** Deliverable Items */
+            /**
+             * Deliverable Items
+             * @description Empty once the number's holder stopped your offers
+             */
             deliverable_items: components["schemas"]["DeliverableRead"][];
             /**
              * Deliverables
              * @description Null once the number's holder stopped your offers: a stop keeps no terms
              */
             deliverables: string | null;
-            /** Disclosure Required */
-            disclosure_required: boolean;
-            /** Draft Review */
-            draft_review: boolean;
+            /**
+             * Disclosure Required
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            disclosure_required: boolean | null;
+            /**
+             * Draft Review
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            draft_review: boolean | null;
             /**
              * Ended At
              * @description When it was accepted, withdrawn, stopped or expired; null while it waits
@@ -7540,7 +7583,10 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
-            /** Extra Terms */
+            /**
+             * Extra Terms
+             * @description Null when there are none, or once the offer was stopped
+             */
             extra_terms: string | null;
             /**
              * Fee Amount Paise
@@ -7559,11 +7605,14 @@ export interface components {
             link_token: string;
             /**
              * Opened At
-             * @description When the brand first opened the link; null until then
+             * @description When the brand first opened the link; null until then, and once the number's holder stopped your offers
              */
             opened_at: string | null;
-            /** Payment Due Days */
-            payment_due_days: number;
+            /**
+             * Payment Due Days
+             * @description Null once the number's holder stopped your offers: a stop keeps no terms
+             */
+            payment_due_days: number | null;
             /**
              * Sent At
              * Format: date-time
@@ -7577,11 +7626,14 @@ export interface components {
             status: "sent" | "accepted" | "withdrawn" | "stopped" | "expired";
             /**
              * Terms Sha256
-             * @description The SHA-256 of the offer's terms, as the deal record seals them
+             * @description The SHA-256 of the offer's terms, as the deal record seals them; null once the number's holder stopped your offers
              * @example 9f2c000000000000000000000000000000000000000000000000000000000000
              */
-            terms_sha256: string;
-            /** Usage Rights Days */
+            terms_sha256: string | null;
+            /**
+             * Usage Rights Days
+             * @description Null when no usage rights were agreed, or once the offer was stopped
+             */
             usage_rights_days: number | null;
         };
         /**

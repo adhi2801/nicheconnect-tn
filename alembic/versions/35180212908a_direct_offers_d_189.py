@@ -17,10 +17,19 @@ This migration:
   with 'direct', `application.origin` with 'direct', and the deal record's
   kinds with `direct_offer_proposed` and `direct_offer_accepted`.
 
-A stopped offer keeps only its creator and the number's keyed hash: its
-fee and deliverables are NULL then, and only then
-(`ck_direct_offer_terms_erased_only_when_stopped`; Adhi's review fixes, 18
-November 2026, before this revision reached `main`).
+A stopped offer is a block, and keeps only what a block needs: its id, its
+creator, the number's keyed hash, the link's keyed hash, its status, when it
+was made, changed, due to expire and ended, and its currency. Every term
+(the deliverables and their lines, the fee, the cancellation fee, the
+approval and payment windows, the usage rights, the due date, the
+disclosure and draft-review choices, any extra terms and the terms'
+fingerprint) and when it was opened are NULL (or, for the lines, `[]`) then,
+and the nine that a waiting offer always has are NULL only then
+(`ck_direct_offer_terms_erased_only_when_stopped`). So those nine columns
+are nullable. Adhi's review fixes of 18 November 2026 erased the fee and
+the deliverables; his decision of 29 November 2026 (D-207, "Erase them
+too") erased the rest; both before this revision reached `main`, so it is
+changed in place.
 
 Data impact: none on existing rows.
 
@@ -30,7 +39,7 @@ or sealed direct entry exists: the record's entries can never be removed
 none, it narrows each check back and drops the table.
 
 Revision ID: 35180212908a
-Revises: 578a45512fe0
+Revises: c84a7e2d5b19
 Create Date: 2026-11-13 00:56:23.507776
 
 """
@@ -112,15 +121,15 @@ def upgrade() -> None:
     sa.Column('deliverable_items', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
     sa.Column('fee_amount_paise', sa.BigInteger(), nullable=True),
     sa.Column('currency', sa.String(length=3), server_default=sa.text("'INR'"), nullable=False),
-    sa.Column('cancellation_fee_paise', sa.BigInteger(), nullable=False),
-    sa.Column('approval_window_days', sa.Integer(), nullable=False),
-    sa.Column('payment_due_days', sa.Integer(), nullable=False),
+    sa.Column('cancellation_fee_paise', sa.BigInteger(), nullable=True),
+    sa.Column('approval_window_days', sa.Integer(), nullable=True),
+    sa.Column('payment_due_days', sa.Integer(), nullable=True),
     sa.Column('usage_rights_days', sa.Integer(), nullable=True),
-    sa.Column('content_due_on', sa.Date(), nullable=False),
-    sa.Column('disclosure_required', sa.Boolean(), nullable=False),
-    sa.Column('draft_review', sa.Boolean(), nullable=False),
+    sa.Column('content_due_on', sa.Date(), nullable=True),
+    sa.Column('disclosure_required', sa.Boolean(), nullable=True),
+    sa.Column('draft_review', sa.Boolean(), nullable=True),
     sa.Column('extra_terms', sa.Text(), nullable=True),
-    sa.Column('terms_sha256', sa.String(length=64), nullable=False),
+    sa.Column('terms_sha256', sa.String(length=64), nullable=True),
     sa.Column('status', sa.String(length=10), server_default=sa.text("'sent'"), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('opened_at', sa.DateTime(timezone=True), nullable=True),
@@ -143,7 +152,7 @@ def upgrade() -> None:
     sa.CheckConstraint('brand_name IS NULL OR char_length(btrim(brand_name)) > 0', name=op.f('ck_direct_offer_brand_name_not_blank')),
     sa.CheckConstraint('cancellation_fee_paise >= 0', name=op.f('ck_direct_offer_cancellation_fee_not_negative')),
     sa.CheckConstraint('deliverables IS NULL OR (char_length(btrim(deliverables)) > 0 AND char_length(deliverables) <= 2000)', name=op.f('ck_direct_offer_deliverables_length')),
-    sa.CheckConstraint("(status = 'stopped') = (deliverables IS NULL) AND (status = 'stopped') = (fee_amount_paise IS NULL) AND (status <> 'stopped' OR (extra_terms IS NULL AND deliverable_items = '[]'::jsonb))", name=op.f('ck_direct_offer_terms_erased_only_when_stopped')),
+    sa.CheckConstraint("(status = 'stopped') = (deliverables IS NULL) AND (status = 'stopped') = (fee_amount_paise IS NULL) AND (status = 'stopped') = (cancellation_fee_paise IS NULL) AND (status = 'stopped') = (approval_window_days IS NULL) AND (status = 'stopped') = (payment_due_days IS NULL) AND (status = 'stopped') = (content_due_on IS NULL) AND (status = 'stopped') = (disclosure_required IS NULL) AND (status = 'stopped') = (draft_review IS NULL) AND (status = 'stopped') = (terms_sha256 IS NULL) AND (status <> 'stopped' OR (usage_rights_days IS NULL AND extra_terms IS NULL AND opened_at IS NULL AND deliverable_items = '[]'::jsonb))", name=op.f('ck_direct_offer_terms_erased_only_when_stopped')),
     sa.CheckConstraint('ended_at IS NULL OR ended_at >= created_at', name=op.f('ck_direct_offer_ended_after_sent')),
     sa.CheckConstraint('extra_terms IS NULL OR char_length(extra_terms) <= 2000', name=op.f('ck_direct_offer_extra_terms_length')),
     sa.CheckConstraint('fee_amount_paise IS NULL OR fee_amount_paise > 0', name=op.f('ck_direct_offer_fee_positive')),

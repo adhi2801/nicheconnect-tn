@@ -121,3 +121,30 @@ def phone_of(db: Session, user: User) -> str:
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def stopped_values() -> dict[str, Any]:
+    """What a stop leaves in an offer's erased columns (D-207), for a test
+    that writes a stopped row itself."""
+    from app.modules.deal_memo.direct_offer_models import (
+        OPTIONAL_ERASED_ON_STOP,
+        TERMS_ERASED_ON_STOP,
+    )
+
+    return {
+        "status": "stopped",
+        "recipient_phone": None,
+        "brand_name": None,
+        "deliverable_items": [],
+        **dict.fromkeys((*TERMS_ERASED_ON_STOP, *OPTIONAL_ERASED_ON_STOP)),
+    }
+
+
+def assert_kept_as_a_block(stored: Any) -> None:
+    """A stopped offer's row holds only what a block keeps (D-207): every
+    erased column as a stop leaves it, and its creator and the number's
+    keyed hash."""
+    for column, value in stopped_values().items():
+        assert getattr(stored, column) == value, column
+    assert stored.ended_at is not None
+    assert stored.creator_id is not None and stored.recipient_phone_hash

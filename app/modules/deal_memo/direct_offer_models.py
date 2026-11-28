@@ -24,10 +24,18 @@ What is kept, and for how long (the privacy impact assessment in D-189):
   A row that ended any other way and never became a deal is deleted 30 days
   after it ended (`direct_offer_jobs`); a stopped row stays, as the block
   its holder asked for, until the creator's account is deleted (approved by
-  Adhi, 18 November 2026), and keeps only what a block needs: its creator
-  and the number's keyed hash. Its terms (the fee, the deliverables and any
-  extra terms) are erased when it is stopped
-  (`ck_direct_offer_terms_erased_only_when_stopped`).
+  Adhi, 18 November 2026). **A stopped row keeps exactly** its id, its
+  creator, the number's keyed hash, the link's keyed hash, its status, when
+  it was made, changed, due to expire and ended, and its currency: every
+  term (the deliverables and their lines, the fee, the cancellation fee,
+  the approval and payment windows, the usage rights, the due date, the
+  disclosure and draft-review choices, any extra terms and the terms'
+  fingerprint) and when it was opened are erased when it is stopped
+  (`ck_direct_offer_terms_erased_only_when_stopped`; Adhi, 29 November
+  2026, D-207). Every other row keeps every term;
+- the login codes sent to the number (`otp_challenge`) are deleted when an
+  offer to it ends, if no account holds the number and no other offer to it
+  still waits (D-207); a number with an account is never touched.
 
 The terms are the creator's own words, theirs to export and erased with
 their account unless they became a deal, when the memo holds them as it
@@ -82,6 +90,34 @@ DIRECT_OFFER_LIFETIME = timedelta(days=14)
 ENDED_OFFER_KEPT_FOR = timedelta(days=30)
 BRAND_NAME_MAX_LENGTH = 150
 HEX_SHA256_PATTERN = r"^[0-9a-f]{64}$"
+# The columns a stop erases (D-207), each NULL exactly when the offer is
+# stopped; the deliverable lines are emptied, and the usage rights, the
+# extra terms and the first opening, which a waiting offer may lack, are
+# NULL once it is stopped.
+TERMS_ERASED_ON_STOP: tuple[str, ...] = (
+    "deliverables",
+    "fee_amount_paise",
+    "cancellation_fee_paise",
+    "approval_window_days",
+    "payment_due_days",
+    "content_due_on",
+    "disclosure_required",
+    "draft_review",
+    "terms_sha256",
+)
+OPTIONAL_ERASED_ON_STOP: tuple[str, ...] = (
+    "usage_rights_days",
+    "extra_terms",
+    "opened_at",
+)
+TERMS_ERASED_ONLY_WHEN_STOPPED = (
+    " AND ".join(
+        f"(status = 'stopped') = ({column} IS NULL)" for column in TERMS_ERASED_ON_STOP
+    )
+    + " AND (status <> 'stopped' OR ("
+    + " AND ".join(f"{column} IS NULL" for column in OPTIONAL_ERASED_ON_STOP)
+    + " AND deliverable_items = '[]'::jsonb))"
+)
 
 
 class DirectOffer(Base):
@@ -140,13 +176,9 @@ class DirectOffer(Base):
             name="deliverables_length",
         ),
         # A stopped offer is a block, and keeps no terms; every other keeps
-        # them all.
+        # them all (D-207). The terms a stop erases are TERMS_ERASED_ON_STOP.
         CheckConstraint(
-            "(status = 'stopped') = (deliverables IS NULL)"
-            " AND (status = 'stopped') = (fee_amount_paise IS NULL)"
-            " AND (status <> 'stopped'"
-            " OR (extra_terms IS NULL AND deliverable_items = '[]'::jsonb))",
-            name="terms_erased_only_when_stopped",
+            TERMS_ERASED_ONLY_WHEN_STOPPED, name="terms_erased_only_when_stopped"
         ),
         CheckConstraint(
             "jsonb_typeof(deliverable_items) = 'array'"
@@ -217,8 +249,9 @@ class DirectOffer(Base):
     brand_name: Mapped[str | None] = mapped_column(
         String(BRAND_NAME_MAX_LENGTH), nullable=True
     )
-    # The terms, as a memo holds them (D-024 to D-027, D-127, D-140). The
-    # deliverables and the fee are NULL only once the offer is stopped.
+    # The terms, as a memo holds them (D-024 to D-027, D-127, D-140). Each
+    # term below is NULL only once the offer is stopped (D-207), when the
+    # deliverable lines are emptied too.
     deliverables: Mapped[str | None] = mapped_column(Text, nullable=True)
     deliverable_items: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
@@ -227,25 +260,27 @@ class DirectOffer(Base):
     currency: Mapped[str] = mapped_column(
         String(3), nullable=False, server_default=text(f"'{CURRENCY}'")
     )
-    cancellation_fee_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    approval_window_days: Mapped[int] = mapped_column(Integer, nullable=False)
-    payment_due_days: Mapped[int] = mapped_column(Integer, nullable=False)
-    # NULL means the usage rights were not agreed, as on a memo.
+    cancellation_fee_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    approval_window_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payment_due_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # NULL means the usage rights were not agreed, as on a memo, or that the
+    # offer was stopped.
     usage_rights_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    content_due_on: Mapped[date] = mapped_column(Date, nullable=False)
-    disclosure_required: Mapped[bool] = mapped_column(nullable=False)
-    draft_review: Mapped[bool] = mapped_column(nullable=False)
-    # NULL means none, as on a memo.
+    content_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    disclosure_required: Mapped[bool | None] = mapped_column(nullable=True)
+    draft_review: Mapped[bool | None] = mapped_column(nullable=True)
+    # NULL means none, as on a memo, or that the offer was stopped.
     extra_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The SHA-256 of the terms at sending, as the deal record will seal them
     # (`record_service.terms_fingerprint`, version 3). The brand accepts these
-    # exact terms or none.
-    terms_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # exact terms or none. NULL once the offer is stopped.
+    terms_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(
         String(10), nullable=False, server_default=text("'sent'")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # When the link was first opened, for the creator's list. NULL until then.
+    # When the link was first opened, for the creator's list. NULL until
+    # then, and once the offer is stopped.
     opened_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

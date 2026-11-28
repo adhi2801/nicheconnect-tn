@@ -7,12 +7,23 @@ from an injectable clock so expiry and limits are testable.
 import logging
 import math
 import uuid
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NoReturn, cast
 
-from sqlalchemy import CursorResult, func, select, text, union_all, update
-from sqlalchemy.orm import Session
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    delete,
+    exists,
+    func,
+    select,
+    text,
+    union_all,
+    update,
+)
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.modules.auth import agent_tokens, phone_changes, sides
 from app.modules.auth import attribution_service as attribution
@@ -194,6 +205,34 @@ def request_otp(db: Session, phone: str, now: datetime) -> PendingOtp:
     db.add(challenge)
     db.commit()
     return PendingOtp(phone=phone, code=code, expires_at=challenge.expires_at)
+
+
+def forget_codes_of_unheld_numbers(
+    db: Session,
+    phones: Collection[str],
+    *,
+    still_needed: Callable[[InstrumentedAttribute[str]], ColumnElement[bool]],
+) -> None:
+    """Delete every login code kept for these numbers, where no account holds
+    the number and `still_needed(number)` is false. The caller commits.
+
+    For a number that was never a user's (a direct offer's, D-207): once
+    nothing waits for it, its codes have no purpose left. A number an
+    account holds is never touched, since its codes are its own login's and
+    carry its caps on sending and guessing. One statement, both conditions
+    asked of each row inside it; it takes no phone lock, so it may follow
+    row locks the login's lock order puts last. A code being made for the
+    number at the same moment is not yet visible to it and survives.
+    """
+    if not phones:
+        return
+    db.execute(
+        delete(OtpChallenge).where(
+            OtpChallenge.phone.in_(sorted(set(phones))),
+            ~exists().where(Account.phone == OtpChallenge.phone),
+            ~still_needed(OtpChallenge.phone),
+        )
+    )
 
 
 def deliver_otp(sender: OtpSender, pending: PendingOtp) -> None:

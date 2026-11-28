@@ -20,7 +20,13 @@ success, the rest clean domain errors, and a consistent final state.
   sent, since a stop ends every offer that creator left waiting there;
 - a "stop these" and a code on that creator's other link to the number:
   the number's lock, which the code takes too, and the code's check for a
-  stop made under it.
+  stop made under it;
+- a "stop these" and the creator's erasure at once: both lock the
+  creator's offers oldest id first, so one waits for the other and neither
+  is killed as a deadlock (D-207), driven by a held row and
+  `pg_blocking_pids`;
+- a code asked for after a withdrawal or the job's expiry committed: the
+  offer read again under the code's locks (D-207).
 """
 
 import threading
@@ -49,6 +55,7 @@ from app.modules.deal_memo.exceptions import (
     DirectOfferAlreadyAccepted,
     DirectOfferCreatorNumberLimit,
     DirectOfferDailyLimit,
+    DirectOfferExpired,
     DirectOfferNotFound,
     DirectOfferNumberLimit,
     DirectOfferStopped,
@@ -653,6 +660,154 @@ def test_a_creator_suspended_while_an_acceptance_waits_is_not_found(world, monke
     assert isinstance(result, DirectOfferNotFound), result
     assert brands_on(phone) == 0
     assert offer_status(sent.offer.id) == "sent"
+
+
+def backend_pid(session: Any) -> int:
+    pid: int = session.scalar(text("SELECT pg_backend_pid()"))
+    return pid
+
+
+def blocked_by(pid: int) -> list[int]:
+    """The backends `pid` waits on now (pg_blocking_pids), read from a
+    connection of its own."""
+    with SessionLocal() as watcher:
+        found: list[int] = watcher.scalar(
+            text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}
+        )
+        return found
+
+
+def wait_until(condition: Callable[[], bool], timeout: float = 10) -> bool:
+    """Poll `condition` until it holds, or give up after `timeout` seconds."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@pytest.mark.parametrize("erasure_meets", ["oldest_first", "newest_first"])
+def test_a_stop_and_the_creator_s_erasure_at_once_never_deadlock(world, erasure_meets):
+    """Driven, not left to luck (testing.md section 4): the row the erasure
+    meets first is held, so a creator's erasure, started first, waits on it;
+    then a "stop these" on the older link waits too. Released, the erasure
+    takes both rows and deletes them, and the stop finds its offer gone: a
+    clean not found, never a 500.
+
+    `oldest_first`: the offers' ids and their sending times agree. Before
+    D-207 the stop locked the tapped row first and the creator's other
+    waiting offers after; tapping the newer link, it held that row while the
+    erasure held the older: each waited for the other, and PostgreSQL killed
+    one with 40P01. `newest_first`: the older id was sent later, and the
+    erasure's session is made to read the creator's offers by their index,
+    as a large table would, which meets them newest sent first; a delete
+    that locked rows as it met them held the newer while the stop, oldest
+    id first, held the older. Since D-207 both lock oldest id first."""
+    creator, phone = world.creator(), world.number()
+    if erasure_meets == "oldest_first":
+        older, newer = send(creator, phone), send(creator, phone)
+        tapped, met_first = newer, older
+    else:
+        older = send(creator, phone, at=NOW + timedelta(hours=1))
+        newer = send(creator, phone, at=NOW)
+        tapped, met_first = older, newer
+    assert older.offer.id < newer.offer.id
+    pids: dict[str, int] = {}
+    results: dict[str, Any] = {}
+
+    def run(name: str, work: Callable[[Any], Any]) -> threading.Thread:
+        def target() -> None:
+            with SessionLocal() as session:
+                pids[name] = backend_pid(session)
+                try:
+                    results[name] = work(session)
+                except Exception as exc:  # collected and asserted below
+                    session.rollback()
+                    results[name] = exc
+
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        return thread
+
+    def erase(session: Any) -> str:
+        if erasure_meets == "newest_first":
+            session.execute(text("SET LOCAL enable_seqscan = off"))
+        offers.erase_for_creator(session, creator.id)
+        session.commit()
+        return "erased"
+
+    with SessionLocal() as holder:
+        holder_pid = backend_pid(holder)
+        holder.execute(
+            select(DirectOffer.id)
+            .where(DirectOffer.id == met_first.offer.id)
+            .with_for_update()
+        )
+        eraser = run("erase", erase)
+        assert wait_until(
+            lambda: "erase" in pids and blocked_by(pids["erase"]) == [holder_pid]
+        ), "the erasure never waited on the held row"
+        stopper = run(
+            "stop",
+            lambda session: offers.stop(
+                session, tapped.link_token, NOW + timedelta(hours=2)
+            ),
+        )
+        assert wait_until(lambda: "stop" in pids and blocked_by(pids["stop"]) != []), (
+            "the stop never waited"
+        )
+        holder.rollback()
+    eraser.join(timeout=15)
+    stopper.join(timeout=15)
+
+    assert not eraser.is_alive() and not stopper.is_alive(), results
+    assert results["erase"] == "erased", results
+    assert isinstance(results["stop"], DirectOfferNotFound), results
+    assert offers_from(creator, phone) == []
+
+
+@pytest.mark.parametrize("ending", ["withdraw", "expire"])
+def test_a_code_after_an_ending_committed_meanwhile_is_refused(
+    world, monkeypatch, ending
+):
+    """The link was read while the offer waited; a withdrawal, or the job's
+    expiry, commits before the code takes its locks. The offer is read again
+    under them, so no code is made for an offer that no longer waits."""
+    creator, phone = world.creator(), world.number()
+    sent = send(creator, phone)
+    real_lock_number = offers._lock_number
+
+    def end_then_lock(db: Any, phone_hash: str) -> None:
+        with SessionLocal() as other:
+            if ending == "withdraw":
+                offers.withdraw(other, other.get_one(DirectOffer, sent.offer.id), NOW)
+            else:
+                offers.expire_and_erase(other, NOW + DIRECT_OFFER_LIFETIME)
+        real_lock_number(db, phone_hash)
+
+    monkeypatch.setattr(offers, "_lock_number", end_then_lock)
+
+    (result,) = run_together(
+        lambda session: offers.request_code(
+            session, sent.link_token, NOW + timedelta(minutes=1)
+        )
+    )
+
+    expected = DirectOfferWithdrawn if ending == "withdraw" else DirectOfferExpired
+    assert isinstance(result, expected), result
+    assert offer_status(sent.offer.id) == (
+        "withdrawn" if ending == "withdraw" else "expired"
+    )
+    with SessionLocal() as session:
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(OtpChallenge)
+                .where(OtpChallenge.phone == phone)
+            )
+            == 0
+        )
 
 
 def test_the_cleanup_leaves_nothing(world):

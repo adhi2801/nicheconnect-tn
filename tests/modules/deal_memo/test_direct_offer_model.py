@@ -57,12 +57,113 @@ def test_a_valid_waiting_offer_is_accepted(db, offer):
 ENDED = (
     "status = 'withdrawn', ended_at = now(), recipient_phone = NULL, brand_name = NULL"
 )
-# A stop: ended, and its terms erased with the number and the name.
-STOPPED = (
-    "status = 'stopped', ended_at = now(), recipient_phone = NULL, brand_name = NULL,"
-    " deliverables = NULL, fee_amount_paise = NULL, extra_terms = NULL,"
-    " deliverable_items = '[]'::jsonb"
+# A stop: ended, every term and its first opening erased with the number
+# and the name (D-207). Each value is what a stopped row must hold.
+STOPPED_VALUES: dict[str, str] = {
+    "status": "'stopped'",
+    "ended_at": "now()",
+    "recipient_phone": "NULL",
+    "brand_name": "NULL",
+    "deliverables": "NULL",
+    "deliverable_items": "'[]'::jsonb",
+    "fee_amount_paise": "NULL",
+    "cancellation_fee_paise": "NULL",
+    "approval_window_days": "NULL",
+    "payment_due_days": "NULL",
+    "usage_rights_days": "NULL",
+    "content_due_on": "NULL",
+    "disclosure_required": "NULL",
+    "draft_review": "NULL",
+    "extra_terms": "NULL",
+    "terms_sha256": "NULL",
+    "opened_at": "NULL",
+}
+# One value each erased term could wrongly keep on a stopped row.
+KEPT_ON_A_STOP: dict[str, str] = {
+    "deliverables": "'Two reels'",
+    "deliverable_items": """'[{"platform": "instagram"}]'::jsonb""",
+    "fee_amount_paise": "900000",
+    "cancellation_fee_paise": "0",
+    "approval_window_days": "7",
+    "payment_due_days": "7",
+    "usage_rights_days": "90",
+    "content_due_on": "DATE '2026-10-15'",
+    "disclosure_required": "true",
+    "draft_review": "false",
+    "extra_terms": "'Two weeks'",
+    "terms_sha256": f"'{HASH}'",
+    "opened_at": "created_at",
+}
+# The terms every offer but a stopped one always keeps.
+ALWAYS_KEPT_UNTIL_STOPPED = (
+    "deliverables",
+    "fee_amount_paise",
+    "cancellation_fee_paise",
+    "approval_window_days",
+    "payment_due_days",
+    "content_due_on",
+    "disclosure_required",
+    "draft_review",
+    "terms_sha256",
 )
+
+
+def stopped(**kept: str) -> str:
+    """A stop's change, with any of `kept` holding a value it must not."""
+    values = {**STOPPED_VALUES, **kept}
+    return ", ".join(f"{column} = {value}" for column, value in values.items())
+
+
+STOPPED = stopped()
+
+
+def test_the_lists_name_every_erased_term():
+    """Every column KEPT_ON_A_STOP breaks is one the stop erases, and every
+    term the model erases is broken here, so a term added to the model's
+    list without a refusal test fails."""
+    from app.modules.deal_memo.direct_offer_models import (
+        OPTIONAL_ERASED_ON_STOP,
+        TERMS_ERASED_ON_STOP,
+    )
+
+    assert set(KEPT_ON_A_STOP) == {
+        *TERMS_ERASED_ON_STOP,
+        *OPTIONAL_ERASED_ON_STOP,
+        "deliverable_items",
+    }
+    assert set(ALWAYS_KEPT_UNTIL_STOPPED) == set(TERMS_ERASED_ON_STOP)
+    assert len(KEPT_ON_A_STOP) == 13
+
+
+@pytest.mark.parametrize("column", sorted(KEPT_ON_A_STOP))
+def test_a_stopped_offer_keeping_any_one_term_is_refused(db, offer, column):
+    with (
+        pytest.raises(
+            IntegrityError, match="ck_direct_offer_terms_erased_only_when_stopped"
+        ),
+        db.begin_nested(),
+    ):
+        change = stopped(**{column: KEPT_ON_A_STOP[column]})
+        db.execute(
+            text(f"UPDATE direct_offer SET {change} WHERE id = :id"),  # noqa: S608 - fixed SQL from the tables above
+            {"id": offer["id"]},
+        )
+
+
+@pytest.mark.parametrize("ending", ["sent", "withdrawn", "expired"])
+@pytest.mark.parametrize("column", ALWAYS_KEPT_UNTIL_STOPPED)
+def test_an_offer_not_stopped_missing_any_one_term_is_refused(db, offer, ending, column):
+    ended = "" if ending == "sent" else f"{ENDED.replace('withdrawn', ending)}, "
+    with (
+        pytest.raises(
+            IntegrityError, match="ck_direct_offer_terms_erased_only_when_stopped"
+        ),
+        db.begin_nested(),
+    ):
+        db.execute(
+            text(f"UPDATE direct_offer SET {ended}{column} = NULL WHERE id = :id"),  # noqa: S608 - fixed SQL from the tables above
+            {"id": offer["id"]},
+        )
 
 
 @pytest.mark.parametrize(
@@ -99,25 +200,6 @@ STOPPED = (
             "status = 'accepted', ended_at = now(), recipient_phone = NULL,"
             " brand_name = NULL",
             "ck_direct_offer_deal_only_when_accepted",
-        ),
-        # A stopped offer keeps no terms, and only a stopped one may lack them.
-        ("deliverables = NULL", "ck_direct_offer_terms_erased_only_when_stopped"),
-        ("fee_amount_paise = NULL", "ck_direct_offer_terms_erased_only_when_stopped"),
-        (
-            STOPPED.replace("deliverables = NULL", "deliverables = 'Two reels'"),
-            "ck_direct_offer_terms_erased_only_when_stopped",
-        ),
-        (
-            STOPPED.replace("fee_amount_paise = NULL", "fee_amount_paise = 900000"),
-            "ck_direct_offer_terms_erased_only_when_stopped",
-        ),
-        (
-            STOPPED.replace("extra_terms = NULL", "extra_terms = 'Two weeks'"),
-            "ck_direct_offer_terms_erased_only_when_stopped",
-        ),
-        (
-            STOPPED.replace("'[]'::jsonb", """'[{"platform": "instagram"}]'::jsonb"""),
-            "ck_direct_offer_terms_erased_only_when_stopped",
         ),
         ("expires_at = created_at", "ck_direct_offer_lifetime_within_limit"),
         (
@@ -173,20 +255,37 @@ def test_an_offer_that_ended_keeps_neither_number_nor_name(db, offer):
     assert tuple(kept) == (None, None)
 
 
-def test_a_stopped_offer_keeps_only_its_creator_and_the_number_s_hash(db, offer):
+def test_a_stopped_offer_keeps_only_what_a_block_needs(db, offer):
+    """A stop keeps its id, creator, both keyed hashes, status, times and
+    currency, and nothing else (D-207)."""
+    db.execute(
+        text("UPDATE direct_offer SET opened_at = created_at WHERE id = :id"),
+        {"id": offer["id"]},
+    )
     db.execute(
         text(f"UPDATE direct_offer SET {STOPPED} WHERE id = :id"),  # noqa: S608 - a fixed change
         {"id": offer["id"]},
     )
 
-    kept = db.execute(
-        text(
-            "SELECT creator_id, recipient_phone_hash, deliverables, fee_amount_paise,"
-            " extra_terms, recipient_phone, brand_name FROM direct_offer WHERE id = :id"
-        ),
-        {"id": offer["id"]},
-    ).one()
-    assert tuple(kept) == (offer["creator_id"], HASH, None, None, None, None, None)
+    row = (
+        db.execute(text("SELECT * FROM direct_offer WHERE id = :id"), {"id": offer["id"]})
+        .mappings()
+        .one()
+    )
+    kept = {column for column, value in row.items() if value not in (None, [])}
+    assert kept == {
+        "id",
+        "creator_id",
+        "token_hash",
+        "recipient_phone_hash",
+        "currency",
+        "status",
+        "expires_at",
+        "ended_at",
+        "created_at",
+        "updated_at",
+    }
+    assert (row["creator_id"], row["recipient_phone_hash"]) == (offer["creator_id"], HASH)
 
 
 def test_one_token_opens_one_offer(db, offer):

@@ -7064,11 +7064,19 @@
         "type": "object"
       },
       "DirectOfferRead": {
-        "description": "One of the creator's own offers, as their sent list shows it.",
+        "description": "One of the creator's own offers, as their sent list shows it.\n\nEvery term is as `DirectOfferTerms` has it while the offer is anything\nbut stopped; a stopped offer keeps none, so each is null then (D-207),\n`deliverable_items` empty, and `opened_at` null.",
         "properties": {
           "approval_window_days": {
-            "title": "Approval Window Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Approval Window Days"
           },
           "brand_name": {
             "anyOf": [
@@ -7083,13 +7091,29 @@
             "title": "Brand Name"
           },
           "cancellation_fee_paise": {
-            "title": "Cancellation Fee Paise",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Cancellation Fee Paise"
           },
           "content_due_on": {
-            "format": "date",
-            "title": "Content Due On",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Content Due On"
           },
           "currency": {
             "const": "INR",
@@ -7110,6 +7134,7 @@
             "title": "Deal Memo Id"
           },
           "deliverable_items": {
+            "description": "Empty once the number's holder stopped your offers",
             "items": {
               "$ref": "#/components/schemas/DeliverableRead"
             },
@@ -7129,12 +7154,28 @@
             "title": "Deliverables"
           },
           "disclosure_required": {
-            "title": "Disclosure Required",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Disclosure Required"
           },
           "draft_review": {
-            "title": "Draft Review",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Draft Review"
           },
           "ended_at": {
             "anyOf": [
@@ -7163,6 +7204,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null when there are none, or once the offer was stopped",
             "title": "Extra Terms"
           },
           "fee_amount_paise": {
@@ -7192,12 +7234,20 @@
                 "type": "null"
               }
             ],
-            "description": "When the brand first opened the link; null until then",
+            "description": "When the brand first opened the link; null until then, and once the number's holder stopped your offers",
             "title": "Opened At"
           },
           "payment_due_days": {
-            "title": "Payment Due Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Payment Due Days"
           },
           "sent_at": {
             "format": "date-time",
@@ -7217,13 +7267,20 @@
             "type": "string"
           },
           "terms_sha256": {
-            "description": "The SHA-256 of the offer's terms, as the deal record seals them",
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The SHA-256 of the offer's terms, as the deal record seals them; null once the number's holder stopped your offers",
             "examples": [
               "9f2c000000000000000000000000000000000000000000000000000000000000"
             ],
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Terms Sha256",
-            "type": "string"
+            "title": "Terms Sha256"
           },
           "usage_rights_days": {
             "anyOf": [
@@ -7234,6 +7291,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null when no usage rights were agreed, or once the offer was stopped",
             "title": "Usage Rights Days"
           }
         },
@@ -7267,8 +7325,16 @@
         "description": "A new offer, with its link's token: shown this once, never again.",
         "properties": {
           "approval_window_days": {
-            "title": "Approval Window Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Approval Window Days"
           },
           "brand_name": {
             "anyOf": [
@@ -7283,13 +7349,29 @@
             "title": "Brand Name"
           },
           "cancellation_fee_paise": {
-            "title": "Cancellation Fee Paise",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Cancellation Fee Paise"
           },
           "content_due_on": {
-            "format": "date",
-            "title": "Content Due On",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Content Due On"
           },
           "currency": {
             "const": "INR",
@@ -7310,6 +7392,7 @@
             "title": "Deal Memo Id"
           },
           "deliverable_items": {
+            "description": "Empty once the number's holder stopped your offers",
             "items": {
               "$ref": "#/components/schemas/DeliverableRead"
             },
@@ -7329,12 +7412,28 @@
             "title": "Deliverables"
           },
           "disclosure_required": {
-            "title": "Disclosure Required",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Disclosure Required"
           },
           "draft_review": {
-            "title": "Draft Review",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Draft Review"
           },
           "ended_at": {
             "anyOf": [
@@ -7363,6 +7462,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null when there are none, or once the offer was stopped",
             "title": "Extra Terms"
           },
           "fee_amount_paise": {
@@ -7397,12 +7497,20 @@
                 "type": "null"
               }
             ],
-            "description": "When the brand first opened the link; null until then",
+            "description": "When the brand first opened the link; null until then, and once the number's holder stopped your offers",
             "title": "Opened At"
           },
           "payment_due_days": {
-            "title": "Payment Due Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once the number's holder stopped your offers: a stop keeps no terms",
+            "title": "Payment Due Days"
           },
           "sent_at": {
             "format": "date-time",
@@ -7422,13 +7530,20 @@
             "type": "string"
           },
           "terms_sha256": {
-            "description": "The SHA-256 of the offer's terms, as the deal record seals them",
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The SHA-256 of the offer's terms, as the deal record seals them; null once the number's holder stopped your offers",
             "examples": [
               "9f2c000000000000000000000000000000000000000000000000000000000000"
             ],
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Terms Sha256",
-            "type": "string"
+            "title": "Terms Sha256"
           },
           "usage_rights_days": {
             "anyOf": [
@@ -7439,6 +7554,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null when no usage rights were agreed, or once the offer was stopped",
             "title": "Usage Rights Days"
           }
         },
@@ -22504,7 +22620,7 @@
     },
     "/api/v1/auth/direct-offer-link/accept": {
       "post": {
-        "description": "The brand's one step: confirm its name, give an email and a date of birth (adults only, D-086; only the confirmation's time is kept), the code sent to the offer's number, and the `terms_sha256` it was shown. In one transaction this makes the brand's account and profile and the deal, agreed by both, its record sealed with the creator's proposal and this acceptance; then signs the brand in. Limit: 10 in 10 minutes per address; each code allows 5 attempts.",
+        "description": "The brand's one step: confirm its name, give an email and a date of birth (adults only, D-086; only the confirmation's time is kept), the code sent to the offer's number, and the `terms_sha256` it was shown. In one transaction this makes the brand's account and profile and the deal, agreed by both, its record sealed with the creator's proposal and this acceptance; then signs the brand in. A number whose account and the creator have blocked each other is answered as an expired offer. Limit: 10 in 10 minutes per address; each code allows 5 attempts.",
         "operationId": "accept_offer_api_v1_auth_direct_offer_link_accept_post",
         "parameters": [
           {
@@ -40529,7 +40645,7 @@
     },
     "/api/v1/direct-offer-link/stop": {
       "post": {
-        "description": "Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number, each one's number, name and terms erased: only the creator and the number's keyed hash stay, as the block. Other creators' offers are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.",
+        "description": "Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased, and so are the codes sent to the number, if no account holds it and no other offer waits for it. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.",
         "operationId": "stop_offers_api_v1_direct_offer_link_stop_post",
         "parameters": [
           {
@@ -40621,7 +40737,7 @@
     },
     "/api/v1/direct-offers": {
       "get": {
-        "description": "Your offers, newest first: sent, opened, accepted (with the deal), withdrawn, stopped or expired. An offer that ended without a deal is deleted 30 days after it ended, except a stopped one.",
+        "description": "Your offers, newest first: sent, opened, accepted (with the deal), withdrawn, stopped or expired. An offer that ended without a deal is deleted 30 days after it ended, except a stopped one, which stays as the number's block with none of its terms.",
         "operationId": "list_my_direct_offers_api_v1_direct_offers_get",
         "parameters": [
           {
@@ -40977,7 +41093,7 @@
     },
     "/api/v1/direct-offers/{direct_offer_id}/withdraw": {
       "post": {
-        "description": "Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased.",
+        "description": "Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased, with the codes sent to the number if no account holds it and no other offer waits for it.",
         "operationId": "withdraw_direct_offer_api_v1_direct_offers__direct_offer_id__withdraw_post",
         "parameters": [
           {

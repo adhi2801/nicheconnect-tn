@@ -6,7 +6,7 @@ test_direct_offer_concurrency.py.
 """
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -27,12 +27,15 @@ from tests.direct_offers import (
     OFFERS_URL,
     STOP_URL,
     TEST_WORDING,
+    accept,
     accept_body,
+    assert_kept_as_a_block,
     link,
     offer_body,
     phone_of,
     send,
     sent,
+    stopped_values,
     switch_on,
 )
 from tests.factories import fake_phone
@@ -789,27 +792,29 @@ def test_stop_these_blocks_that_creator_from_that_number_only(client, db, clock,
     creator, other = creator_user(db, clock), creator_user(db, clock)
     phone = fake_phone()
     offer = sent(client, creator, phone)
+    # Opened first, so the stop has a first opening to erase too (D-207).
+    assert client.get(LINK_URL, headers=link(offer["link_token"])).status_code == 200
+    assert row(db, offer["id"]).opened_at is not None
 
     stopped = client.post(STOP_URL, headers=link(offer["link_token"]))
 
     assert stopped.status_code == 204
-    stored = row(db, offer["id"])
-    assert stored.status == "stopped"
-    assert stored.recipient_phone is None and stored.brand_name is None
-    # A block keeps who and which number, never the terms (D-189).
-    assert (stored.deliverables, stored.fee_amount_paise, stored.extra_terms) == (
-        None,
-        None,
-        None,
-    )
-    assert stored.deliverable_items == []
-    assert stored.creator_id is not None and stored.recipient_phone_hash
+    # A block keeps who and which number, never the terms (D-189, D-207).
+    assert_kept_as_a_block(row(db, offer["id"]))
     listed = client.get(f"{OFFERS_URL}/{offer['id']}", headers=creator.headers).json()
-    assert (listed["status"], listed["deliverables"], listed["fee_amount_paise"]) == (
-        "stopped",
-        None,
-        None,
-    )
+    assert listed["status"] == "stopped"
+    # The creator's own view of a stop shows no term at all, and reads cleanly.
+    erased = {key: listed[key] for key in stopped_values() if key in listed}
+    assert erased == {
+        "status": "stopped",
+        "brand_name": None,
+        "deliverable_items": [],
+        **dict.fromkeys(set(erased) - {"status", "brand_name", "deliverable_items"}),
+    }
+    assert len(erased) == 15, sorted(erased)
+    listing = client.get(OFFERS_URL, headers=creator.headers)
+    assert listing.status_code == 200
+    assert listing.json()["items"][0]["terms_sha256"] is None
     refused = send(client, creator, phone)
     assert refused.status_code == 409
     assert refused.json()["code"] == "direct_offer_stopped_by_recipient"
@@ -837,16 +842,7 @@ def test_stop_these_ends_every_offer_that_creator_left_waiting_at_that_number(
     assert client.post(STOP_URL, headers=link(tapped["link_token"])).status_code == 204
 
     for offer in (tapped, second):
-        stored = row(db, offer["id"])
-        assert stored.status == "stopped"
-        assert stored.ended_at is not None
-        assert (stored.recipient_phone, stored.brand_name) == (None, None)
-        assert (stored.deliverables, stored.fee_amount_paise, stored.extra_terms) == (
-            None,
-            None,
-            None,
-        )
-        assert stored.deliverable_items == []
+        assert_kept_as_a_block(row(db, offer["id"]))
     assert row(db, others_offer["id"]).status == "sent"
     assert row(db, to_elsewhere["id"]).status == "sent"
     gone = client.get(LINK_URL, headers=link(second["link_token"]))
@@ -862,6 +858,46 @@ def test_stop_these_ends_every_offer_that_creator_left_waiting_at_that_number(
     assert send(client, other, phone).status_code == 201
 
 
+def test_stop_these_leaves_an_accepted_and_a_withdrawn_offer_as_they_are(
+    client, db, clock, on, sender
+):
+    """Only a waiting offer is ended by a stop: one from the same creator to
+    the same number that became a deal stays that deal, and one the creator
+    withdrew stays withdrawn, each with every term it had (D-189, D-207)."""
+    creator = creator_user(db, clock)
+    phone = fake_phone()
+    became_a_deal = sent(client, creator, phone)
+    withdrawn = sent(client, creator, phone)
+    accepted = accept(client, sender, became_a_deal, phone)
+    assert accepted.status_code == 200, accepted.text
+    taken_back = client.post(
+        f"{OFFERS_URL}/{withdrawn['id']}/withdraw", headers=creator.headers
+    )
+    assert taken_back.status_code == 200, taken_back.text
+    tapped = sent(client, creator, phone)
+    before = {
+        offer["id"]: {
+            column: getattr(row(db, offer["id"]), column) for column in stopped_values()
+        }
+        for offer in (became_a_deal, withdrawn)
+    }
+
+    assert client.post(STOP_URL, headers=link(tapped["link_token"])).status_code == 204
+
+    assert_kept_as_a_block(row(db, tapped["id"]))
+    for offer, status in ((became_a_deal, "accepted"), (withdrawn, "withdrawn")):
+        stored = row(db, offer["id"])
+        after = {column: getattr(stored, column) for column in stopped_values()}
+        assert after == before[offer["id"]]
+        assert after["status"] == status
+        assert stored.terms_sha256 == offer["terms_sha256"]
+        assert (stored.fee_amount_paise, stored.content_due_on) == (
+            FEE,
+            date(2026, 10, 15),
+        )
+    assert row(db, became_a_deal["id"]).deal_memo_id is not None
+
+
 def test_no_code_on_a_link_whose_creator_that_number_stopped(
     client, db, clock, on, sender
 ):
@@ -875,16 +911,7 @@ def test_no_code_on_a_link_whose_creator_that_number_stopped(
     db.execute(
         update(DirectOffer)
         .where(DirectOffer.id == stopped["id"])
-        .values(
-            status="stopped",
-            ended_at=clock.now,
-            recipient_phone=None,
-            brand_name=None,
-            deliverables=None,
-            deliverable_items=[],
-            fee_amount_paise=None,
-            extra_terms=None,
-        )
+        .values(ended_at=clock.now, **stopped_values())
     )
     db.flush()
     assert row(db, waiting["id"]).status == "sent"
