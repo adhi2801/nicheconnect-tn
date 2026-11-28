@@ -38,7 +38,7 @@ It does **not** mean:
 
 ## 2. Where we are
 
-**352 items: 0 built on `main` (0.0%), 4 built on a branch and not merged (1.1%), 59 started (16.8%), 275 open, 14 blocked.** Counted from the tables of 31 October, plus section 20a (6 November) and the seven items started on 25 November (D-200: five creator screens, report and block); the other statuses of 31 October have not been re-read against `main` since.
+**352 items: 0 built on `main` (0.0%), 4 built on a branch and not merged (1.1%), 59 started (16.8%), 275 open, 14 blocked.** Counted from the tables of 31 October, plus section 20a (6 November) and the seven items started on 25 November (D-206: five creator screens, report and block); the other statuses of 31 October have not been re-read against `main` since.
 
 | Section | Items | Built | On a branch | Started | Open | Blocked |
 |---|---|---|---|---|---|---|
@@ -276,7 +276,7 @@ Each runs in Playwright on the website and Maestro in the apps, on every pull re
 | F150 | **Pay by UPI link or mark a payment sent, one or many** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F151 | **Confirm receipt, or open a dispute and add evidence** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F152 | **Barter: ship goods, confirm receipt** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
-| F153 | **Block and report, and see what became of a report** | Passes on web and both apps, slow 4G, failure cases included | — | Started. Started 25 November 2026 on the website (D-200): report and block one tap from a campaign and from a brand's note on My applications; not yet from deals or memos, no "what became of my report" screen, not in the apps |
+| F153 | **Block and report, and see what became of a report** | Passes on web and both apps, slow 4G, failure cases included | — | Started. Started 25 November 2026 on the website (D-206): report and block one tap from a campaign and from a brand's note on My applications; not yet from deals or memos, no "what became of my report" screen, not in the apps |
 | F154 | **A brand's team: invite, join, act in a role, leave** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F155 | **Delete my account, and cancel it within 30 days** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F156 | **Download my data** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
@@ -289,12 +289,12 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 |---|---|---|---|---|
 | F157 | **S1 Sign in** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F158 | **S2 Enter code** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F159 | **C0 Onboarding, two steps** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-200); not in the apps, not judged, not on a real phone |
+| F159 | **C0 Onboarding, two steps** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F160 | **C1 Today** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F161 | **C2 Discover** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-200); not in the apps, not judged, not on a real phone |
-| F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-200); not in the apps, not judged, not on a real phone |
-| F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-200); not in the apps, not judged, not on a real phone |
-| F164 | **C5 My applications** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-200); not in the apps, not judged, not on a real phone |
+| F161 | **C2 Discover** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
+| F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
+| F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
+| F164 | **C5 My applications** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F165 | **C6 Deals** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F166 | **C7 Deal pass** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F167 | **C8 Memo, read and answer** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
@@ -326,7 +326,7 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F193 | **Invitation, answer one** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F194 | **Invite a creator** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F195 | **Offer sheet** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F196 | **Report and block** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website (D-200): report and block one tap from a campaign and from a brand's note on My applications; not yet from deals or memos, no "what became of my report" screen, not in the apps |
+| F196 | **Report and block** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website (D-206): report and block one tap from a campaign and from a brand's note on My applications; not yet from deals or memos, no "what became of my report" screen, not in the apps |
 | F197 | **Delete my account** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F198 | **Step-up sheet** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F199 | **Draft review (send a draft; approve or ask for changes)** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |

@@ -13,7 +13,7 @@ import { t } from "@/lib/app-messages";
 import { useCampaignReports, useMyCampaigns } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
 
-// The brand's Campaigns (screen-plan B2, D-205): every campaign, grouped, each a card with how it is doing. Creators have Discover instead.
+// The brand's Campaigns (screen-plan B2, D-211): every campaign, grouped, each a card with how it is doing. Creators have Discover instead.
 type Group = "all" | "ongoing" | "draft" | "cancelled";
 const GROUPS: Group[] = ["all", "ongoing", "draft", "cancelled"];
 const inGroup = (status: string, group: Group): boolean => group === "all" || (group === "ongoing" ? status === "open" || status === "closed" : status === group);

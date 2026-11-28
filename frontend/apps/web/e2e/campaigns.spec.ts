@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The brand's Campaigns page and campaign page (D-205), against the stand-in backend (e2e/mock-api.mjs).
+// The brand's Campaigns page and campaign page (D-211), against the stand-in backend (e2e/mock-api.mjs).
 const MOCK = "http://localhost:8098";
 const scenario = (body: object) => fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify(body) });
 

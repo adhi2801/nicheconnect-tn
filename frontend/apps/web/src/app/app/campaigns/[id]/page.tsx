@@ -12,7 +12,7 @@ import { t } from "@/lib/app-messages";
 import { useCampaign, useCampaignReports } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
 
-// A brand's campaign (D-205): the campaign itself and its report, two calls in parallel. A creator is sent to the campaign as Discover shows it.
+// A brand's campaign (D-211): the campaign itself and its report, two calls in parallel. A creator is sent to the campaign as Discover shows it.
 function BrandCampaign({ id }: { id: string }) {
   const campaign = useCampaign(id);
   const { reports, pending, failed } = useCampaignReports([id]);

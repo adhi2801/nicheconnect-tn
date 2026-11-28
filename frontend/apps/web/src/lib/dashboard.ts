@@ -145,7 +145,7 @@ export function comingUp(memos: Memo[], role: Role, today: string, limit = 4): C
     .slice(0, limit);
 }
 
-// ---- A campaign's own page (frontend/design/dashboard-plan.md, D-205) ----
+// ---- A campaign's own page (frontend/design/dashboard-plan.md, D-211) ----
 
 /** The figures a brand can compare posts by, in the order they are offered. Impressions are rarely on a screenshot and are shown in a post's own detail. */
 export const METRICS = ["views", "reach", "likes", "comments", "saves", "shares"] as const;

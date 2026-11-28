@@ -10,7 +10,7 @@ Started 27 November 2026. Earlier choices he made in sessions before this file e
 
 - Date: 2026-11-27
 - His words: "first our target is to launch the website and we gonna work on the website for now....and the app looks like it is made for some 1000-3000 rupees.....i want our website to look like bilion dollor website"
-- What it means: the website is built and launched before the phone apps. The signed-in screens built on 25 and 26 November (D-200) do not meet his bar for the look.
+- What it means: the website is built and launched before the phone apps. The signed-in screens built on 25 and 26 November (D-206) do not meet his bar for the look.
 
 ## HD-002: Structure first, design later, in slots that change nothing else
 
@@ -32,7 +32,7 @@ Started 27 November 2026. Earlier choices he made in sessions before this file e
 ## HD-005: Keep the creator journey's working code; redo its look
 
 - Date: 2026-11-27
-- He chose: "Keep logic, redo look". The logic, the backend wiring and the tests of onboarding, Discover, campaign, apply and My applications (D-200, D-201) stay; their layout and look are rebuilt inside the new website structure.
+- He chose: "Keep logic, redo look". The logic, the backend wiring and the tests of onboarding, Discover, campaign, apply and My applications (D-206, D-207) stay; their layout and look are rebuilt inside the new website structure.
 
 ## HD-006: Each screen is shown and approved before the next
 

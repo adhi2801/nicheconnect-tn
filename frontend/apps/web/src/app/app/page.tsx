@@ -11,7 +11,7 @@ import { t } from "@/lib/app-messages";
 import { useAttention, useProfile } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
 
-// Today (frontend/design/screen-plan.md C1 and B1, in the look of HD-007 and D-203; the cards are frontend/design/dashboard-plan.md):
+// Today (frontend/design/screen-plan.md C1 and B1, in the look of HD-007 and D-209; the cards are frontend/design/dashboard-plan.md):
 // what needs the person, before anything else, then how their collaborations are going. One page for both roles.
 export default function TodayPage() {
   const state = useSession();

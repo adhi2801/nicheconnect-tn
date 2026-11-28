@@ -1,6 +1,6 @@
 # The dashboards (Today) and the campaign view, for creators and for brands
 
-**Status: Approved by Harish, 28 November 2026 (D-204). Today for both roles is built and waits for his look; the campaign page is not built yet.** Harish's words are HD-007 and his message of 28 November (below); the look is D-203.
+**Status: Approved by Harish, 28 November 2026 (D-210). Today for both roles is built and waits for his look; the campaign page is not built yet.** Harish's words are HD-007 and his message of 28 November (below); the look is D-209.
 
 ## What Harish asked for
 
@@ -44,7 +44,7 @@ Gaps, filed as requests rather than worked around: a creator's own results summe
 - **Research:** the references are the COREHR dashboard (Dribbble, Harish's image) and our own prototype; the benchmark for each card is named when the page is shown.
 - **Security:** a creator never sees another creator's numbers or a brand's private data; a brand sees only deals and proof on its own campaigns. Both are enforced by the backend; the client only shows what comes back.
 - **Privacy and law:** performance numbers are creators' own screenshots' contents; never labelled "verified" (D-070, `legal.md` section 1 rule 3). No personal data beyond what the API already sends the party. People appear as names and initials, never photographs (D-142).
-- **Trust and safety:** report and block stay one tap from anything another party sent (D-201). A creator can mark a reading wrong; a brand sees those counted apart.
+- **Trust and safety:** report and block stay one tap from anything another party sent (D-207). A creator can mark a reading wrong; a brand sees those counted apart.
 - **Performance:** each page makes its calls in parallel (never a chain), within the budgets; the signed-in JavaScript (about 215 KB compressed against 150 KB) is measured again and reported; charts are drawn with CSS and SVG, no chart library.
 - **Design:** this document and the screenshots shown before each page is built on.
 - **Business:** brands see what their campaign achieved and what is left to do on one page; creators see what needs them and what they are owed. Cost: the performance numbers rely on creators sending screenshots.
@@ -62,14 +62,14 @@ Gaps, filed as requests rather than worked around: a creator's own results summe
 Built: the signed-in menu is now the pill menu across the top (a button and a full-screen menu on a phone), no sidebar and no tab bar. A creator's Today has the three figures, Needs you (the dark card), Next due (the ring), Coming up, Your applications and Payments. A brand's Today has the three figures, the four progress bars, Needs you, Collaborations, Post performance, Your campaigns, Next due and Payments. Rules in `src/lib/dashboard.ts` (9 tests); cards in `src/components/dashboard/`.
 
 Differences from the plan, stated plainly:
-- **Not built, on the creator's Today: "How brands pay" and "Your numbers".** Each needs one call per brand or per proof; they wait for an aggregated read (a request for Adhi, listed in D-204).
+- **Not built, on the creator's Today: "How brands pay" and "Your numbers".** Each needs one call per brand or per proof; they wait for an aggregated read (a request for Adhi, listed in D-210).
 - **A brand's "collaborations" list shows open deals only** (memo sent, agreed, in progress, payment), not finished ones, which are on the Deals page.
 - **"Coming up" leaves out deals at the payment stage**: their work date means nothing once the work is delivered (found while checking the first screenshots).
 - **The picture card is an optional design slot** (`today.feature`): it is not drawn until a design is added, so the dashboard never shows an empty panel.
 - **The campaign page for both roles** is the next page, shown after this one is approved.
 
-## 7. Built on 28 November 2026 (the brand's Campaigns and campaign page, D-205)
+## 7. Built on 28 November 2026 (the brand's Campaigns and campaign page, D-211)
 
 Built: `/app/campaigns` (filter chips with counts, a card per campaign showing its status, pay, closing date, applications and deals finished; a guided "four steps" card when a brand has none) and `/app/campaigns/{id}` with three sections kept in the address (`?tab=`): **Overview** (figures, four progress bars, applications funnel, deals by stage, the campaign's terms, the money), **Creators** (every collaboration with stage, fee, dates, payment and the post's headline number; filter by stage), **Insights** (six figures as buttons with their totals; posts ranked by the figure picked, bars growing into place; average engagement, calculated and labelled; selecting a post opens its numbers, the backend's checks and the screenshot). Brand Today shows a "first steps" card until a campaign exists.
 
-Departures from section 1: the creator's own view of a campaign (their application or deal beside the brand's facts) is still `/app/discover/{id}` as built in D-200, not yet extended; creating a campaign (`/app/campaigns/new`) is still the "being built" page.
+Departures from section 1: the creator's own view of a campaign (their application or deal beside the brand's facts) is still `/app/discover/{id}` as built in D-206, not yet extended; creating a campaign (`/app/campaigns/new`) is still the "being built" page.

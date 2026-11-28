@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The two Today dashboards (frontend/design/dashboard-plan.md, D-204), against the stand-in backend (e2e/mock-api.mjs).
+// The two Today dashboards (frontend/design/dashboard-plan.md, D-210), against the stand-in backend (e2e/mock-api.mjs).
 const MOCK = "http://localhost:8098";
 const scenario = (body: object) => fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify(body) });
 

@@ -1,6 +1,6 @@
 # The website: every page as structure, with slots for the designs
 
-**Status: Approved by Harish, 27 November 2026 (D-202). Home is built first and waits for his approval; the rest is not built yet.** Harish's decisions behind it are HD-001 to HD-006 in `frontend/design/DESIGN_DECISIONS.md`.
+**Status: Approved by Harish, 27 November 2026 (D-208). Home is built first and waits for his approval; the rest is not built yet.** Harish's decisions behind it are HD-001 to HD-006 in `frontend/design/DESIGN_DECISIONS.md`.
 
 ## 1. What is being built
 
@@ -64,7 +64,7 @@ Harish's reference is the COREHR dashboard (saved in the session's images folder
 1. **Home**, with the public shell, the slot system, the neutral tokens and the slot-isolation test. This is the first thing shown, because it decides the look for every other page.
 2. The other public pages, one at a time.
 3. Sign in, then the signed-in shell.
-4. The creator pages, reusing the working code from D-200 (onboarding, Discover, campaign and Apply, My applications), then Today, Inbox, Deals and the pass, Me.
+4. The creator pages, reusing the working code from D-206 (onboarding, Discover, campaign and Apply, My applications), then Today, Inbox, Deals and the pass, Me.
 5. The brand pages.
 
 Each page is shown at phone and laptop widths, light theme, against the real backend for signed-in pages, and waits for a yes or changes before the next one starts.
@@ -83,7 +83,7 @@ The work goes on a new branch, `feature/website-structure`, starting from `featu
 - **Research:** the benchmarks are the ones `frontend.md` section 8a names; each page's benchmark is named, with the date it was looked at, when the page is shown.
 - **Security:** no change to sign-in, tokens or what anyone may see. Designs are our own code, never fetched from elsewhere; external scripts stay blocked by the existing content security policy.
 - **Privacy and law:** no new personal data. Privacy and Terms pages hold structure only until the validation pack gives the words (constraint 6). No invented proof on public pages: no testimonials, logos or user counts; sample data is labelled.
-- **Trust and safety:** report and block stay one tap from anything a brand sent (D-201). Public pages never promise anything about money that constraint 1 forbids.
+- **Trust and safety:** report and block stay one tap from anything a brand sent (D-207). Public pages never promise anything about money that constraint 1 forbids.
 - **Performance:** public pages stay within the Lighthouse ratchet and the 150 KB download budget; designs load lazily and only on their pages. The signed-in pages' current JavaScript (about 215 KB compressed against a 150 KB budget) is measured again under the new shell and reported.
 - **Design:** this document is the design plan; each page's layout is shown before the next is built.
 - **Business:** a launch-ready website sooner, with the visual design able to arrive page by page without rework. Cost: the creator screens' look is rebuilt.

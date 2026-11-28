@@ -1,6 +1,6 @@
 # Proposal: API requests from the frontend (R1 to R12)
 
-**25 November 2026:** R7 to R12 added by the creator journey's build (D-200), each with the stopgap the website uses meanwhile. **R7 is the most urgent**: without it My applications cannot name most finished applications. **Checked 6 November 2026:** R1, R2, R3 and R6 are on `main` (their branches merged); R4 and R5 stand as below. The frontend item that waited on R6 (F304) is unblocked.
+**25 November 2026:** R7 to R12 added by the creator journey's build (D-206), each with the stopgap the website uses meanwhile. **R7 is the most urgent**: without it My applications cannot name most finished applications. **Checked 6 November 2026:** R1, R2, R3 and R6 are on `main` (their branches merged); R4 and R5 stand as below. The frontend item that waited on R6 (F304) is unblocked.
 
 **Status, 4 November 2026:** R1 and R6 approved (Adhi: "do it yourself", D-153) and built on `feature/campaign-names`; R2 likewise (D-154), on `feature/applicant-summary`; R3 built as item 27 (D-140, D-144). R4 and R5 still open: R4 waits on the validation pack's consent wording, R5 on a decision for after launch, as this file recommends. **Originally:** Proposed. Written 28 October 2026 by the design and frontend side (Erode Harish's track, with Claude), for Adhi.
 
@@ -136,7 +136,7 @@ Needed by:    About 10 November.
 
 ```
 DECISION NEEDED: Name the campaign on GET /api/v1/applications/me
-Context:      My applications (C5, built 25 November 2026, D-200) lists a creator's
+Context:      My applications (C5, built 25 November 2026, D-206) lists a creator's
               applications. Each carries only campaign_id, so the screen reads each
               distinct campaign once: 1 + N calls, against ux.md's two-call rule.
               Worse, GET /campaigns/{id} answers 404 to a creator for any campaign
@@ -253,7 +253,7 @@ Risk & rollback: A response field only.
 DECISION NEEDED: extend scripts/seed_dev_data.py with a demo brand's deals and readings
 Context:      The seed script makes brands, creators, campaigns and applications, but no
               deal memos, payments, proofs or screenshot readings. A brand's dashboard and
-              campaign page (D-204, D-205) are built to show collaborations, payments and
+              campaign page (D-210, D-211) are built to show collaborations, payments and
               how the posts performed (numbers read from creators' screenshots, D-070), so
               on a real local backend they can only show empty states. The frontend has
               been checked against a stand-in for the backend, not against real data of this
@@ -275,7 +275,7 @@ Risk & rollback: a development script only; nothing runs outside ENVIRONMENT=loc
 ## R14. A creator's own results in one read, and a brand's open deals with creator names
 
 ```
-DECISION NEEDED: two reads the dashboards currently cannot do in one call (D-204)
+DECISION NEEDED: two reads the dashboards currently cannot do in one call (D-210)
 Context:      (1) A creator's "Your numbers" card needs every approved post's reading across
               their deals: today that is one call per deal and per proof. (2) A brand's
               "collaborations" list shows each creator's name from the memo's

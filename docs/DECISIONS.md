@@ -2531,7 +2531,7 @@ Newest entries at the bottom.
   2. Any cookie the API ever sets voids this entry and is judged first.
   3. Proven by CI's `image` job on this branch passing the Grype gate with the entry, having failed without it on 027d619.
 
-## D-200: The creator's way to a first application, built on the website as one feature (C0, C2 to C5), before usability sessions
+## D-206: The creator's way to a first application, built on the website as one feature (C0, C2 to C5), before usability sessions
 - Date: 2026-11-25
 - Approved by: Erode Harish (frontend; in session, 25 November 2026: chose "Whole journey" and "Yes, real backend", then "yes" to the written proposal)
 - Context: Harish asked to speed the frontend up. Nothing on the website past Today and Deals existed for a creator, and every screen to a first application (onboarding, Discover, a campaign, applying, My applications) already had its API on `main`. `ux.md` section 8, gap 5, says the sessions in `docs/research/PEOPLE_RESEARCH_KIT.md` run on the built screens before more core journeys are built, unless a founder decides building does not wait.
@@ -2545,13 +2545,13 @@ Newest entries at the bottom.
   4. Requests to Adhi (`docs/PROPOSAL_FRONTEND_API_REQUESTS.md`): R7, most urgent, the campaign's title, brand and brand id on each application (until then My applications reads each distinct campaign once, a stopgap that breaks `ux.md`'s two-call rule, and a campaign no longer open answers 404 to a creator, so most finished applications cannot be named); R8, a check that a handle is free; R9, "your application" and the brand's record on a campaign read by a creator; R10, a way to see a text's warnings before sending it (`ux.md` section 5); R11, warnings on deliverable notes; R12, whether a campaign requires an ad disclosure.
   5. Not in it: rate guidance on Apply (it needs the creator's channels), answering invitations, brand setup (B0), the apps. The finish line counts F159 and F161 to F164 as Started, not Built: built means the website and both apps, judged, and checked on a real phone.
   6. Twelve dimensions, short: **Quality** 53 new unit tests (87 in all) and 59 new browser tests (137 in all), the accessibility scan reaching the onboarding form, the Apply sheet and the report sheet in all eight views; 18 rules broken on purpose under the unit tests and 24 under the browser tests, each seen caught (listed in the pull request); the journey walked in a browser against the real backend and its seeded data, which found three faults the stand-in could not (a date read in UTC, a redirect racing onboarding's own, and a second focus ring inside every text field); **Novelty** Upwork and Fiverr show a client's record after a click; here the brand's payment record, with what it rests on and money owed now, sits beside Apply; **Architecture** website only; rules in `lib/` with no React so an app can reuse them; no backend change; `ARCHITECTURE_SCALE.md` unchanged; **Research** screen plan C0 to C5, `ux.md` sections 2, 5 and 6, the backend's own reliability rules (`app/modules/payment_status/reliability.py`); **Security** the token stays in memory; another person's text is never made a link; the backend decides every rule; **Privacy and law** the date of birth goes once to the backend and is never stored on the device (a browser test checks storage); **Trust and safety** "You never pay to get a deal" on Apply; warnings beside campaign text, rejection notes and the sent pitch; a new brand reads "no history yet", never a zero, and money it owes now always shows; **Performance** Discover makes its two calls whatever the page size, the city suggestions read only once the city field is used (a browser test counts every call); a campaign opened from Discover asks for the brand's record in parallel, from a link after the campaign (R9); signed-in pages are outside CI's Lighthouse, so their JavaScript was measured locally (in the pull request), and the signed-in copy moved to its own catalogue (`messages/en-app.json`) so the public pages do not carry it; **Design** the existing theme and components, four added to the system (text area, select, sheet, warning note); **Business** the creator's first value moment; no running cost; **Reliability** typed text survives a failed send and a reload; a busy backend is retried quietly; **Maintainability** strings in the catalogue, types from the contract, the stand-in backend extended from the same schemas.
-  7. The independent review (fault-finder, 25 November 2026) found 13 Medium and 9 Low faults; each is fixed or answered in the pull request. Report and block, its finding 3, became D-201.
+  7. The independent review (fault-finder, 25 November 2026) found 13 Medium and 9 Low faults; each is fixed or answered in the pull request. Report and block, its finding 3, became D-207.
   8. No second person has reviewed it; the pull request says so.
 
-## D-201: Report and block in the creator journey, before it merges
+## D-207: Report and block in the creator journey, before it merges
 - Date: 2026-11-26
 - Approved by: Erode Harish (in session, 26 November 2026, chose "Add them in this change")
-- Context: the independent review of D-200 found that its screens show a brand's text (a campaign's description, a rejection note, an invitation note) with no way to report or block, against `trust-and-safety.md` section 5 ("Report and block are one tap from anything another person sent"), while the Apply sheet tells creators to report anyone who asks for a fee. The backend has both (`POST /reports`, `POST /me/blocks`).
+- Context: the independent review of D-206 found that its screens show a brand's text (a campaign's description, a rejection note, an invitation note) with no way to report or block, against `trust-and-safety.md` section 5 ("Report and block are one tap from anything another person sent"), while the Apply sheet tells creators to report anyone who asks for a fee. The backend has both (`POST /reports`, `POST /me/blocks`).
 - Options considered: A) add them in this change; B) ship without them, with this decision recording why, and drop "report them" from the copy; C) merge as it is and build them next.
 - Chosen: A.
 - Reason: the standard binds every screen that shows another person's words; shipping the gap would put the first creator-facing journey below the bar on safety, its most important line.
@@ -2560,13 +2560,13 @@ Newest entries at the bottom.
   2. Not yet: report and block from deals and memos, the "what became of my report" screen (F153 and F196 count as Started, not Built), and from a row whose campaign is closed, until R7 gives its brand.
   3. The response times are worded as targets ("We aim to look at it within 36 hours"), from the API's own description. `legal.md` marks which category gets which clock as **Confirm**, and who watches the queue at night is open: the founders confirm both before the words become a promise.
 
-## D-202: The website first, every page as structure, with design slots a design cannot break out of, in a neutral look
+## D-208: The website first, every page as structure, with design slots a design cannot break out of, in a neutral look
 - Date: 2026-11-27
 - Approved by: Erode Harish (in session, 27 November 2026: chose "Public site + product", "Apple-calm neutral" and "Keep logic, redo look", then "yes" to `frontend/design/website-plan.md`). His words are in `frontend/design/DESIGN_DECISIONS.md` (HD-001 to HD-006). **Not reviewed by the other founder**; Adhi is told, chiefly of point 3.
-- Context: shown the creator screens of D-200, Harish judged their look far below the bar ("looks like it is made for some 1000-3000 rupees") and asked for the website first, at "billion dollar" quality, with every page built now as structure and space left for the designs already planned, added later "which wont affect the website and its looks in any way".
-- Options considered: (a) what "the website" is: A) the public pages and the signed-in product, as one desktop-first website; B) the public pages only, first; C) the signed-in product only. (b) the look while the slots are empty: A) Apple-calm neutral; B) the current warm colours with better layout; C) one page in both, then choose. (c) the creator journey of D-200: A) keep its logic and tests, rebuild its look; B) park it.
+- Context: shown the creator screens of D-206, Harish judged their look far below the bar ("looks like it is made for some 1000-3000 rupees") and asked for the website first, at "billion dollar" quality, with every page built now as structure and space left for the designs already planned, added later "which wont affect the website and its looks in any way".
+- Options considered: (a) what "the website" is: A) the public pages and the signed-in product, as one desktop-first website; B) the public pages only, first; C) the signed-in product only. (b) the look while the slots are empty: A) Apple-calm neutral; B) the current warm colours with better layout; C) one page in both, then choose. (c) the creator journey of D-206: A) keep its logic and tests, rebuild its look; B) park it.
 - Chosen: A, A and A.
-- Reason: one look across the public site and the product; the structure can be built and approved now while the designs (the temple, the boarding pass, kolam, the logo) are still being made; and the rules, data and tests of D-200 already work against the real backend.
+- Reason: one look across the public site and the product; the structure can be built and approved now while the designs (the temple, the boarding pass, kolam, the logo) are still being made; and the rules, data and tests of D-206 already work against the real backend.
 - Consequences / follow-ups:
   1. **Design slots** (`src/design/`): every place a planned design goes is a named slot whose size is fixed in `slots.ts`; a design is plugged in with one line in `registry.ts`. The slot is sealed with CSS containment, so a design cannot move, cover or restyle anything outside it: `e2e/design-slots.spec.ts` fills every slot with a deliberately unruly design and proves no element outside moved and no pixel outside changed, at phone and laptop widths. `src/lib/design-rules.test.ts` checks that a page never sizes a slot, that a design's styles are its own, and that the public site's parts use only token colours.
   2. **Two looks in `tokens.json`**: neutral (the default) and heritage (the earlier warm theme and brands), switched for the whole site with `data-look="heritage"`. Every pair in both looks meets its contrast floor (174 pairs).
@@ -2574,19 +2574,19 @@ Newest entries at the bottom.
   4. Pages are built one at a time and each waits for Harish's approval (HD-006), Home first; the order is `website-plan.md` section 5. Links to pages not yet built answer "not found" until they are.
   5. The landing page's turning temple (D-155, D-164) leaves Home's code and returns as the design in the `home.hero` slot when Harish adds it; its frames and `lib/orbit.ts` are kept.
 
-## D-203: The website's look follows the COREHR reference: lime, sage and a soft mint tint on white cards
+## D-209: The website's look follows the COREHR reference: lime, sage and a soft mint tint on white cards
 - Date: 2026-11-28
 - Approved by: Erode Harish (in session, 28 November 2026: "i want the dashboard to look like this and every page in the standard", with the reference image; chose "Home, then dashboard" and "Soft mint-to-cream tint"). His words are HD-007 in `frontend/design/DESIGN_DECISIONS.md`. **Not reviewed by the other founder**; Adhi is told.
-- Context: shown Home in the plain neutral look of D-202, Harish sent a reference dashboard and asked for the dashboard and every page in that style.
+- Context: shown Home in the plain neutral look of D-208, Harish sent a reference dashboard and asked for the dashboard and every page in that style.
 - Options considered: (a) which first: A) Home, then the dashboard; B) the dashboard first; C) both together. (b) the ground: A) soft mint-to-cream tint; B) plain off-white; C) the reference's iridescent swirl.
 - Chosen: A and A.
 - Reason: settle the look on one page already built, then carry it to the dashboard, the biggest surface; the tint is what the reference's own screen uses and keeps the base calm.
 - Consequences / follow-ups:
   1. `tokens.json` gains `lime`, `on-lime`, `sage`, `wash-from` and `wash-to` in both looks and both themes; neutral muted text is darkened slightly (L 0.43 to 0.405) so grey text on the new tints keeps 7:1. 216 contrast pairs pass.
-  2. This refines D-202's neutral look (the near-white and near-black base stays); it does not reverse it. D-142 holds: the reference's photograph is not copied; its place is a design slot.
+  2. This refines D-208's neutral look (the near-white and near-black base stays); it does not reverse it. D-142 holds: the reference's photograph is not copied; its place is a design slot.
   3. Home is restyled; the dashboard (Today) is built next, then the other pages, one at a time (HD-006).
 
-## D-204: The creator's and the brand's dashboards, and the campaign page for both, with performance read from screenshots
+## D-210: The creator's and the brand's dashboards, and the campaign page for both, with performance read from screenshots
 - Date: 2026-11-28
 - Approved by: Erode Harish (in session, 28 November 2026: his message, and chose "Screenshot numbers now" and "Yes, build it" to `frontend/design/dashboard-plan.md`). His words are HD-008. **Not reviewed by the other founder.**
 - Context: Harish asked for a dashboard for each role in the merged look of the COREHR reference and the earlier yellow prototype, a brand view of each collaboration's status and the performance of the posts, and all campaign information visible to both sides. The backend has no live Instagram numbers (the connection is switched off until Meta's review); its performance data is the numbers read from a creator's proof screenshot (D-070), per post and summed per campaign.
@@ -2598,12 +2598,12 @@ Newest entries at the bottom.
   2. Today (both roles) is built first, then the campaign page; each is shown and approved before the next (HD-006).
   3. Requests for Adhi, filed rather than worked around: a creator's own results summed over all their deals in one call; the campaign id on a memo row if it is missing; a brand's list of open deals with creator names.
 
-## D-205: The brand's Campaigns page and campaign page, with interactive post insights
+## D-211: The brand's Campaigns page and campaign page, with interactive post insights
 - Date: 2026-11-28
 - Approved by: Erode Harish (in session, 28 November 2026: "brands side of the web looks empty... it also needs dashboard to view the information about ongoing campaign and about the engagement of the reels and insights ... very interactable ... very professional and aesthetic"). His words are HD-009. **Not reviewed by the other founder.**
-- Context: a brand opening the website saw empty states and a "being built" Campaigns tab; the campaign page was already planned (D-204) for both roles.
+- Context: a brand opening the website saw empty states and a "being built" Campaigns tab; the campaign page was already planned (D-210) for both roles.
 - Options considered: A) build the Campaigns page and the brand's campaign page now, with the insights explorer inside it; B) only enrich Today; C) wait for live Instagram numbers.
-- Chosen: A (his message is the direction; the scope is the campaign page already planned in D-204 plus the Campaigns list that its link needs).
+- Chosen: A (his message is the direction; the scope is the campaign page already planned in D-210 plus the Campaigns list that its link needs).
 - Reason: it is where a brand actually looks at ongoing work, and it uses only data the API already sends.
 - Consequences / follow-ups:
   1. Engagement is calculated, never read: (likes + comments + saves + shares) over views (reach when no views were shown), only when a base and at least one interaction figure were read, and marked "at least" when some were missing. It says so on screen.
