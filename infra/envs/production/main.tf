@@ -11,7 +11,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.72.0"
+      version = "~> 6.73.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -57,6 +57,11 @@ variable "msg91_whatsapp_number" {
 }
 
 variable "proof_reading_enabled" {
+  type    = bool
+  default = false
+}
+
+variable "rate_report_agreed_fees" {
   type    = bool
   default = false
 }
@@ -118,6 +123,7 @@ module "app" {
   otp_sender                   = var.otp_sender
   msg91_whatsapp_number        = var.msg91_whatsapp_number
   proof_reading_enabled        = var.proof_reading_enabled
+  rate_report_agreed_fees      = var.rate_report_agreed_fees
   sentry_dsn                   = var.sentry_dsn
   upi_notice_version           = var.upi_notice_version
   platform_connections_enabled = var.platform_connections_enabled
