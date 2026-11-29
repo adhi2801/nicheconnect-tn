@@ -280,14 +280,33 @@ Context:      (1) A creator's "Your numbers" card needs every approved post's re
               their deals: today that is one call per deal and per proof. (2) A brand's
               "collaborations" list shows each creator's name from the memo's
               counterparty_name (their handle); the campaign applicants list has the full
-              creator, the memo list does not.
+              creator, the memo list does not. (3) The memo list carries no campaign_id, so a
+              deal cannot link to its campaign's page without another read.
 Option A:     GET /creators/me/results (totals and per-deal readings for the creator's own
               approved work, the same shape as the campaign report's results) and
-              display_name beside handle on a memo's counterparty for a brand.
+              display_name beside handle on a memo's counterparty for a brand; campaign_id on
+              MemoWithStageRead.
               | + two cards need no fan-out | - effort S to M
 Option B:     Leave it; the cards stay out until it exists.
 Recommended:  A.
 Risk & rollback: new read and one response field; nothing changes for current clients.
+→ Approve A, B, or modify?
+```
+
+## R15. A brand's overview in one read
+
+```
+DECISION NEEDED: GET /brands/me/overview for the brand's Today (D-210, D-211)
+Context:      The brand's Today makes about nine calls with three campaigns and up to twelve
+              with six (the campaigns list, then one report per ongoing campaign, plus the
+              shell's own), against ux.md's two-call rule; and the campaign report is limited
+              to 20 reads a minute per account. Measured on the stand-in, 28 November 2026.
+Option A:     One read: the ongoing campaigns with their application and deal counts, the
+              stage counts, and the post-result totals (the report's totals, not every deal).
+              | + one call, no fan-out, no rate-limit pressure | - effort M
+Option B:     Keep the fan-out, capped at the six newest ongoing campaigns (as built).
+Recommended:  A once the pilot has more than a handful of campaigns per brand.
+Risk & rollback: a new read; the per-campaign report stays for the campaign page.
 → Approve A, B, or modify?
 ```
 

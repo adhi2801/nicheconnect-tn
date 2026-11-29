@@ -381,18 +381,17 @@
         "openDeals": "Open deals"
       },
       "brand": {
-        "applicants": "Creators applied",
+        "applicants": "Applications received",
         "openDeals": "Deals open",
         "toMark": "To mark as paid"
       }
     },
-    "sampleData": "Sample data",
     "progress": {
       "title": "How your collaborations are going",
       "applications": "Applications looked at",
       "memos": "Memos agreed",
       "work": "Work approved",
-      "paid": "Paid and confirmed",
+      "paid": "Deals finished",
       "notYet": "Not enough yet",
       "of": "{done} of {of}"
     },
@@ -473,9 +472,15 @@
       "reachOf": "{value} reach",
       "noHeadline": "No views or reach shown",
       "readingsOf": "{count} screenshots",
-      "error": "Post numbers could not be loaded."
+      "error": "Post numbers could not be loaded.",
+      "fromPosts": "from {count} of {of} posts",
+      "partial": "{count} campaigns could not be loaded, so these numbers leave them out."
     },
-    "feature": "A picture goes here"
+    "coverage": {
+      "failed": "{count} campaigns could not be loaded, so the numbers on this page leave them out.",
+      "limited": "These numbers cover your {shown} newest ongoing campaigns; {total} are ongoing.",
+      "retry": "Try again"
+    }
   },
   "brandCampaigns": {
     "list": {
@@ -538,7 +543,8 @@
       },
       "stages": {
         "title": "Deals by stage",
-        "none": "No deal yet. Send a memo to a creator who applied."
+        "none": "No deal yet. Send a memo to a creator who applied.",
+        "closed": "{count} declined or cancelled, not counted above"
       },
       "details": {
         "title": "The campaign"
@@ -570,13 +576,10 @@
         "engagement": "Engagement",
         "engagementNote": "Calculated from the numbers read: likes, comments, saves and shares over views (over reach when no views were shown).",
         "atLeast": "at least {rate}",
-        "rate": "{rate}",
         "notEnough": "Not enough shown",
         "ranked": "Posts by {metric}",
         "hint": "Select a post to see its numbers, its checks and the screenshot.",
-        "totalLabel": "Total {metric}",
         "noValue": "Not shown",
-        "posts": "{count} posts",
         "average": "Average engagement",
         "averageOf": "across {count} posts with enough shown",
         "top": "Highest: {name}"
@@ -584,22 +587,24 @@
       "post": {
         "title": "{name}'s post",
         "numbers": "What the screenshot showed",
-        "checks": "What we checked",
+        "checks": "How it compares with our records",
         "screenshot": "The screenshot",
         "alt": "The creator's screenshot of the post's insights",
         "impressions": "Impressions",
         "handle": "The handle on it is the creator's linked channel",
         "date": "The post date is within the deal",
         "consistent": "The numbers agree with each other",
-        "ok": "Checked",
-        "bad": "Does not match",
-        "unknown": "Not checked",
+        "ok": "Agrees",
+        "bad": "Does not agree",
+        "unknown": "Not compared",
         "vsStated": "Views against what they said they usually get: {ratio} times",
         "loading": "Loading the evidence",
         "error": "The evidence could not be loaded.",
         "none": "No screenshot has been read yet.",
         "wrong": "The creator marked this reading as wrong.",
-        "openDeal": "Open the deal"
+        "openDeal": "Open the deal",
+        "compareNote": "These say whether the screenshot agrees with what we hold, not that it is true.",
+        "fileWrong": "The creator marked this reading as wrong."
       },
       "pay": {
         "due": "Due",
@@ -614,7 +619,8 @@
       "notFound": {
         "title": "We could not find this campaign",
         "body": "It may have been removed, or the link may be wrong. Your campaigns are all on one page."
-      }
+      },
+      "reportRetry": "Try again"
     },
     "first": {
       "title": "Your first steps",

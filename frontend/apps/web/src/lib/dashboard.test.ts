@@ -17,6 +17,10 @@ test("a share with nothing to divide is null, never zero percent", () => {
   assert.equal(percent(share(0, 0)), null);
   assert.equal(percent(share(0, 4)), 0);
   assert.equal(percent(share(1, 3)), 33);
+  assert.equal(percent(share(199, 200)), 99, "one step still open is never shown as 100%");
+  assert.equal(percent(share(1, 250)), 1, "one step done is never shown as 0%");
+  assert.equal(percent(share(7, 3)), 100, "counts that disagree never draw past the end");
+  assert.equal(percent(share(3, 3)), 100);
 });
 
 test("the four steps add up across campaigns, from what the API counted", () => {
@@ -100,7 +104,7 @@ test("coming up: deals whose work is still to come, nearest first, yours marked;
   assert.equal(openDeals(memos), 5, "a deal at payment is still open, but its work date no longer counts as coming up");
 });
 
-import { engagementOf, funnelOf, isMetric, rankPosts, stageCountsOf, type Post } from "./dashboard.ts";
+import { closedOf, engagementOf, funnelOf, isMetric, rankPosts, shownIn, stageCountsOf, type Post } from "./dashboard.ts";
 
 test("engagement is calculated from what was read, and only when there is enough to calculate it", () => {
   assert.deepEqual(engagementOf({ ...none, views: 1000, likes: 80, comments: 10, saves: 5, shares: 5 }), { rate: 0.1, partial: false });
@@ -130,7 +134,11 @@ test("the metric from the address is one we know, or none", () => {
 test("the funnel and the stage strip list every step, zeros included", () => {
   const r = report({ applications: { submitted: 2, accepted: 1, withdrawn: 7 }, list: [deal("agreed"), deal("in_progress"), deal("in_progress"), deal("cancelled")] });
   assert.deepEqual(funnelOf(r).map((f) => f.count), [2, 0, 1, 0], "withdrawn is left out");
-  assert.deepEqual(stageCountsOf(r).map((s) => `${s.stage}:${s.count}`), ["memo_sent:0", "agreed:1", "in_progress:2", "payment:0", "finished:0"]);
+  assert.deepEqual(stageCountsOf(r).map((s) => `${s.stage}:${s.count}`), ["memo_sent:0", "agreed:1", "draft_review:0", "in_progress:2", "payment:0", "finished:0"]);
+  assert.equal(closedOf(r), 1, "the cancelled deal is counted apart, not lost");
+  const reviewing = report({ list: [deal("draft_review"), deal("declined")] });
+  assert.deepEqual(stageCountsOf(reviewing).find((s) => s.stage === "draft_review")?.count, 1, "a deal whose draft is under review has its own stage");
+  assert.equal(closedOf(reviewing), 1);
 });
 
 import { averageEngagement, formatPercent } from "./dashboard.ts";
@@ -144,4 +152,16 @@ test("the average engagement counts only posts with enough shown, and says if an
   assert.equal(averageEngagement([c]), null);
   assert.equal(averageEngagement([]), null);
   assert.equal(formatPercent(0.0912), "9.1%");
+});
+
+test("a total says how many posts it comes from", () => {
+  const posts = [post("a", { views: 10, saves: 1 }), post("b", { views: 5 }), post("c", {})];
+  assert.deepEqual(shownIn(posts, "views"), { count: 2, of: 3 });
+  assert.deepEqual(shownIn(posts, "saves"), { count: 1, of: 3 });
+  assert.deepEqual(shownIn([], "views"), { count: 0, of: 0 });
+});
+
+test("a deal whose draft is under review is still coming up; one at payment is not", () => {
+  const next = comingUp([memo("r", "draft_review", { work_due_on: "2026-12-01" }), memo("p", "payment", { work_due_on: "2026-12-02" })], "creator", "2026-11-28");
+  assert.deepEqual(next.map((x) => x.memo.id), ["r"]);
 });

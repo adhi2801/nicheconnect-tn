@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Pill } from "@/components/ui/pill";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +23,7 @@ const TONE = { open: "ok", closed: "neutral", draft: "neutral", cancelled: "bad"
 
 /** A brand's campaign: its status and terms at the top, three sections under (the address remembers which: ?tab=), and a post opening
  *  in full over either of the last two. */
-export function CampaignView({ campaign: c, report, state }: { campaign: Campaign; report: Report | undefined; state: "loading" | "error" | "ready" }) {
+export function CampaignView({ campaign: c, report, state, onRetry }: { campaign: Campaign; report: Report | undefined; state: "loading" | "error" | "ready"; onRetry: () => void }) {
   const params = useSearchParams();
   const raw = params.get("tab");
   const section: Section = SECTIONS.includes(raw as Section) ? (raw as Section) : "overview";
@@ -54,7 +55,7 @@ export function CampaignView({ campaign: c, report, state }: { campaign: Campaig
       {state === "loading" ? (
         <div aria-busy="true" aria-label={t("common.loading")} className="grid gap-4"><Skeleton className="h-24 rounded-[2rem]" /><Skeleton className="h-72 rounded-[2rem]" /></div>
       ) : state === "error" || !report ? (
-        <Notice tone="error"><p>{t("brandCampaigns.view.reportError")}</p></Notice>
+        <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={onRetry}>{t("brandCampaigns.view.reportRetry")}</Button>}><p>{t("brandCampaigns.view.reportError")}</p></Notice>
       ) : section === "overview" ? (
         <OverviewTab campaign={c} report={report} />
       ) : section === "creators" ? (

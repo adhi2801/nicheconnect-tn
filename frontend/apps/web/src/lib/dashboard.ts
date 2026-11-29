@@ -26,8 +26,14 @@ export function ongoing<T extends CampaignStatus>(campaigns: T[]): T[] {
 
 export type Share = { done: number; of: number } | null;
 export const share = (done: number, of: number): Share => (of > 0 ? { done, of } : null);
-/** Whole percent, or null when there is nothing to divide. */
-export const percent = (s: Share): number | null => (s ? Math.round((s.done / s.of) * 100) : null);
+/** Whole percent, or null when there is nothing to divide. Rounding never claims a step is finished or untouched when it is not:
+ *  199 of 200 is 99, never 100; 1 of 250 is 1, never 0. A count above its total (the API's counts disagreeing) is 100, not 233. */
+export function percent(s: Share): number | null {
+  if (!s) return null;
+  if (s.done >= s.of) return 100;
+  const p = Math.round((s.done / s.of) * 100);
+  return Math.min(99, Math.max(s.done > 0 ? 1 : 0, p));
+}
 
 export type Progress = { applications: Share; memos: Share; work: Share; paid: Share };
 
@@ -132,7 +138,7 @@ export const openDeals = (memos: Memo[]): number => memos.filter(isOpenDeal).len
 export type Coming = { memo: Memo; on: string; days: number; yours: boolean };
 
 /** Deals whose work is still to be made or approved. At the payment stage the work is done, so its work date means nothing any more. */
-const WORK_STAGES: string[] = ["memo_sent", "agreed", "in_progress"];
+const WORK_STAGES: string[] = ["memo_sent", "agreed", "draft_review", "in_progress"];
 
 /** The next dated things across the deals, nearest first: the day the work is due by (or the content date agreed). */
 export function comingUp(memos: Memo[], role: Role, today: string, limit = 4): Coming[] {
@@ -190,12 +196,20 @@ export const funnelOf = (report: Report): Funnel => {
   ];
 };
 
-const STAGES = ["memo_sent", "agreed", "in_progress", "payment", "finished"] as const;
+// Every stage the contract gives a memo that has been sent (MemoWithStageRead.stage, ReportDealRead.stage), in journey order. A brand's
+// own drafts never reach a report; declined and cancelled are endings, counted apart (closedOf).
+const STAGES = ["memo_sent", "agreed", "draft_review", "in_progress", "payment", "finished"] as const;
 export type StageKey = (typeof STAGES)[number];
 export const STAGE_ORDER: readonly StageKey[] = STAGES;
 
 /** Deals at each stage of the journey, in order, zeros included. Declined and cancelled deals are not stages. */
 export const stageCountsOf = (report: Report): { stage: StageKey; count: number }[] => STAGES.map((stage) => ({ stage, count: report.deals.filter((d) => d.stage === stage).length }));
+
+/** Deals that ended without finishing: declined or cancelled. Shown as a count beside the stages, never dropped silently. */
+export const closedOf = (report: Report): number => report.deals.filter((d) => d.stage === "declined" || d.stage === "cancelled").length;
+
+/** How many of the posts showed this figure at all, so a total can say "from 4 of 6 posts" instead of looking complete. */
+export const shownIn = (posts: Post[], key: Key): { count: number; of: number } => ({ count: posts.filter((p) => typeof p.numbers[key] === "number").length, of: posts.length });
 
 /** 0.0912 as "9.1%". */
 export const formatPercent = (rate: number): string => new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 }).format(rate);

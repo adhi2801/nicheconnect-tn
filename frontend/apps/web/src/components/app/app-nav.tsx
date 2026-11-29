@@ -45,7 +45,7 @@ export function TopNav({ role }: { role: Role }) {
 }
 
 /** The same places as big rows, in the full-screen menu a phone opens (the browser's own popover: no script to open it). */
-export function MenuNav({ role }: { role: Role }) {
+export function MenuNav({ role, onNavigate }: { role: Role; onNavigate: () => void }) {
   const pathname = usePathname();
   const row = "t-base flex min-h-16 items-center border-b border-line font-display text-[28px] font-medium tracking-[-0.03em]";
   return (
@@ -53,11 +53,11 @@ export function MenuNav({ role }: { role: Role }) {
       <ul className="grid">
         {itemsFor(role).map((item) => (
           <li key={item.href}>
-            <Link href={item.href} aria-current={isActive(pathname, item.href, item.also) ? "page" : undefined} className={`${row} ${isActive(pathname, item.href, item.also) ? "" : "text-muted"}`}>{t(item.label)}</Link>
+            <Link href={item.href} onClick={onNavigate} aria-current={isActive(pathname, item.href, item.also) ? "page" : undefined} className={`${row} ${isActive(pathname, item.href, item.also) ? "" : "text-muted"}`}>{t(item.label)}</Link>
           </li>
         ))}
         <li>
-          <Link href="/app/me" aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className={`${row} gap-3 ${isActive(pathname, "/app/me") ? "" : "text-muted"}`}><UserIcon width={24} height={24} />{t("nav.account")}</Link>
+          <Link href="/app/me" onClick={onNavigate} aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className={`${row} gap-3 ${isActive(pathname, "/app/me") ? "" : "text-muted"}`}><UserIcon width={24} height={24} />{t("nav.account")}</Link>
         </li>
         <li>
           <button type="button" onClick={() => void signOut()} className={`${row} w-full gap-3 text-muted`}><LogoutIcon width={24} height={24} />{t("nav.signOut")}</button>

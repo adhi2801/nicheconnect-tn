@@ -40,13 +40,13 @@ test("a creator's dashboard: what needs them, what is due, what is coming up, th
 
 test("a brand's dashboard: progress, needs you, campaigns, each collaboration's status", async ({ page }) => {
   await signIn(page, "Brand");
-  await expect(page.getByText("Creators applied")).toBeVisible();
+  await expect(page.getByText("Applications received")).toBeVisible();
   await expect(page.getByText("17", { exact: true })).toBeVisible(); // 11 + 2 + 4 applications across the three ongoing campaigns
   // Progress, worked out from every campaign's report: 13 of 17 looked at, 9 of 9 memos agreed, 6 of 9 approved, 4 of 9 paid.
   await expect(page.getByRole("progressbar", { name: "Applications looked at" })).toHaveAttribute("aria-valuenow", "76");
   await expect(page.getByRole("progressbar", { name: "Memos agreed" })).toHaveAttribute("aria-valuenow", "100");
   await expect(page.getByRole("progressbar", { name: "Work approved" })).toHaveAttribute("aria-valuenow", "67");
-  await expect(page.getByRole("progressbar", { name: "Paid and confirmed" })).toHaveAttribute("aria-valuenow", "44");
+  await expect(page.getByRole("progressbar", { name: "Deals finished" })).toHaveAttribute("aria-valuenow", "44");
   // Campaigns: the three ongoing ones, not the draft.
   const campaigns = panel(page, "Your campaigns");
   await expect(campaigns.locator("ul a")).toHaveCount(3);
@@ -68,8 +68,11 @@ test("performance says it is read from screenshots, shows what they said, and ne
   const perf = panel(page, "Post performance");
   await expect(perf).toContainText("Read from the creators' screenshots, not verified.");
   await expect(perf).toContainText("6 posts, from 8 screenshots");
-  await expect(perf.getByText("Views").locator("xpath=following-sibling::dd")).toHaveText("1.2L");
-  await expect(perf.getByText("Saves").locator("xpath=following-sibling::dd")).toHaveText("850");
+  await expect(perf.getByText("Views").locator("xpath=following-sibling::dd").first()).toHaveText("1.2L");
+  await expect(perf.getByText("Saves").locator("xpath=following-sibling::dd").first()).toHaveText("850");
+  // A total built from some posts says so: saves were shown on 2 of the 6 posts, views on 5 of them.
+  await expect(perf.getByText("Saves").locator("xpath=following-sibling::dd").nth(1)).toHaveText("from 2 of 6 posts");
+  await expect(perf.getByText("Views").locator("xpath=following-sibling::dd").nth(1)).toHaveText("from 5 of 6 posts");
   // No screenshot showed shares: the total says so in words. It is not 0 (zero shares and "nobody said" mean opposite things).
   await expect(perf.getByText("Shares").locator("xpath=following-sibling::dd")).toHaveText("Not shown");
   await expect(perf).toContainText("48.2K views");
@@ -90,6 +93,10 @@ test("before any screenshot is read, performance says so and shows no zeros", as
 test("a campaign whose report fails is counted, not left out silently, and the rest still shows", async ({ page }) => {
   await scenario({ reports: "error" });
   await signIn(page, "Brand");
+  // Nothing could feed the figure: it says "–", never 0 (review finding H3), and the page says why, with a way to try again.
+  await expect(page.getByText("Applications received").locator("xpath=preceding-sibling::p")).toHaveText("–");
+  await expect(page.getByText("3 campaigns could not be loaded, so the numbers on this page leave them out.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" }).first()).toBeVisible();
   await expect(panel(page, "Your campaigns")).toContainText("3 campaigns could not be loaded.");
   await expect(panel(page, "Post performance")).toContainText("Post numbers could not be loaded.");
   await expect(panel(page, "Needs you")).toBeVisible();
@@ -110,4 +117,13 @@ test("a failed deals call says so in its own cards and leaves the rest of Today 
   await signIn(page, "Creator");
   await expect(panel(page, "Coming up")).toContainText("Deals could not be loaded.");
   await expect(panel(page, "Needs you")).toBeVisible();
+});
+
+test("every stage the backend gives a deal has words: a draft under review, declined and cancelled are never raw keys", async ({ page }) => {
+  await scenario({ extraStages: true });
+  await signIn(page, "Brand");
+  const collabs = panel(page, "Collaborations");
+  await expect(collabs).toContainText("Rahul Reels");
+  await expect(collabs).toContainText("Draft review");
+  await expect(page.locator("main")).not.toContainText("deals.stage.");
 });

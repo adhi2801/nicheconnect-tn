@@ -25,8 +25,8 @@ export function CreatorsTab({ report, onOpen }: { report: Report; onOpen: (deal:
         <>
           <div role="group" aria-label={t("brandCampaigns.view.creators.title")} className="flex flex-wrap gap-2">
             <Chip pressed={stage === "all"} onClick={() => setStage("all")} count={deals.length}>{t("brandCampaigns.view.creators.all")}</Chip>
-            {STAGE_ORDER.filter((s) => deals.some((d) => d.stage === s)).map((s) => (
-              <Chip key={s} pressed={stage === s} onClick={() => setStage(s)} count={deals.filter((d) => d.stage === s).length}>{t(`deals.stage.${s}.label`)}</Chip>
+            {[...STAGE_ORDER, "declined", "cancelled"].filter((s) => deals.some((d) => d.stage === s)).map((s) => (
+              <Chip key={s} pressed={stage === s} onClick={() => setStage(s)} count={deals.filter((d) => d.stage === s).length}>{t(`deals.stage.${s as "agreed"}.label`)}</Chip>
             ))}
           </div>
           {shown.length === 0 ? (

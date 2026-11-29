@@ -1,5 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCount, headlineOf, NUMBER_KEYS, performanceOf, postsOf, type Report } from "@/lib/dashboard";
+import { formatCount, headlineOf, NUMBER_KEYS, performanceOf, postsOf, shownIn, type Report } from "@/lib/dashboard";
 import { t } from "@/lib/app-messages";
 import { DotBars } from "./dot-bars";
 import { Panel } from "./panel";
@@ -15,7 +15,8 @@ const SHOWN_KEYS = NUMBER_KEYS.filter((k) => k !== "impressions"); // impression
 export function PerformancePanel({ reports, loading, failed }: { reports: Report[]; loading: boolean; failed: number }) {
   const total = performanceOf(reports);
   const posts = reports.flatMap(postsOf).map((p) => ({ p, head: headlineOf(p.numbers) })).sort((a, b) => (b.head?.value ?? -1) - (a.head?.value ?? -1)).slice(0, TOP);
-  const wrong = reports.flatMap(postsOf).reduce((n, p) => n + p.markedWrong, 0);
+  const all = reports.flatMap(postsOf);
+  const wrong = all.reduce((n, p) => n + p.markedWrong, 0);
   return (
     <Panel title={t("dashboard.performance.title")} tone="sage" action={{ href: "/app/campaigns", label: t("dashboard.campaigns.all") }}>
       <p className="-mt-3 text-[13px] text-muted">{t("dashboard.performance.source")}</p>
@@ -29,10 +30,12 @@ export function PerformancePanel({ reports, loading, failed }: { reports: Report
           <dl className="grid grid-cols-3 gap-x-4 gap-y-5">
             {SHOWN_KEYS.map((key) => {
               const value = total.numbers[key];
+              const from = shownIn(all, key);
               return (
-                <div key={key} className="grid gap-1">
+                <div key={key} className="grid content-start gap-1">
                   <dt className="text-[13px] text-muted">{t(`dashboard.performance.${key}`)}</dt>
                   <dd className={value === null ? "text-[13px] text-muted" : "type-figure text-[1.75rem] sm:text-[2rem]"}>{value === null ? t("dashboard.performance.notShown") : formatCount(value)}</dd>
+                  {value !== null && from.count < from.of && <dd className="text-[12px] text-muted">{t("dashboard.performance.fromPosts", from)}</dd>}
                 </div>
               );
             })}
@@ -48,6 +51,7 @@ export function PerformancePanel({ reports, loading, failed }: { reports: Report
               ))}
             </ul>
           </div>
+          {failed > 0 && <p className="text-[13px] text-muted">{t("dashboard.performance.partial", { count: failed })}</p>}
           {total.approximate && <p className="text-[13px] text-muted">{t("dashboard.performance.approximate")}</p>}
           {wrong > 0 && <p className="text-[13px] text-muted">{t("dashboard.performance.markedWrong")}</p>}
         </>

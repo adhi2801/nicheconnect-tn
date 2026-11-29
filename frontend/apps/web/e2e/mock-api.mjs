@@ -6,7 +6,7 @@ const port = Number(process.env.PORT ?? 8098);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, GET, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "Retry-After, X-Request-ID, WWW-Authenticate" };
 
 let n, valid, used, reuseDetected, refreshCalls, lastForwardedFor, refreshDelayMs, tokens, scenario, calls, writes, created, lastQuery, sentApps, withdrawn, reports, blocked;
-const defaults = () => ({ attention: "items", profile: "found", totals: "money", unread: 3, busyOnce: false, deals: "full", names: true, createProfile: "ok", discover: "items", apply: "ok", applications: "some", campaigns: "some", reports: "some", evidence: "ok", withdraw: "ok", applicationsDelayMs: 0, campaignDelayMs: 0 });
+const defaults = () => ({ attention: "items", profile: "found", totals: "money", unread: 3, busyOnce: false, deals: "full", names: true, createProfile: "ok", discover: "items", apply: "ok", applications: "some", campaigns: "some", reports: "some", evidence: "ok", extraStages: false, withdraw: "ok", applicationsDelayMs: 0, campaignDelayMs: 0 });
 const reset = () => { n = 0; valid = new Map(); used = new Set(); tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; refreshDelayMs = 0; scenario = defaults(); calls = {}; writes = []; created = false; lastQuery = null; sentApps = []; withdrawn = new Set(); reports = new Map(); blocked = new Set(); };
 
 // ---- The creator's journey: campaigns, applications (contract: CampaignRead, ApplicationRead, BrandReliabilityRead) ----
@@ -54,10 +54,22 @@ const BRAND_CAMPAIGNS = [
   campaign(4, { id: "c-4", brand_id: "br-1", brand_name: "Chennai Bakes", title: "Millet snacks launch", status: "draft", updated_at: "2026-11-26T00:00:00Z" }),
 ];
 const nums = (o = {}) => ({ views: null, reach: null, impressions: null, likes: null, comments: null, saves: null, shares: null, ...o });
-const reportDeal = (id, stage, name, handle, results) => ({ deal_memo_id: id, stage, creator: { display_name: name, handle }, content_url: null, results: { numbers: nums(), readings: 0, readings_marked_wrong: 0, includes_abbreviated: false, source: "screenshot", ...results } });
+// Every field ReportDealRead requires (docs/api/openapi.json), so the screens meet the real shape, not a convenient subset. The source
+// is the contract's own constant.
+const reportDeal = (id, stage, name, handle, results) => ({
+  deal_memo_id: id, stage, creator: { display_name: name, handle }, content_url: null, currency: "INR", deliverables: "2 reels",
+  waiting_on: null, has_open_dispute: false, accepted_on: "2026-11-02", approved_on: null, approved_by_clock: false, first_submitted_on: null,
+  content_due_on: null, work_due_on: null, delivered_on_time: null, disclosure_confirmed: null, fee_amount_paise: null,
+  payment_state: null, payment_due_on: null, payment_marked_paid_on: null, payment_confirmed_on: null, paid_on_time: null,
+  record: { entries: 3, intact: true, latest_seal: null, stamped_on: null },
+  results: { numbers: nums(), readings: 0, readings_marked_wrong: 0, includes_abbreviated: false, source: "read_from_screenshots", ...results },
+});
+// The totals fields the screens do not read yet, present so the shape is whole.
+const totalsRest = { currency: "INR", barter_deals_agreed: 0, deliveries_judged: 0, delivered_on_time: 0, payments_sent: 0, payments_sent_on_time: 0, records_intact: true,
+  results: { numbers: nums(), readings: 0, readings_marked_wrong: 0, includes_abbreviated: false, source: "read_from_screenshots" } };
 const counts = (o) => ({ submitted: 0, shortlisted: 0, accepted: 0, rejected: 0, withdrawn: 0, invited: 0, declined: 0, ...o });
 const reportDealFull = (id, stage, name, handle, o = {}) => ({ ...reportDeal(id, stage, name, handle, o.results ?? {}), fee_amount_paise: o.fee ?? 600_000, work_due_on: o.due ?? null, content_due_on: o.due ?? null, payment_state: o.pay ?? null });
-const money = (agreed, marked, confirmed) => ({ agreed_value_paise: agreed, marked_paid_paise: marked, confirmed_paise: confirmed });
+const money = (agreed, marked, confirmed) => ({ ...totalsRest, agreed_value_paise: agreed, marked_paid_paise: marked, confirmed_paise: confirmed });
 const REPORTS = {
   "c-1": { title: "Diwali sweets reel", totals: { applications: counts({ submitted: 3, shortlisted: 2, accepted: 5, rejected: 1 }), deals: 7, deals_agreed: 7, deals_finished: 3, ...money(4_200_000, 2_700_000, 1_800_000) }, deals: [
     reportDealFull("m-3", "payment", "Priya Eats", "priya", { fee: 700_000, pay: "paid", results: { numbers: nums({ views: 48_200, reach: 36_000, likes: 3_100, comments: 212, saves: 540 }), readings: 2, includes_abbreviated: true } }),
@@ -202,20 +214,26 @@ createServer((req, res) => {
         let report = REPORTS[reportMatch[1]];
         // "none": the same campaigns, but no screenshot has been read yet (no readings at all).
         if (report && scenario.reports === "none") report = { ...report, deals: report.deals.map((d) => ({ ...d, results: { ...d.results, numbers: nums(), readings: 0 } })) };
+        // "extraStages": the stages a contract allows that the sample does not otherwise have (review finding H2).
+        if (report && scenario.extraStages && reportMatch[1] === "c-1") report = { ...report, deals: [...report.deals, reportDealFull("m-20", "draft_review", "Rahul Reels", "rahul", { fee: 450_000, due: ahead(3) }), reportDealFull("m-21", "declined", "Sanjay Shoots", "sanjay", {}), reportDealFull("m-22", "cancelled", "Preethi Plates", "preethi", {})] };
         return report ? send(res, 200, { campaign_id: reportMatch[1], status: "open", campaign_type: "paid", ...report }) : fail(res, 404, "campaign_not_found");
       }
       const proofMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof$/);
       if (proofMatch && role === "brand") {
         if (scenario.evidence === "error") return fail(res, 500, "unexpected_error");
-        return send(res, 200, [{ id: `pf-${proofMatch[1]}`, deal_memo_id: proofMatch[1], status: "approved", format: "reel", note: null, revision_note: null, content_url: null, disclosure_confirmed: true, auto_approved: false, approved_at: "2026-11-20T10:00:00Z", content_removed_on: null, created_at: "2026-11-19T10:00:00Z", updated_at: "2026-11-20T10:00:00Z", files: [], text_flags: [] }]);
+        // m-3 also has an older submission the brand sent back: its reading must never be shown beside approved work.
+        const sentBack = proofMatch[1] === "m-3" ? [{ id: "pf-old-m-3", deal_memo_id: "m-3", status: "revision_requested", format: "reel", note: null, revision_note: "Please add the disclosure.", content_url: null, disclosure_confirmed: false, auto_approved: false, approved_at: null, content_removed_on: null, created_at: "2026-11-17T10:00:00Z", updated_at: "2026-11-18T10:00:00Z", files: [], text_flags: [] }] : [];
+        return send(res, 200, [...sentBack, { id: `pf-${proofMatch[1]}`, deal_memo_id: proofMatch[1], status: "approved", format: "reel", note: null, revision_note: null, content_url: null, disclosure_confirmed: true, auto_approved: false, approved_at: "2026-11-20T10:00:00Z", content_removed_on: null, created_at: "2026-11-19T10:00:00Z", updated_at: "2026-11-20T10:00:00Z", files: [], text_flags: [] }]);
       }
       const filesMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof\/([^/]+)\/files$/);
       if (filesMatch && role === "brand") {
+        if (filesMatch[2] === "pf-old-m-3") return send(res, 200, [{ id: "pff-old", content_type: "image/png", status: "cleaned", size_bytes: 600, rejection_reason: null, url: null, url_expires_at: null,
+          reading: { status: "read", platform: "instagram", handle: "someone.else", post_date: "2026-11-01", numbers: nums({ views: 999_999 }), abbreviated: [], checks: { date_within_deal: false, handle_matches: false, numbers_consistent: false }, stated_followers: null, stated_average_views: null, views_against_stated: null, source: "read_from_screenshots", read_at: "2026-11-17T11:00:00Z", creator_marked_at: null, creator_note: null } }]);
         const deal = Object.values(REPORTS).flatMap((r) => r.deals).find((d) => d.deal_memo_id === filesMatch[1]);
         const numbers = deal?.results.numbers ?? nums();
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="520" viewBox="0 0 360 520"><rect width="360" height="520" fill="#f3f3f1"/><text x="180" y="250" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#3b3b39">Sample screenshot</text><text x="180" y="282" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#6b6b68">Post insights</text></svg>`;
         return send(res, 200, [{ id: `pff-${filesMatch[1]}`, content_type: "image/svg+xml", status: "cleaned", size_bytes: 600, rejection_reason: null, url: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, url_expires_at: "2099-01-01T00:00:00Z",
-          reading: { status: "read", platform: "instagram", handle: deal?.creator.handle ?? null, post_date: "2026-11-19", numbers, abbreviated: [], checks: { date_within_deal: true, handle_matches: deal?.creator.handle !== "meera" ? true : false, numbers_consistent: true }, stated_followers: 12_000, stated_average_views: 8_000, views_against_stated: numbers.views ? Math.round((numbers.views / 8_000) * 10) / 10 : null, source: "screenshot", read_at: "2026-11-19T11:00:00Z", creator_marked_at: null, creator_note: null } }]);
+          reading: { status: "read", platform: "instagram", handle: deal?.creator.handle ?? null, post_date: "2026-11-19", numbers, abbreviated: [], checks: { date_within_deal: true, handle_matches: deal?.creator.handle !== "meera" ? true : false, numbers_consistent: true }, stated_followers: 12_000, stated_average_views: 8_000, views_against_stated: numbers.views ? Math.round((numbers.views / 8_000) * 10) / 10 : null, source: "read_from_screenshots", read_at: "2026-11-19T11:00:00Z", creator_marked_at: null, creator_note: null } }]);
       }
       if (path === "/api/v1/notifications/unread-count") return send(res, 200, { unread: scenario.unread });
       if (path === "/api/v1/payments/mine/totals") {
@@ -241,6 +259,7 @@ createServer((req, res) => {
           ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
         ];
         if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
+        if (scenario.extraStages) rows.push(["m-20", "draft_review", "brand", 450_000, "2026-12-01", "Chennai Bakes", "Rahul Reels", "Diwali sweets reel", false]);
         const WORK_DUE = { "m-2": ahead(2), "m-3": ahead(6), "m-4": ahead(9), "m-5": ahead(15) };
         const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute]) => ({
           work_due_on: WORK_DUE[id] ?? null,

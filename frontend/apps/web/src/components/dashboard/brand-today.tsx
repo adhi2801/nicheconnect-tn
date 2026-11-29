@@ -2,7 +2,8 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import { DesignSlot } from "@/design/design-slot";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { NeedsYouArea, type Attention } from "@/components/today/needs-you-area";
 import { PaymentGauge } from "@/components/today/payment-gauge";
 import { progressOf } from "@/lib/dashboard";
@@ -41,6 +42,13 @@ export function BrandToday({ attention }: { attention: UseQueryResult<Attention>
       )}
       <section aria-labelledby="progress-title" className="grid gap-4">
         <h2 id="progress-title" className="sr-only">{t("dashboard.progress.title")}</h2>
+        {/* Numbers built from part of the data say so (review finding H3, M2): which campaigns failed, or that only the newest count. */}
+        {overview.failedReports > 0 && (
+          <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={overview.retryReports}>{t("dashboard.coverage.retry")}</Button>}>
+            <p>{t("dashboard.coverage.failed", { count: overview.failedReports })}</p>
+          </Notice>
+        )}
+        {overview.ongoingTotal > overview.list.length && <p className="text-[13px] text-muted">{t("dashboard.coverage.limited", { shown: overview.list.length, total: overview.ongoingTotal })}</p>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <SplitBar label={t("dashboard.progress.applications")} share={progress.applications} fill="ink" />
           <SplitBar label={t("dashboard.progress.memos")} share={progress.memos} fill="lime" />

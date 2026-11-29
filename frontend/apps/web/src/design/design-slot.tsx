@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { DESIGNS } from "./registry";
+import { SlotBoundary } from "./slot-boundary";
 import { SLOTS, type SlotId } from "./slots";
 
 /**
@@ -16,7 +17,7 @@ export function DesignSlot({ id, fallback, className = "", optional = false }: {
   const state = Design ? "design" : fallback ? "fallback" : "empty";
   return (
     <div data-slot={id} data-slot-state={state} data-optional={optional || undefined} className={`design-slot ${slot.size} ${className}`}>
-      {Design ? <Design /> : fallback}
+      {Design ? <SlotBoundary><Design /></SlotBoundary> : fallback}
       <span className="design-slot-label" aria-hidden>
         {id} · {slot.purpose}
       </span>

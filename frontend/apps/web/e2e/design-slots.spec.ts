@@ -2,11 +2,17 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // HD-002 (frontend/design/DESIGN_DECISIONS.md), as a test: a design added to a slot later must not affect the website "in any way".
 // Every slot on the page is filled with a deliberately unruly design (a layer fixed over the whole window, a box thousands of pixels
-// wide placed far outside the slot, oversized text, a sticky shadow) and the rest of the page is compared before and after: the place
-// and size of every element outside the slots, and every pixel outside them.
+// wide placed far outside the slot, oversized text, a sticky shadow, and a popover and a modal dialog opened by script, which use the
+// browser's top layer) and the rest of the page is compared before and after: the place and size of every element outside the slots,
+// and every pixel outside them.
 
-// Pages with design slots. A page added to the website with a slot is added here.
-const PAGES = ["/"];
+// Pages with design slots, and who is signed in to see them. A page added to the website with a slot is added here.
+const PAGES: { path: string; role?: "Brand" | "Creator" }[] = [{ path: "/" }, { path: "/app", role: "Brand" }];
+const MOCK = "http://localhost:8098";
+
+// Optional slots (and the cards around them) are not drawn until a design fills them. To prove what a design will do once it is
+// there, they are drawn for the test, before and after, exactly as a filled slot would be.
+const SHOW_OPTIONAL = ".design-slot[data-optional] { display: block !important; } .design-slot-frame { display: block !important; }";
 const VIEWS = [
   { name: "phone", width: 360, height: 780 },
   { name: "laptop", width: 1280, height: 800 },
@@ -64,12 +70,27 @@ async function pixelChange(browser: Browser, before: Buffer, after: Buffer) {
   }
 }
 
-for (const path of PAGES) {
+for (const { path, role } of PAGES) {
   for (const view of VIEWS) {
     test(`${path}: a design in any slot changes nothing outside it, ${view.name}`, async ({ page, browser }) => {
+      await fetch(`${MOCK}/__reset`, { method: "POST", body: "{}" });
       await page.setViewportSize({ width: view.width, height: view.height });
+      // Cards that slide in would be measured mid-slide: the page is judged at rest, with motion off and every animation finished.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      if (role) {
+        await page.goto("/sign-in");
+        await page.locator("label", { hasText: new RegExp(`^${role}`) }).click();
+        await page.getByLabel("Mobile number").fill("9876543210");
+        await page.getByRole("button", { name: "Send code" }).click();
+        await page.getByLabel("6-digit code").fill("123456");
+        await expect(page).toHaveURL(/\/app$/);
+      }
       await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0); // every card has its data: nothing will move by itself between the two looks
+      await page.addStyleTag({ content: SHOW_OPTIONAL });
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
       const slots = page.locator("[data-slot]");
       expect(await slots.count(), "the page has design slots to fill").toBeGreaterThan(0);
       // Every slot has a real box: one that collapsed to nothing would pass this test while hiding its design.
@@ -97,9 +118,23 @@ for (const path of PAGES) {
       const before = { layout: await layout(page), image: await shot() };
 
       await page.evaluate((html) => {
-        for (const slot of document.querySelectorAll("[data-slot]")) slot.insertAdjacentHTML("afterbegin", html);
+        for (const slot of document.querySelectorAll("[data-slot]")) {
+          slot.insertAdjacentHTML("afterbegin", html);
+          // The top layer, which no containment holds: a popover and a modal dialog as large as the window, opened by script.
+          const pop = document.createElement("div");
+          pop.setAttribute("popover", "manual");
+          pop.setAttribute("data-unruly", "");
+          pop.style.cssText = "inset:0;width:100vw;height:100vh;background:#ff00ff";
+          slot.prepend(pop);
+          try { pop.showPopover(); } catch { /* a browser without popovers cannot escape this way either */ }
+          const dialog = document.createElement("dialog");
+          dialog.setAttribute("data-unruly", "");
+          dialog.style.cssText = "width:100vw;height:100vh;max-width:none;max-height:none;background:#00ff00";
+          slot.prepend(dialog);
+          try { dialog.showModal(); } catch { /* as above */ }
+        }
       }, UNRULY);
-      expect(await page.locator("[data-unruly]").count(), "the unruly design is in every slot").toBe((await slots.count()) * 4);
+      expect(await page.locator("[data-unruly]").count(), "the unruly design is in every slot").toBe((await slots.count()) * 6);
 
       expect(await layout(page), "no element outside the slots moved or changed size").toEqual(before.layout);
       const change = await pixelChange(browser, before.image, await shot());

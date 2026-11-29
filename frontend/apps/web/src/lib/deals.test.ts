@@ -68,3 +68,10 @@ test("each payment state says who did what, in the right colour", () => {
   assert.equal(pill("unconfirmed").key, "deals.payments.state.unconfirmed");
   assert.equal(pill("confirmed").tone, "ok");
 });
+
+test("a deal whose draft is under review sits in In progress, never off the board", () => {
+  const memos = [{ id: "r", stage: "draft_review", waiting_on: "brand", content_due_on: null, updated_at: "2026-11-01" }] as unknown as Parameters<typeof groupByStage>[0];
+  const columns = groupByStage(memos, "creator");
+  assert.deepEqual(columns.find((c) => c.stage === "in_progress")?.memos.map((m) => m.id), ["r"]);
+  assert.equal(columns.flatMap((c) => c.memos).length, 1);
+});

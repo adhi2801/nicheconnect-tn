@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { DesignSlot } from "@/design/design-slot";
 import { t, type MessageKey } from "@/lib/messages";
+import { isBuilt } from "./pages";
 import { Wordmark } from "./site-header";
 
-const GROUPS: { key: MessageKey; links: { href: string; key: MessageKey }[] }[] = [
+const ALL_GROUPS: { key: MessageKey; links: { href: string; key: MessageKey }[] }[] = [
   {
     key: "site.footer.groups.product",
     links: [
@@ -30,6 +31,9 @@ const GROUPS: { key: MessageKey; links: { href: string; key: MessageKey }[] }[] 
   },
 ];
 
+/** Only pages that exist are linked (./pages.ts); a group with none is left out. */
+const GROUPS = ALL_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => isBuilt(l.href)) })).filter((g) => g.links.length > 0);
+
 /** The public pages' footer, with the ornament band's design slot above it. */
 export function SiteFooter() {
   return (
@@ -41,7 +45,7 @@ export function SiteFooter() {
             <Wordmark />
             <p className="max-w-[22rem] text-[15px] leading-6 text-muted">{t("site.footer.tagline")}</p>
           </div>
-          <nav aria-label={t("site.footer.label")} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:gap-x-16">
+          {GROUPS.length > 0 && <nav aria-label={t("site.footer.label")} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:gap-x-16">
             {GROUPS.map((group) => (
               <div key={group.key} className="grid content-start gap-3">
                 <h2 className="text-[13px] font-semibold text-ink">{t(group.key)}</h2>
@@ -54,7 +58,7 @@ export function SiteFooter() {
                 </ul>
               </div>
             ))}
-          </nav>
+          </nav>}
         </div>
         <div className="mx-auto flex w-full max-w-[75rem] flex-col gap-2 border-t border-line px-5 py-6 text-[13px] text-muted sm:flex-row sm:justify-between sm:px-8">
           <p>{t("site.footer.line")}</p>

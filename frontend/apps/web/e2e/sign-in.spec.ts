@@ -125,3 +125,4 @@ test("a page that is not the website's own cannot use the session routes", async
   const res = await request.post("/api/session/refresh", { headers: { origin: "https://evil.example" } });
   expect(res.status()).toBe(403);
 });
+

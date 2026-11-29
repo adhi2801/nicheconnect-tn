@@ -36,9 +36,13 @@ function compare(role: Role) {
 }
 
 export type Column = { stage: BoardStage; memos: Memo[] };
+/** The board's column for a deal. A deal whose draft is being reviewed (`draft_review`, item 27) is work in progress, so it sits in that
+ *  column; without this it would match no column and vanish from the board. */
+const columnOf = (stage: Stage): Stage => (stage === "draft_review" ? "in_progress" : stage);
+
 export function groupByStage(memos: Memo[], role: Role): Column[] {
   const sort = compare(role);
-  return boardStages(role).map((stage) => ({ stage, memos: memos.filter((m) => m.stage === stage).sort(sort) }));
+  return boardStages(role).map((stage) => ({ stage, memos: memos.filter((m) => columnOf(m.stage) === stage).sort(sort) }));
 }
 
 /** Declined and cancelled deals are not stages of a journey, so they sit apart as a count. */

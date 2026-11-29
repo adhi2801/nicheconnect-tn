@@ -2,15 +2,18 @@ import Link from "next/link";
 import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 import { DesignSlot } from "@/design/design-slot";
 import { t, type MessageKey } from "@/lib/messages";
+import { isBuilt } from "./pages";
 
 // The public pages' links (frontend/design/website-plan.md section 2). Pages not built yet answer "not found" until they are, so no
 // link is prefetched: a prefetch of a missing page would only add a failed request to the console.
-export const SITE_LINKS: { href: string; key: MessageKey }[] = [
+const ALL_LINKS: { href: string; key: MessageKey }[] = [
   { href: "/creators", key: "site.nav.creators" },
   { href: "/brands", key: "site.nav.brands" },
   { href: "/how-it-works", key: "site.nav.how" },
   { href: "/trust", key: "site.nav.trust" },
 ];
+/** Only pages that exist are linked (./pages.ts); the menu fills in as they are built. */
+export const SITE_LINKS = ALL_LINKS.filter((link) => isBuilt(link.href));
 
 const MENU = "site-menu";
 
@@ -33,7 +36,7 @@ export function SiteHeader({ current }: { current?: string }) {
     <header className="sticky top-0 z-40 pt-3 sm:pt-4">
       <div className="mx-auto flex h-14 w-full max-w-[75rem] items-center gap-4 px-5 sm:px-8">
         <Wordmark />
-        <nav aria-label={t("site.nav.label")} className="hidden flex-1 justify-center lg:flex">
+        {SITE_LINKS.length > 0 ? <nav aria-label={t("site.nav.label")} className="hidden flex-1 justify-center lg:flex">
           <ul className="flex items-center gap-1 rounded-full bg-surface/90 p-1 shadow-[0_0_0_1px_var(--c-line)] backdrop-blur-md">
             {SITE_LINKS.map((link) => {
               const here = current === link.href;
@@ -51,7 +54,7 @@ export function SiteHeader({ current }: { current?: string }) {
               );
             })}
           </ul>
-        </nav>
+        </nav> : <div className="flex-1" />}
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
           <Link href="/sign-in" className="t-base hidden h-11 items-center rounded-full bg-surface/90 px-5 text-[13px] font-medium text-ink shadow-[0_0_0_1px_var(--c-line)] hover:bg-surface sm:inline-flex">{t("site.nav.signIn")}</Link>
           <Link href="/sign-in" className="t-base inline-flex h-11 items-center rounded-full bg-accent px-5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover active:scale-[0.98]">{t("site.nav.start")}</Link>
@@ -69,13 +72,13 @@ export function SiteHeader({ current }: { current?: string }) {
           </button>
         </div>
         <nav aria-label={t("site.nav.label")} className="px-5 pb-10 pt-4 sm:px-8">
-          <ul className="grid">
+          {SITE_LINKS.length > 0 && <ul className="grid">
             {SITE_LINKS.map((link) => (
               <li key={link.href} className="border-b border-line">
                 <Link href={link.href} prefetch={false} className="flex min-h-16 items-center font-display text-[28px] font-semibold tracking-[-0.03em]">{t(link.key)}</Link>
               </li>
             ))}
-          </ul>
+          </ul>}
           <div className="mt-8 grid gap-3">
             <Link href="/sign-in" className="t-base inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 text-[15px] font-semibold text-on-accent hover:bg-accent-hover">{t("site.nav.start")}</Link>
             <Link href="/sign-in" className="t-base inline-flex min-h-12 items-center justify-center rounded-full border border-line-strong px-6 text-[15px] font-semibold hover:bg-sunk">{t("site.nav.signIn")}</Link>

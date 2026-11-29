@@ -328,6 +328,18 @@
       "finished": {
         "label": "Finished",
         "hint": "Done and on the record"
+      },
+      "draft_review": {
+        "label": "Draft review",
+        "hint": "The draft is with the brand"
+      },
+      "declined": {
+        "label": "Declined",
+        "hint": "The memo was declined"
+      },
+      "cancelled": {
+        "label": "Cancelled",
+        "hint": "The deal was cancelled"
       }
     },
     "count": {

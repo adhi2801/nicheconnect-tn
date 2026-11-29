@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { IconButton } from "@/components/ui/icon-button";
 import { BellIcon, CloseIcon, MenuIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +33,15 @@ function Bell({ unread }: { unread: number }) {
 
 const MENU = "app-menu";
 
+/** The phone menu is the browser's popover: it would stay open over the next page, because this frame outlives the page. */
+const closeMenu = () => {
+  const menu = document.getElementById(MENU);
+  if (menu?.matches(":popover-open")) menu.hidePopover();
+};
+
 function Frame({ children, role }: { children: ReactNode; role: Role }) {
+  const pathname = usePathname();
+  useEffect(closeMenu, [pathname]); // also when the page changes some other way (Back, a link inside the page)
   const profile = useProfile(role);
   const unread = useUnreadCount().data?.unread ?? 0;
   const name = profile.data?.found ? profile.data.name : null;
@@ -68,7 +76,7 @@ function Frame({ children, role }: { children: ReactNode; role: Role }) {
               <CloseIcon width={22} height={22} />
             </button>
           </div>
-          <MenuNav role={role} />
+          <MenuNav role={role} onNavigate={closeMenu} />
         </div>
       </header>
       <main id="main" className="mx-auto w-full max-w-[90rem] px-5 pb-20 pt-8 sm:px-8 lg:pt-10">{children}</main>

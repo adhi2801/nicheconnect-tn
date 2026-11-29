@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Panel } from "@/components/dashboard/panel";
-import { addNumbers, averageEngagement, engagementOf, formatCount, formatPercent, METRICS, postsOf, rankPosts, type Metric, type Report, type ReportDeal } from "@/lib/dashboard";
+import { addNumbers, averageEngagement, engagementOf, formatCount, formatPercent, METRICS, postsOf, rankPosts, shownIn, type Metric, type Report, type ReportDeal } from "@/lib/dashboard";
 import { t } from "@/lib/app-messages";
 
 /**
@@ -35,6 +35,7 @@ export function InsightsTab({ report, onOpen }: { report: Report; onOpen: (deal:
             <button key={m} type="button" aria-pressed={on} onClick={() => setMetric(m)} className={`t-base grid gap-1.5 rounded-3xl p-4 text-left active:scale-[0.98] ${on ? "bg-accent text-on-accent" : "bg-surface shadow-card hover:shadow-[0_0_0_1px_var(--c-line-strong)]"}`}>
               <span className={`text-[13px] ${on ? "text-on-accent/75" : "text-muted"}`}>{t(`dashboard.performance.${m}`)}</span>
               <span className={total === null ? "text-[13px]" : "type-figure text-[2rem]"}>{total === null ? t("dashboard.performance.notShown") : formatCount(total)}</span>
+              {total !== null && shownIn(posts, m).count < posts.length && <span className={`text-[12px] ${on ? "text-on-accent/75" : "text-muted"}`}>{t("dashboard.performance.fromPosts", shownIn(posts, m))}</span>}
             </button>
           );
         })}
@@ -47,12 +48,12 @@ export function InsightsTab({ report, onOpen }: { report: Report; onOpen: (deal:
               const e = engagementOf(post.numbers);
               return (
                 <li key={post.dealId}>
-                  <button type="button" onClick={() => open(post.dealId)} aria-label={`${post.creator}, ${value === null ? t("brandCampaigns.view.insights.noValue") : formatCount(value)} ${t(`dashboard.performance.${metric}`)}`} className="t-base group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-3xl p-3 text-left hover:bg-sunk">
+                  <button type="button" onClick={() => open(post.dealId)} className="t-base group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-3xl p-3 text-left hover:bg-sunk">
                     <span aria-hidden className="grid size-9 place-items-center rounded-full bg-sunk text-[13px] font-semibold tabular-nums group-hover:bg-surface">{i + 1}</span>
                     <span className="grid min-w-0 gap-2">
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="truncate text-[15px] font-semibold">{post.creator}</span>
-                        <span className={value === null ? "text-[13px] text-muted" : "text-[15px] font-semibold tabular-nums"}>{value === null ? t("brandCampaigns.view.insights.noValue") : formatCount(value)}</span>
+                        <span className={value === null ? "text-[13px] text-muted" : "text-[15px] font-semibold tabular-nums"}>{value === null ? t("brandCampaigns.view.insights.noValue") : formatCount(value)}<span className="sr-only"> {t(`dashboard.performance.${metric}`)}</span></span>
                       </span>
                       <span aria-hidden className="h-3 overflow-hidden rounded-full bg-sunk group-hover:bg-surface">
                         {value !== null && <span key={metric} className="bar-grow block h-full rounded-full bg-accent" style={{ width: `${Math.max((value / max) * 100, value > 0 ? 2 : 0)}%` }} />}
@@ -68,6 +69,8 @@ export function InsightsTab({ report, onOpen }: { report: Report; onOpen: (deal:
             })}
           </ul>
           <p className="text-[13px] text-muted">{t("brandCampaigns.view.insights.hint")}</p>
+          {posts.some((p) => p.approximate) && <p className="text-[13px] text-muted">{t("dashboard.performance.approximate")}</p>}
+          {posts.some((p) => p.markedWrong > 0) && <p className="text-[13px] text-muted">{t("dashboard.performance.markedWrong")}</p>}
         </Panel>
 
         <Panel title={t("brandCampaigns.view.insights.average")} tone="sage">
@@ -75,7 +78,7 @@ export function InsightsTab({ report, onOpen }: { report: Report; onOpen: (deal:
             <>
               <p className="type-figure text-[3.5rem]">{average.partial ? t("brandCampaigns.view.insights.atLeast", { rate: formatPercent(average.rate) }) : formatPercent(average.rate)}</p>
               <p className="text-[15px] text-muted">{t("brandCampaigns.view.insights.averageOf", { count: average.count })}</p>
-              {best?.e && <p className="rounded-2xl bg-surface p-4 text-[15px]">{t("brandCampaigns.view.insights.top", { name: best.p.creator })} <span className="font-semibold tabular-nums">{formatPercent(best.e.rate)}</span></p>}
+              {best?.e && <p className="rounded-2xl bg-surface p-4 text-[15px]">{t("brandCampaigns.view.insights.top", { name: best.p.creator })} <span className="font-semibold tabular-nums">{best.e.partial ? t("brandCampaigns.view.insights.atLeast", { rate: formatPercent(best.e.rate) }) : formatPercent(best.e.rate)}</span></p>}
             </>
           ) : (
             <p className="text-[15px] leading-6">{t("brandCampaigns.view.insights.notEnough")}</p>

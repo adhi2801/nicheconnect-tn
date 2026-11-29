@@ -153,12 +153,36 @@ for (const view of VIEWS) {
           expect(await violations(page), "the report and block sheet, with an error").toEqual([]);
         });
 
+        // The brand's campaign page with real content (the sample segment above shows only its "could not load" state), each of its
+        // three sections, a post opened in full, and on a phone the open menu (review finding M5).
+        test("a brand's campaign page, its sections, a post sheet and the open menu have no accessibility violation", async ({ page }) => {
+          await signIn(page, "Brand");
+          for (const tab of ["overview", "creators", "insights"]) {
+            await page.goto(`/app/campaigns/c-1?tab=${tab}`);
+            await settled(page);
+            await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+            expect(await violations(page), `campaign ${tab}`).toEqual([]);
+          }
+          await page.getByRole("button", { name: /Priya Eats/ }).first().click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await expect(page.getByRole("dialog").locator('[aria-busy="true"]')).toHaveCount(0);
+          await settled(page);
+          expect(await violations(page), "the post sheet").toEqual([]);
+          await page.keyboard.press("Escape");
+          if (view.name === "phone") {
+            await page.getByRole("button", { name: "Menu" }).click();
+            await settled(page);
+            expect(await violations(page), "the open menu").toEqual([]);
+          }
+        });
+
         for (const role of ["Creator", "Brand"] as const) {
           test(`a ${role.toLowerCase()}'s signed-in pages have no accessibility violation`, async ({ page }) => {
             await signIn(page, role);
             for (const path of SIGNED_IN_PAGES) {
               await page.goto(path);
               await settled(page);
+              await expect(page.locator('[aria-busy="true"]')).toHaveCount(0); // judged with its data in, not as loading shapes
               expect(await violations(page), path).toEqual([]);
             }
           });

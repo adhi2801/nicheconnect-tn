@@ -59,11 +59,11 @@ test("a campaign's overview: figures, progress, where the applications and deals
   await page.goto("/app/campaigns/c-1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Diwali sweets reel");
   await expect(page.getByRole("progressbar", { name: "Applications looked at" })).toHaveAttribute("aria-valuenow", "73"); // 8 of 11
-  await expect(page.getByRole("progressbar", { name: "Paid and confirmed" })).toHaveAttribute("aria-valuenow", "43"); // 3 of 7
+  await expect(page.getByRole("progressbar", { name: "Deals finished" })).toHaveAttribute("aria-valuenow", "43"); // 3 of 7
   const funnel = panel(page, "Applications");
   await expect(funnel).toContainText("New");
   for (const [label, count] of [["New", "3"], ["Shortlisted", "2"], ["Accepted", "5"], ["Not chosen", "1"]]) await expect(funnel.getByText(label, { exact: true }).locator("xpath=following-sibling::span")).toHaveText(count);
-  await expect(panel(page, "Deals by stage").locator("ol li")).toHaveCount(5);
+  await expect(panel(page, "Deals by stage").locator("ol li")).toHaveCount(6); // every stage the contract gives a sent deal
   const money = panel(page, "Money");
   await expect(money).toContainText("₹42,000"); // agreed
   await expect(money).toContainText("₹18,000"); // confirmed
@@ -87,8 +87,14 @@ test("Creators: every collaboration, filtered by stage, and its post opens in fu
   await expect(sheet.getByText("Shares", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText("Not shown");
   await expect(sheet).toContainText("at least 8%"); // (3,100 + 212 + 540) / 48,200 = 7.99%, shares not shown
   await expect(sheet.getByRole("img", { name: "The creator's screenshot of the post's insights" })).toBeVisible();
-  await expect(sheet.getByText("The handle on it is the creator's linked channel").locator("xpath=following-sibling::span")).toHaveText("Checked");
+  // The checks say whether the screenshot agrees with what we hold, never that it is verified (D-070, review finding M3).
+  await expect(sheet.getByText("The handle on it is the creator's linked channel").locator("xpath=following-sibling::span")).toHaveText("Agrees");
+  await expect(sheet).toContainText("not that it is true");
+  await expect(sheet).not.toContainText("Verified");
   await expect(sheet.getByRole("link", { name: "Open the deal" })).toHaveAttribute("href", "/app/deals/m-3");
+  // Only approved work: the submission the brand sent back (its checks all fail) is not shown (review finding M3).
+  await expect(sheet.getByText("Does not agree")).toHaveCount(0);
+  await expect(sheet.locator("figure")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 });
@@ -98,7 +104,7 @@ test("a check the backend failed is shown as failed, not hidden", async ({ page 
   await page.goto("/app/campaigns/c-1?tab=creators");
   await page.locator("main li").filter({ hasText: "Meera Makes" }).getByRole("button", { name: /31.4K/ }).click();
   const sheet = page.getByRole("dialog", { name: "Meera Makes's post" });
-  await expect(sheet.getByText("The handle on it is the creator's linked channel").locator("xpath=following-sibling::span")).toHaveText("Does not match");
+  await expect(sheet.getByText("The handle on it is the creator's linked channel").locator("xpath=following-sibling::span")).toHaveText("Does not agree");
 });
 
 test("Insights: totals per figure, posts ranked by the figure you pick, a missing figure last and never 0", async ({ page }) => {
@@ -125,7 +131,10 @@ test("Insights: totals per figure, posts ranked by the figure you pick, a missin
   await expect(average).toContainText("at least 7.9%");
   await expect(average).toContainText("across 5 posts with enough shown");
   await expect(average).toContainText("Calculated from the numbers read");
-  await expect(average).toContainText("Highest: Meera Makes");
+  await expect(average).toContainText("Highest: Meera Makes at least 8.4%"); // partial too: no screenshot showed her shares
+  // Totals from some posts say so; rounded figures and readings marked wrong are said on this page, not only in the sheet.
+  await expect(metrics.getByRole("button", { name: /Saves/ })).toContainText("from 2 of 5 posts");
+  await expect(page.getByText("Some figures were shown rounded on the screenshot").first()).toBeVisible();
   // Selecting a post opens it.
   await bySaves.first().getByRole("button").click();
   await expect(page.getByRole("dialog", { name: "Priya Eats's post" })).toBeVisible();
@@ -162,4 +171,25 @@ test("a campaign that does not exist, and a failed report, each say what happene
   await page.goto("/app/campaigns/c-1");
   await expect(page.getByText("The numbers for this campaign could not be loaded.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Diwali sweets reel"); // the campaign itself still shows
+});
+
+test("a draft under review has its own stage, and declined or cancelled deals are counted apart, never raw keys or lost", async ({ page }) => {
+  await scenario({ extraStages: true });
+  await signIn(page);
+  await page.goto("/app/campaigns/c-1");
+  const stages = panel(page, "Deals by stage");
+  await expect(stages.locator("ol li").filter({ hasText: "Draft review" })).toContainText("1");
+  await expect(stages).toContainText("2 declined or cancelled, not counted above");
+  await page.goto("/app/campaigns/c-1?tab=creators");
+  for (const label of ["Draft review", "Declined", "Cancelled"]) await expect(page.getByRole("button", { name: new RegExp(`^${label}`) })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("deals.stage.");
+});
+
+test("a creator who opens a brand's campaign page is sent to the campaign as Discover shows it, and no brand data is read", async ({ page }) => {
+  await signIn(page, "Creator");
+  await fetch(`${MOCK}/__calls/reset`, { method: "POST", body: "{}" });
+  await page.goto("/app/campaigns/c-1");
+  await expect(page).toHaveURL(/\/app\/discover\/c-1$/);
+  const calls = (await (await fetch(`${MOCK}/__state`)).json()).calls as Record<string, number>;
+  expect(calls["/api/v1/campaigns/c-1/report"]).toBeUndefined();
 });

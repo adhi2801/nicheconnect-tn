@@ -145,9 +145,12 @@ export const useMyCampaigns = (enabled = true) =>
  *  campaign card needs no second call. A campaign whose report did not load is counted in `failed`, never left out silently. */
 export const useCampaignReports = (ids: string[]) =>
   useQueries({
+    // The backend allows 20 report reads a minute per account (report_router.py): a report is kept for five minutes and not read again
+    // just because the window regained focus, so a dashboard of six campaigns cannot run into the limit by being looked at.
     queries: ids.map((id) => ({
       queryKey: ["campaign-report", id],
-      staleTime: 60_000,
+      staleTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
       retry: false,
       queryFn: () => unwrap(api.GET("/api/v1/campaigns/{campaign_id}/report", { params: { path: { campaign_id: id } } })),
     })),
@@ -155,6 +158,8 @@ export const useCampaignReports = (ids: string[]) =>
       reports: results.flatMap((r) => (r.data ? [r.data] : [])),
       pending: results.some((r) => r.isPending),
       failed: results.filter((r) => r.isError).length,
+      /** Reads again only the reports that failed. */
+      retry: () => { for (const r of results) if (r.isError) void r.refetch(); },
     }),
   });
 
@@ -168,7 +173,9 @@ export const usePostEvidence = (memoId: string | null) =>
     retry: false,
     queryFn: async () => {
       const id = memoId ?? "";
-      const proofs = (await unwrap(api.GET("/api/v1/deal-memos/{memo_id}/proof", { params: { path: { memo_id: id } } }))).slice(0, 3);
+      // Only approved work: the figures beside it come from approved work alone (the campaign report), so a submission the brand sent back
+      // never appears as if it counted.
+      const proofs = (await unwrap(api.GET("/api/v1/deal-memos/{memo_id}/proof", { params: { path: { memo_id: id } } }))).filter((p) => p.status === "approved").slice(0, 3);
       const files = await Promise.all(proofs.map((p) => unwrap(api.GET("/api/v1/deal-memos/{memo_id}/proof/{proof_id}/files", { params: { path: { memo_id: id, proof_id: p.id } } }))));
       return { proofs, files: files.flat() };
     },

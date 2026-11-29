@@ -38,7 +38,7 @@ It does **not** mean:
 
 ## 2. Where we are
 
-**352 items: 0 built on `main` (0.0%), 4 built on a branch and not merged (1.1%), 59 started (16.8%), 275 open, 14 blocked.** Counted from the tables of 31 October, plus section 20a (6 November) and the seven items started on 25 November (D-206: five creator screens, report and block); the other statuses of 31 October have not been re-read against `main` since.
+**352 items: 0 built on `main` (0.0%), 4 built on a branch and not merged (1.1%), 60 started (17.0%), 274 open, 14 blocked.** Counted from the tables of 31 October, plus section 20a (6 November) and the seven items started on 25 November (D-206: five creator screens, report and block); the other statuses of 31 October have not been re-read against `main` since.
 
 | Section | Items | Built | On a branch | Started | Open | Blocked |
 |---|---|---|---|---|---|---|
@@ -48,7 +48,7 @@ It does **not** mean:
 | 7. Components | 68 | 0 | 0 | 19 | 49 | 0 |
 | 8. Experience and research with people | 17 | 0 | 0 | 2 | 15 | 0 |
 | 9. Journeys, end to end | 16 | 0 | 0 | 2 | 14 | 0 |
-| 10. Screens | 69 | 0 | 0 | 14 | 53 | 2 |
+| 10. Screens | 69 | 0 | 0 | 15 | 52 | 2 |
 | 11. The landing page and public pages | 15 | 0 | 0 | 0 | 11 | 4 |
 | 12. Motion | 14 | 0 | 0 | 1 | 13 | 0 |
 | 13. Animation, 3D and the signature moments | 16 | 0 | 0 | 3 | 13 | 0 |
@@ -60,7 +60,7 @@ It does **not** mean:
 | 19. Ahead of everyone | 6 | 0 | 0 | 1 | 4 | 1 |
 | 20. Release and operations | 6 | 0 | 0 | 0 | 6 | 0 |
 | 20a. Found by the research of 6 November | 11 | 0 | 0 | 0 | 6 | 5 |
-| **All** | **352** | **0** | **4** | **59** | **275** | **14** |
+| **All** | **352** | **0** | **4** | **60** | **274** | **14** |
 
 **Read honestly:**
 - **Nothing is built to the bar on `main` yet.** The merged web app (pull request #78) is a first version: its screens and components are counted as *Started*, to be rebuilt, not patched (`frontend.md`, "Gaps, named").
@@ -290,7 +290,7 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F157 | **S1 Sign in** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F158 | **S2 Enter code** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F159 | **C0 Onboarding, two steps** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
-| F160 | **C1 Today** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
+| F160 | **C1 Today** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Rebuilt 28 November 2026 on the website in the approved look (D-210, HD-010): Needs you, Next due, Coming up, applications, payments; not in the apps, not judged on a real phone |
 | F161 | **C2 Discover** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
@@ -310,8 +310,8 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F177 | **C18 Rate card** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F178 | **C19 Account** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F179 | **B0 Brand setup** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F180 | **B1 Today** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F181 | **B2 Campaigns** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F180 | **B1 Today** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started. Rebuilt 28 November 2026 on the website (D-210, D-211, HD-010): progress, Needs you, collaborations, post performance read from screenshots, campaigns, payments; not in the apps |
+| F181 | **B2 Campaigns** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started. Built 28 November 2026 on the website (D-211): the list with groups, and a campaign's page with overview, collaborations and post insights; creating a campaign and the applicants list are not built; not in the apps |
 | F182 | **B3 New campaign, four steps** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F183 | **B4 Campaign applicants** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F184 | **B5 Creator profile** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |

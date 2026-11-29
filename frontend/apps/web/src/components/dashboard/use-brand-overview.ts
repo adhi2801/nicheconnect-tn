@@ -8,7 +8,8 @@ import { useCampaignReports, useMyCampaigns } from "@/lib/queries";
 export function useBrandOverview() {
   const campaigns = useMyCampaigns();
   const list = useMemo(() => (campaigns.data ? ongoing(campaigns.data) : []), [campaigns.data]);
-  const { reports, pending, failed } = useCampaignReports(list.map((c) => c.id));
+  const ongoingTotal = (campaigns.data ?? []).filter((c) => c.status === "open" || c.status === "closed").length;
+  const { reports, pending, failed, retry } = useCampaignReports(list.map((c) => c.id));
   return {
     list,
     /** Every campaign the brand has, any status; undefined until they load. */
@@ -18,5 +19,8 @@ export function useBrandOverview() {
     loading: campaigns.isPending || (list.length > 0 && pending),
     failedLoad: campaigns.isError,
     failedReports: failed,
+    /** Ongoing campaigns in all; the cards and numbers cover only the newest ONGOING_LIMIT of them. */
+    ongoingTotal,
+    retryReports: retry,
   };
 }

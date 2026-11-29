@@ -138,6 +138,15 @@ test("on a laptop the menu is a pill bar across the top, on a phone a button ope
   await expect(menu.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+  // Tapping a place in the menu goes there AND closes the menu (review finding H1: it used to stay open over the next page).
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu.getByRole("link", { name: "Deals" }).click();
+  await expect(page).toHaveURL(/\/app\/deals$/);
+  await expect(menu).toBeHidden();
+  // Even the page you are already on closes it.
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu.getByRole("link", { name: "Deals" }).click();
+  await expect(menu).toBeHidden();
 });
 
 test("nothing scrolls sideways on a phone", async ({ page }) => {

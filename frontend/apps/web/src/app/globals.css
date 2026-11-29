@@ -173,6 +173,24 @@ body {
   width: 100%;
   height: 100%;
 }
+/* The browser's top layer escapes any containment: a dialog or a popover inside a slot would cover the whole window. A design gets
+   neither (review finding M6; e2e/design-slots.spec.ts opens both inside every slot and checks nothing outside changed). */
+.design-slot :is(dialog, [popover]) {
+  display: none !important;
+}
+/* A card or a column that exists only to hold an optional slot is drawn only once a design fills it (or with the outlines in development). */
+.design-slot-frame:not(:has(.design-slot[data-slot-state="design"])) {
+  display: none;
+}
+[data-show-slots] .design-slot-frame {
+  display: block;
+}
+@media (min-width: 64rem) {
+  .art-grid:has(.design-slot[data-slot-state="design"]),
+  [data-show-slots] .art-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+  }
+}
 /* Empty, on the live site: a quiet surface, so a page waiting for its designs never looks broken. */
 .design-slot[data-slot-state="empty"] {
   background: var(--c-sunk);

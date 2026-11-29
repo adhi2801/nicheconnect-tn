@@ -1,6 +1,6 @@
 # The dashboards (Today) and the campaign view, for creators and for brands
 
-**Status: Approved by Harish, 28 November 2026 (D-210). Today for both roles is built and waits for his look; the campaign page is not built yet.** Harish's words are HD-007 and his message of 28 November (below); the look is D-209.
+**Status: Approved by Harish, 28 November 2026 (D-210, D-211, HD-010). Today for both roles and the brand's Campaigns and campaign page are built and approved; the creator's own campaign view and creating a campaign are not built yet.** Harish's words are HD-007 and his message of 28 November (below); the look is D-209.
 
 ## What Harish asked for
 
@@ -73,3 +73,22 @@ Differences from the plan, stated plainly:
 Built: `/app/campaigns` (filter chips with counts, a card per campaign showing its status, pay, closing date, applications and deals finished; a guided "four steps" card when a brand has none) and `/app/campaigns/{id}` with three sections kept in the address (`?tab=`): **Overview** (figures, four progress bars, applications funnel, deals by stage, the campaign's terms, the money), **Creators** (every collaboration with stage, fee, dates, payment and the post's headline number; filter by stage), **Insights** (six figures as buttons with their totals; posts ranked by the figure picked, bars growing into place; average engagement, calculated and labelled; selecting a post opens its numbers, the backend's checks and the screenshot). Brand Today shows a "first steps" card until a campaign exists.
 
 Departures from section 1: the creator's own view of a campaign (their application or deal beside the brand's facts) is still `/app/discover/{id}` as built in D-206, not yet extended; creating a campaign (`/app/campaigns/new`) is still the "being built" page.
+
+## 8. The independent review of 28 November 2026, and what was done
+
+A fault-finder read the whole change (`5e32ee9..155527e`) and tried to break it: no Critical, 3 High, 10 Medium, 7 Low. Each, with what was done:
+
+- **H1** the phone menu stayed open after a tap: it now closes on a tap and on any page change; a test taps a place, and the current page, and checks it closes.
+- **H2** stages the contract defines (`draft_review`, declined, cancelled) showed raw keys or vanished, from the stage strip, the creators list, Coming up, the collaborations list and (an older bug) the Deals board: every stage now has words; `draft_review` is its own step on the campaign page and sits in In progress on the board; declined and cancelled are counted apart. Tests with a scenario that adds those stages.
+- **H3** a failed read showed as 0: the figure shows "–" when no report could feed it, and the dashboard says how many campaigns failed, with a retry.
+- **M1** Insights left out the honesty notes: rounded figures and readings marked wrong are now said on the tab; the highest engagement says "at least" when partial.
+- **M2** totals from some posts looked complete: each total says "from k of n posts" when not every post showed it; the dashboard says when it covers only the six newest ongoing campaigns; "Creators applied" is now "Applications received".
+- **M3** the checks read like verification, and sent-back submissions could appear: the section is now "How it compares with our records" (Agrees, Does not agree, Not compared, and "not that it is true"); only approved proofs are shown; a reading the creator marked wrong says so on the reading itself.
+- **M4** two WCAG failures (a button name not matching its visible text, an invalid definition list): fixed.
+- **M5** the accessibility test never saw the new screens: it now opens the campaign page's three sections, a post sheet and the phone menu in all eight views, and waits for the data before judging.
+- **M6** the design-slot promise was stronger than its proof: a popover or a dialog inside a slot (the browser's top layer) is now refused by CSS and the browser test opens both in every slot; a design that throws shows nothing instead of taking the page down (an error boundary; not test-proven, as no design exists yet to throw); the source rules are functions with failing cases of their own, cover the registry's imports and a `className={...}`; the browser test also covers the signed-in dashboard.
+- **M7** call counts: reports are kept five minutes and not re-read on focus (the backend allows 20 a minute); a failed campaign report can be retried. The fan-out itself is a request for Adhi (R15). The post sheet's two-step read (proofs, then their files) stays: it happens only when a post is opened, after its numbers are already on screen.
+- **M8** JavaScript: measured by the review on the production build: the brand's Today 248,467 bytes, the campaign Insights page 264,295 bytes, both over the 150 KiB signed-in budget (the older screens were about 215 KB). Not fixed in this change; it stays the separate item proposed on 26 November. The landing page is within its ratchet (158,799 of 160,768 bytes).
+- **M9** the stand-in did not match the contract: report rows now carry every required field and the contract's `source` value; a sent-back proof is in the sample; deal stages the sample lacked are a scenario. Images in the stand-in are still `data:` URLs (the contract's are signed https links).
+- **M10** process: Home stopped linking to pages that do not exist and stopped showing empty design boxes (tests for both); the "New campaign" buttons still lead to the kind "being built" page; Home in the new look is still not approved by Harish; the ranking question is put to both founders in D-211.
+- **Low:** percentages never show an unfinished step as 100% or a started one as 0%, and never draw past the end; the funnel's last segment no longer matches its track; the cache is cleared when the account changes (defensive: today a new account can only arrive after a sign-out, which already clears); unused words removed; this file and `docs/FRONTEND_COMPLETE.md` brought up to date. Not changed: the engagement average mixes posts measured over views and over reach (it says which base it uses); the footer's year is set at build.

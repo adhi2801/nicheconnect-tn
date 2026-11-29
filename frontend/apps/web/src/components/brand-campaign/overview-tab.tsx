@@ -3,11 +3,12 @@ import { SplitBar } from "@/components/dashboard/split-bar";
 import { Figure } from "@/components/dashboard/panel";
 import { nicheLabel } from "@/lib/labels";
 import { payLine, type Campaign } from "@/lib/campaigns";
-import { applicantsOf, funnelOf, progressOf, STAGE_ORDER, stageCountsOf, type Report } from "@/lib/dashboard";
+import { applicantsOf, closedOf, funnelOf, progressOf, STAGE_ORDER, stageCountsOf, type Report } from "@/lib/dashboard";
 import { formatDate, formatPaise } from "@/lib/format";
 import { t } from "@/lib/app-messages";
 
-const FUNNEL_FILL = { submitted: "bg-line-strong", shortlisted: "bg-lime", accepted: "bg-accent", rejected: "bg-sunk" } as const;
+// Each segment differs from the track (bg-sunk) and from its neighbours; the counts beside the legend carry the meaning, never colour alone.
+const FUNNEL_FILL = { submitted: "bg-line-strong", shortlisted: "bg-lime", accepted: "bg-accent", rejected: "bg-sage" } as const;
 
 function Funnel({ report }: { report: Report }) {
   const parts = funnelOf(report);
@@ -38,13 +39,15 @@ function Funnel({ report }: { report: Report }) {
 
 function Stages({ report }: { report: Report }) {
   const counts = stageCountsOf(report);
-  const any = counts.some((c) => c.count > 0);
+  const closed = closedOf(report);
+  const any = counts.some((c) => c.count > 0) || closed > 0;
   return (
     <Panel title={t("brandCampaigns.view.stages.title")}>
       {!any ? (
         <p className="text-[15px] text-muted">{t("brandCampaigns.view.stages.none")}</p>
       ) : (
-        <ol className="grid grid-cols-5 gap-2">
+        <>
+        <ol className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6">
           {STAGE_ORDER.map((stage, i) => {
             const count = counts[i]?.count ?? 0;
             return (
@@ -55,6 +58,8 @@ function Stages({ report }: { report: Report }) {
             );
           })}
         </ol>
+        {closed > 0 && <p className="text-[13px] text-muted">{t("brandCampaigns.view.stages.closed", { count: closed })}</p>}
+        </>
       )}
     </Panel>
   );
@@ -86,15 +91,13 @@ export function OverviewTab({ campaign: c, report }: { campaign: Campaign; repor
         </div>
         <div className="grid gap-4">
           <Panel title={t("brandCampaigns.view.details.title")}>
-            <dl className="grid gap-5 text-[15px] leading-6">
-              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.pay")}</dt><dd className="font-semibold">{t(pay.key, pay.vars)}</dd></div>
-              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.deliver")}</dt><dd className="whitespace-pre-line">{c.deliverables}</dd></div>
-              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.about")}</dt><dd className="whitespace-pre-line">{c.description}</dd></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.cities")}</dt><dd>{c.cities.length > 0 ? c.cities.join(", ") : t("campaign.anyCity")}</dd></div>
-                <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.niches")}</dt><dd>{c.niches.map(nicheLabel).join(", ")}</dd></div>
-              </div>
-              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.closes")}</dt><dd>{c.applications_close_on ? t("campaign.closesOn", { date: formatDate(c.applications_close_on) }) : t("campaign.noClose")}</dd></div>
+            <dl className="grid gap-5 text-[15px] leading-6 sm:grid-cols-2">
+              <div className="grid gap-1 sm:col-span-2"><dt className="text-[13px] text-muted">{t("campaign.pay")}</dt><dd className="font-semibold">{t(pay.key, pay.vars)}</dd></div>
+              <div className="grid gap-1 sm:col-span-2"><dt className="text-[13px] text-muted">{t("campaign.deliver")}</dt><dd className="whitespace-pre-line">{c.deliverables}</dd></div>
+              <div className="grid gap-1 sm:col-span-2"><dt className="text-[13px] text-muted">{t("campaign.about")}</dt><dd className="whitespace-pre-line">{c.description}</dd></div>
+              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.cities")}</dt><dd>{c.cities.length > 0 ? c.cities.join(", ") : t("campaign.anyCity")}</dd></div>
+              <div className="grid gap-1"><dt className="text-[13px] text-muted">{t("campaign.niches")}</dt><dd>{c.niches.map(nicheLabel).join(", ")}</dd></div>
+              <div className="grid gap-1 sm:col-span-2"><dt className="text-[13px] text-muted">{t("campaign.closes")}</dt><dd>{c.applications_close_on ? t("campaign.closesOn", { date: formatDate(c.applications_close_on) }) : t("campaign.noClose")}</dd></div>
             </dl>
           </Panel>
           <Panel title={t("brandCampaigns.view.money.title")} tone="sage">

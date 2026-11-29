@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ArrowRightIcon, CheckIcon, ChevronRightIcon } from "@/components/ui/icons";
+import { isBuilt } from "@/components/site/pages";
 import { DesignSlot } from "@/design/design-slot";
 import { t, type MessageKey } from "@/lib/messages";
 
 // Home (frontend/design/website-plan.md section 2) in the look of HD-007: white rounded cards on the soft tint, near-black for the main
-// button, lime for the highlights, one sage card and one black card. The designs arrive in the slots (HD-002).
+// button, lime for the highlights, one sage card and one black card. The designs arrive in the slots (HD-002); until one does, its slot
+// and the card around it are not drawn for visitors (review finding M10: no empty grey boxes), only outlined in development.
 // Server components only: the page ships no JavaScript of its own, and every word comes from messages/en.json.
 
 const WIDE = "mx-auto w-full max-w-[75rem] px-5 sm:px-8";
@@ -44,8 +46,8 @@ export function Hero() {
           <ChevronRightIcon width={18} height={18} className="t-base group-hover:translate-x-0.5" />
         </a>
       </div>
-      <div className={`${CARD} mt-14 p-2 sm:mt-20 sm:p-3`}>
-        <DesignSlot id="home.hero" className="rounded-[1.5rem]" />
+      <div className={`${CARD} design-slot-frame mt-14 p-2 sm:mt-20 sm:p-3`}>
+        <DesignSlot id="home.hero" optional className="rounded-[1.5rem]" />
       </div>
     </section>
   );
@@ -75,8 +77,8 @@ export function Product() {
   return (
     <section aria-labelledby="product-title" className={`${WIDE} pb-24 sm:pb-32`}>
       <Intro id="product-title" eyebrow="home.product.eyebrow" title="home.product.title" lede="home.product.lede" center />
-      <div className={`${CARD} mt-12 p-2 sm:mt-14 sm:p-3`}>
-        <DesignSlot id="home.product" className="rounded-[1.5rem]" />
+      <div className={`${CARD} design-slot-frame mt-12 p-2 sm:mt-14 sm:p-3`}>
+        <DesignSlot id="home.product" optional className="rounded-[1.5rem]" />
       </div>
     </section>
   );
@@ -85,7 +87,7 @@ export function Product() {
 export function Record() {
   return (
     <section aria-labelledby="record-title" className={`${WIDE} pb-24 sm:pb-32`}>
-      <div className={`${CARD} grid items-center gap-12 p-7 sm:p-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-16`}>
+      <div className={`${CARD} art-grid grid items-center gap-12 p-7 sm:p-12 lg:gap-16`}>
         <div>
           <Intro id="record-title" eyebrow="home.record.eyebrow" title="home.record.title" lede="home.record.lede" />
           <ul className="mt-9 grid gap-3">
@@ -99,7 +101,7 @@ export function Record() {
             ))}
           </ul>
         </div>
-        <DesignSlot id="home.record" className="mx-auto rounded-[1.5rem]" />
+        <DesignSlot id="home.record" optional className="mx-auto rounded-[1.5rem]" />
       </div>
     </section>
   );
@@ -135,12 +137,12 @@ export function Sides() {
                 <li key={point} className="rounded-2xl bg-sunk px-4 py-3.5 text-[15px] leading-6 text-muted">{t(`home.sides.${side}.points.${point}`)}</li>
               ))}
             </ul>
-            <Link href={href} prefetch={false} className="t-base group mt-7 inline-flex min-h-11 items-center gap-3 justify-self-start text-[15px] font-semibold text-ink">
+            {isBuilt(href) && <Link href={href} prefetch={false} className="t-base group mt-7 inline-flex min-h-11 items-center gap-3 justify-self-start text-[15px] font-semibold text-ink">
               <span aria-hidden className="t-base inline-flex size-11 items-center justify-center rounded-full bg-lime text-on-lime group-hover:translate-x-0.5">
                 <ArrowRightIcon width={18} height={18} />
               </span>
               {t(`home.sides.${side}.more`)}
-            </Link>
+            </Link>}
           </article>
         ))}
       </div>

@@ -62,6 +62,8 @@ function Body({ deal }: { deal: ReportDeal }) {
         ) : (
           readings.map((f) => (
             <div key={f.id} className="grid gap-4">
+              <p className="-mt-1 text-[13px] text-muted">{t("brandCampaigns.view.post.compareNote")}</p>
+              {f.reading?.creator_marked_at && <Notice><p>{t("brandCampaigns.view.post.fileWrong")}</p></Notice>}
               <ul className="grid gap-2.5">
                 <Check label={t("brandCampaigns.view.post.handle")} value={f.reading?.checks.handle_matches} />
                 <Check label={t("brandCampaigns.view.post.date")} value={f.reading?.checks.date_within_deal} />

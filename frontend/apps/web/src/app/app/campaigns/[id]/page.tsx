@@ -15,7 +15,7 @@ import { useSession } from "@/lib/use-session";
 // A brand's campaign (D-211): the campaign itself and its report, two calls in parallel. A creator is sent to the campaign as Discover shows it.
 function BrandCampaign({ id }: { id: string }) {
   const campaign = useCampaign(id);
-  const { reports, pending, failed } = useCampaignReports([id]);
+  const { reports, pending, failed, retry } = useCampaignReports([id]);
   if (campaign.isPending) {
     return <div aria-busy="true" aria-label={t("common.loading")} className="grid gap-5"><Skeleton className="h-6 w-40" /><Skeleton className="h-14 w-3/4" /><Skeleton className="h-80 rounded-[2rem]" /></div>;
   }
@@ -32,7 +32,7 @@ function BrandCampaign({ id }: { id: string }) {
     }
     return <LoadError title={t("campaign.errorTitle")} error={campaign.error} onRetry={() => void campaign.refetch()} />;
   }
-  return <CampaignView campaign={campaign.data} report={reports[0]} state={pending ? "loading" : failed > 0 ? "error" : "ready"} />;
+  return <CampaignView campaign={campaign.data} report={reports[0]} state={pending ? "loading" : failed > 0 ? "error" : "ready"} onRetry={retry} />;
 }
 
 export default function CampaignPage() {
