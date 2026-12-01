@@ -2691,3 +2691,15 @@ Newest entries at the bottom.
   3. The local backend's sample data (`scripts/seed_dev_data.py`) has campaigns and applicants but no deals or screenshot readings, so a real local account shows performance only once real deals exist; the sample-data preview (the stand-in backend) shows everything filled. A request for Adhi: extend the seed script with a demo brand's deals and readings.
   4. **Independent review (28 November 2026, fault-finder): no Critical, 3 High, 10 Medium, 7 Low; every one fixed or answered before the push to `main`** (the list and what was done is in `frontend/design/dashboard-plan.md` section 8).
   5. **Confirm, for both founders:** the Insights tab ranks posts and names the creator with the highest engagement, and a post's sheet shows views against what the creator said they usually get. `docs/standards/legal.md` (row 26) asks for the full privacy impact assessment before any ranking or scoring of a person. Posts are ranked, not people, and every figure is the creator's own screenshot; whether that needs the assessment is a validation-pack question (constraint 6), not decided here.
+
+## D-212: A deal's page for both sides, the first screen of the day's plan
+- Date: 2026-11-29
+- Approved by: Erode Harish (in session, 29 November 2026: chose "Yes, this plan" for the day: the review fixes and the push first, then a deal's page, then New campaign, then Inbox if time allows; each screen shown and approved before the next, HD-006). **Not reviewed by the other founder.**
+- Context: every "open the deal" link (Today's Needs you and Coming up, the brand's collaborations, a campaign's Creators tab, the Deals board) led to "This screen is being built".
+- Options considered: A) the deal's page first; B) New campaign first; C) new screens before the review fixes.
+- Chosen: A.
+- Reason: it is where every other screen sends a person, and the backend already answers everything it shows.
+- Consequences / follow-ups:
+  1. `/app/deals/{id}`: the five-step journey (done, now, to come, said in words as well as drawn), whose move it is, what happens next in words for each step and side, the terms (other people's text never a link, with its warnings), the work sent, the payment, a dispute when one is open, and the sealed record. Four reads in parallel; the dispute is read only when the memo says one is open.
+  2. Reading first: the buttons that act on each step (accept a memo, send work, approve, mark paid, confirm) are the next pieces, and the page says so on the step that is the reader's move.
+  3. Report and block show for a creator when the brand is known from the payments list; the memo carries neither the brand's nor the creator's id (request R14), so a brand cannot yet report the creator from this page. A gap, named.

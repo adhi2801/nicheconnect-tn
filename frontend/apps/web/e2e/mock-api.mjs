@@ -87,6 +87,43 @@ const REPORTS = {
     reportDealFull("m-8", "finished", "Kavya Plates", "kavya", { fee: 300_000, pay: "confirmed", results: { numbers: nums({ reach: 7_400, likes: 380 }), readings: 1, readings_marked_wrong: 1 } }),
   ] },
 };
+// The deals the sample has, as the memo list answers them (the same rows serve one deal's page).
+function memosFor(role) {
+  // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute]
+  const rows = [
+    ["m-1", "payment", "creator", 700_000, "2026-10-14", "Chennai Bakes", "Lakshmi Loves", "Diwali sweets reel", false],
+    ["m-2", "in_progress", "creator", 650_000, "2026-10-25", "Madurai Masala Co.", "Lakshmi Loves", "Spice box unboxing", false],
+    ["m-3", "in_progress", "brand", 550_000, "2026-10-30", "Tanjore Coffee", "Priya Eats", "Filter coffee tasting", false],
+    ["m-4", "memo_sent", "creator", 500_000, "2026-11-06", "Kovai Organics", "Karthik Bites", "Millet snacks launch", false],
+    ["m-5", "agreed", "creator", 420_000, "2026-11-12", "Karur Kitchenware", "Divya Daily", "Kolu set styling", false],
+    ["m-6", "finished", null, 800_000, "2026-10-02", "Anbu Sweets", "Arun Tastes", "Mithai box reel", false],
+    ["m-7", "declined", null, 300_000, null, "Salem Spice House", "Rohit Reels", "Chilli powder shoot", false],
+    ["m-8", "cancelled", null, 300_000, null, "Erode Textiles", "Kavya Plates", "Saree styling", false],
+    ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
+  ];
+  if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
+  if (scenario.extraStages) rows.push(["m-20", "draft_review", "brand", 450_000, "2026-12-01", "Chennai Bakes", "Rahul Reels", "Diwali sweets reel", false]);
+  const WORK_DUE = { "m-2": ahead(2), "m-3": ahead(6), "m-4": ahead(9), "m-5": ahead(15) };
+  const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute]) => ({
+    work_due_on: WORK_DUE[id] ?? null,
+    id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
+    waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: stage === "memo_sent" || stage === "draft" ? null : fee, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
+    ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName } : {}),
+  }));
+  return items;
+}
+
+// The payments the sample has (the same list serves one deal's payment).
+function paymentsList() {
+  const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
+  return [
+    pay("p-1", "m-1", 700_000, "paid", "2026-10-21", 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
+    pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
+    pay("p-3", "m-6", 800_000, "confirmed", "2026-10-09", 0, "Anbu Sweets", "Arun Tastes", "arun", "Mithai box reel"),
+    pay("p-4", "m-20", 450_000, "due", "2026-11-05", 0, "Kovai Organics", "Karthik Bites", "karthik", "Millet snacks launch"),
+  ];
+}
+
 reset();
 
 const send = (res, status, body, extra = {}) => { res.writeHead(status, { ...cors, "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...extra }); res.end(body === undefined ? undefined : JSON.stringify(body)); };
@@ -218,15 +255,42 @@ createServer((req, res) => {
         if (report && scenario.extraStages && reportMatch[1] === "c-1") report = { ...report, deals: [...report.deals, reportDealFull("m-20", "draft_review", "Rahul Reels", "rahul", { fee: 450_000, due: ahead(3) }), reportDealFull("m-21", "declined", "Sanjay Shoots", "sanjay", {}), reportDealFull("m-22", "cancelled", "Preethi Plates", "preethi", {})] };
         return report ? send(res, 200, { campaign_id: reportMatch[1], status: "open", campaign_type: "paid", ...report }) : fail(res, 404, "campaign_not_found");
       }
+      const memoMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)$/);
+      if (memoMatch && memoMatch[1] !== "mine" && req.method === "GET") {
+        if (scenario.deal === "error") return fail(res, 500, "unexpected_error");
+        const memo = memosFor(role).find((m) => m.id === memoMatch[1]);
+        if (!memo) return fail(res, 404, "deal_memo_not_found");
+        return send(res, 200, { created_at: "2026-10-20T10:00:00Z", accepted_at: memo.stage === "memo_sent" || memo.stage === "draft" ? null : "2026-10-22T10:00:00Z", sent_at: "2026-10-21T10:00:00Z",
+          declined_at: null, cancelled_at: null, cancellation_kind: null, deliverables: "2 reels and 1 story set", deliverable_items: [{ format: "reel", platform: "instagram", quantity: 2, note: "Show the sweets being packed, in Tamil." }, { format: "story", platform: "instagram", quantity: 1, note: null }],
+          approval_window_days: 3, payment_due_days: 7, cancellation_fee_paise: 100_000, disclosure_required: true, usage_rights_days: 30, draft_review: false, revision_count: 0,
+          extra_terms: memo.id === "m-2" ? "Call me on 98765 43210 before posting." : null, change_request_message: null, text_flags: memo.id === "m-2" ? [{ field: "extra_terms", flag: "phone_number" }] : [], work_started_at: null, ...memo });
+      }
+      const payMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/payment$/);
+      if (payMatch) {
+        const p = paymentsList().find((x) => x.deal_memo_id === payMatch[1]);
+        return p ? send(res, 200, { id: p.id, deal_memo_id: p.deal_memo_id, amount_paise: p.amount_paise, currency: "INR", state: p.state, due_on: p.due_on, days_overdue: p.days_overdue, has_open_dispute: p.has_open_dispute, marked_paid_at: p.state === "paid" || p.state === "confirmed" ? "2026-10-20T06:30:00Z" : null, method: p.state === "paid" || p.state === "confirmed" ? "upi" : null, reference: p.state === "paid" ? "UTR 4521 0099 3871" : null, confirmed_at: p.state === "confirmed" ? "2026-10-21T08:00:00Z" : null, reference_auto_matchable: false, created_at: "2026-10-15T00:00:00Z", updated_at: "2026-10-20T00:00:00Z" }) : fail(res, 404, "payment_not_found");
+      }
+      const recordMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/record$/);
+      if (recordMatch) {
+        const memo = memosFor(role).find((m) => m.id === recordMatch[1]);
+        if (!memo) return fail(res, 404, "deal_memo_not_found");
+        const broken = scenario.record === "broken";
+        const entries = ["memo_sent", "memo_accepted", "work_submitted", "work_approved"].slice(0, memo.stage === "memo_sent" ? 1 : 4).map((kind, i) => ({ sequence: i + 1, kind, actor_role: i % 2 ? "creator" : "brand", actor_first_name: null, actor_account_sha256: null, facts: {}, occurred_at: `2026-10-2${i}T10:00:00Z`, recorded_at: `2026-10-2${i}T10:00:01Z`, seal: `9f2c${i}a7d1e4b6c8f0a2d4e6b8c0d2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a1b3c5`, previous_seal: "0".repeat(64) }));
+        return send(res, 200, { deal_memo_id: memo.id, algorithm: "sha256-chain", entries, intact: !broken, first_broken_sequence: broken ? 2 : null, latest_seal: entries.at(-1)?.seal ?? null, notes_unchanged: null, shipment_unchanged: null, terms_unchanged_since_accepted: memo.stage === "memo_sent" ? null : !broken });
+      }
+      const disputeMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/payment\/dispute$/);
+      if (disputeMatch && req.method === "GET") {
+        return send(res, 200, { id: "dp-1", payment_status_id: "p-2", state: "open", opened_by: "creator", outcome: null, closed_at: null, created_at: "2026-10-27T09:00:00Z", response_due_on: "2026-11-03", timeline: [], updated_at: "2026-10-27T09:00:00Z" });
+      }
       const proofMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof$/);
-      if (proofMatch && role === "brand") {
+      if (proofMatch) {
         if (scenario.evidence === "error") return fail(res, 500, "unexpected_error");
         // m-3 also has an older submission the brand sent back: its reading must never be shown beside approved work.
         const sentBack = proofMatch[1] === "m-3" ? [{ id: "pf-old-m-3", deal_memo_id: "m-3", status: "revision_requested", format: "reel", note: null, revision_note: "Please add the disclosure.", content_url: null, disclosure_confirmed: false, auto_approved: false, approved_at: null, content_removed_on: null, created_at: "2026-11-17T10:00:00Z", updated_at: "2026-11-18T10:00:00Z", files: [], text_flags: [] }] : [];
         return send(res, 200, [...sentBack, { id: `pf-${proofMatch[1]}`, deal_memo_id: proofMatch[1], status: "approved", format: "reel", note: null, revision_note: null, content_url: null, disclosure_confirmed: true, auto_approved: false, approved_at: "2026-11-20T10:00:00Z", content_removed_on: null, created_at: "2026-11-19T10:00:00Z", updated_at: "2026-11-20T10:00:00Z", files: [], text_flags: [] }]);
       }
       const filesMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof\/([^/]+)\/files$/);
-      if (filesMatch && role === "brand") {
+      if (filesMatch) {
         if (filesMatch[2] === "pf-old-m-3") return send(res, 200, [{ id: "pff-old", content_type: "image/png", status: "cleaned", size_bytes: 600, rejection_reason: null, url: null, url_expires_at: null,
           reading: { status: "read", platform: "instagram", handle: "someone.else", post_date: "2026-11-01", numbers: nums({ views: 999_999 }), abbreviated: [], checks: { date_within_deal: false, handle_matches: false, numbers_consistent: false }, stated_followers: null, stated_average_views: null, views_against_stated: null, source: "read_from_screenshots", read_at: "2026-11-17T11:00:00Z", creator_marked_at: null, creator_note: null } }]);
         const deal = Object.values(REPORTS).flatMap((r) => r.deals).find((d) => d.deal_memo_id === filesMatch[1]);
@@ -246,38 +310,11 @@ createServer((req, res) => {
       if (path === "/api/v1/deal-memos/mine") {
         if (scenario.deals === "error") return fail(res, 500, "unexpected_error");
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
-        // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute]
-        const rows = [
-          ["m-1", "payment", "creator", 700_000, "2026-10-14", "Chennai Bakes", "Lakshmi Loves", "Diwali sweets reel", false],
-          ["m-2", "in_progress", "creator", 650_000, "2026-10-25", "Madurai Masala Co.", "Lakshmi Loves", "Spice box unboxing", false],
-          ["m-3", "in_progress", "brand", 550_000, "2026-10-30", "Tanjore Coffee", "Priya Eats", "Filter coffee tasting", false],
-          ["m-4", "memo_sent", "creator", 500_000, "2026-11-06", "Kovai Organics", "Karthik Bites", "Millet snacks launch", false],
-          ["m-5", "agreed", "creator", 420_000, "2026-11-12", "Karur Kitchenware", "Divya Daily", "Kolu set styling", false],
-          ["m-6", "finished", null, 800_000, "2026-10-02", "Anbu Sweets", "Arun Tastes", "Mithai box reel", false],
-          ["m-7", "declined", null, 300_000, null, "Salem Spice House", "Rohit Reels", "Chilli powder shoot", false],
-          ["m-8", "cancelled", null, 300_000, null, "Erode Textiles", "Kavya Plates", "Saree styling", false],
-          ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
-        ];
-        if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
-        if (scenario.extraStages) rows.push(["m-20", "draft_review", "brand", 450_000, "2026-12-01", "Chennai Bakes", "Rahul Reels", "Diwali sweets reel", false]);
-        const WORK_DUE = { "m-2": ahead(2), "m-3": ahead(6), "m-4": ahead(9), "m-5": ahead(15) };
-        const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute]) => ({
-          work_due_on: WORK_DUE[id] ?? null,
-          id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
-          waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: stage === "memo_sent" || stage === "draft" ? null : fee, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
-          ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName } : {}),
-        }));
-        return send(res, 200, { items, next_cursor: null });
+        return send(res, 200, { items: memosFor(role), next_cursor: null });
       }
       if (path === "/api/v1/payments/mine") {
-        const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
-        return send(res, 200, { next_cursor: null, items: [
-          pay("p-1", "m-1", 700_000, "paid", "2026-10-21", 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
-          pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
-          pay("p-3", "m-6", 800_000, "confirmed", "2026-10-09", 0, "Anbu Sweets", "Arun Tastes", "arun", "Mithai box reel"),
-          pay("p-4", "m-20", 450_000, "due", "2026-11-05", 0, "Kovai Organics", "Karthik Bites", "karthik", "Millet snacks launch"),
-        ] });
+        return send(res, 200, { next_cursor: null, items: paymentsList() });
       }
       if (path === "/api/v1/me/attention") {
         if (scenario.attention === "error") return fail(res, 500, "unexpected_error");

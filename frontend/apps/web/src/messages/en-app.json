@@ -626,5 +626,171 @@
       "title": "Your first steps",
       "body": "Nothing is running yet. This is how a deal goes."
     }
+  },
+  "deal": {
+    "back": "All deals",
+    "error": "This deal could not be loaded.",
+    "retry": "Try again",
+    "notFound": {
+      "title": "We could not find this deal",
+      "body": "It may have been removed, or the link may be wrong. All your deals are on one page."
+    },
+    "with": "With {name}",
+    "move": {
+      "yours": "Your move",
+      "theirs": "Waiting on {name}",
+      "none": "Closed"
+    },
+    "figures": {
+      "fee": "Fee",
+      "barter": "Barter",
+      "workDue": "Work due",
+      "paymentDue": "Payment due",
+      "notSet": "Not set"
+    },
+    "journey": {
+      "title": "Where it stands",
+      "label": "The deal's journey",
+      "done": "done",
+      "current": "now",
+      "ahead": "to come",
+      "notSent": "Not sent yet",
+      "draftReview": "A draft is under review.",
+      "ended": {
+        "declined": "Declined: the deal ended here.",
+        "cancelled": "Cancelled: the deal ended here."
+      }
+    },
+    "next": {
+      "title": "What happens next",
+      "soon": "Acting on this step from here is the next part to be built.",
+      "noDate": "the agreed date",
+      "draft": "Finish the memo and send it to {name}.",
+      "changeRequested": {
+        "brand": "{name} asked for a change. Read it, then send the memo again.",
+        "creator": "You asked for a change. {name} answers by sending the memo again."
+      },
+      "memoSent": {
+        "creator": {
+          "yours": "Read the terms, then accept, ask for a change, or decline.",
+          "theirs": "Waiting for {name}."
+        },
+        "brand": {
+          "yours": "It is your move on this memo.",
+          "theirs": "Waiting for {name} to answer the memo."
+        }
+      },
+      "agreed": {
+        "creator": {
+          "yours": "The terms are agreed. Start the work; it is due by {date}.",
+          "theirs": "The terms are agreed. Waiting for {name}."
+        },
+        "brand": {
+          "yours": "The terms are agreed. It is your move.",
+          "theirs": "The terms are agreed. Waiting for {name} to start the work, due by {date}."
+        }
+      },
+      "draftReview": {
+        "creator": {
+          "yours": "Send your draft, or change it as the brand asked.",
+          "theirs": "Your draft is with {name} for review."
+        },
+        "brand": {
+          "yours": "Review the draft {name} sent: approve it or ask for changes.",
+          "theirs": "Waiting for {name} to send the draft."
+        }
+      },
+      "inProgress": {
+        "creator": {
+          "yours": "Send your work by {date}.",
+          "theirs": "Your work is with {name} for review."
+        },
+        "brand": {
+          "yours": "Review the work {name} sent: approve it or ask for changes.",
+          "theirs": "Waiting for {name} to send the work, due by {date}."
+        }
+      },
+      "payment": {
+        "creator": {
+          "yours": "Confirm you received the payment, or say it has not arrived.",
+          "theirs": "Waiting for {name} to pay you directly and mark it as paid."
+        },
+        "brand": {
+          "yours": "Pay {name} directly, then mark it as paid.",
+          "theirs": "Waiting for {name} to confirm the payment arrived."
+        }
+      },
+      "finished": "Finished. Both sides have the same sealed record.",
+      "declined": "The memo was declined, so the deal ended.",
+      "cancelled": "The deal was cancelled."
+    },
+    "terms": {
+      "title": "The terms",
+      "deliverables": "What to deliver",
+      "contentDue": "Content due",
+      "usage": "Usage rights",
+      "usageDays": "{days} days",
+      "notStated": "Not stated",
+      "paymentDue": "Payment due",
+      "paymentDays": "{days} days after the work is approved",
+      "approval": "Review window",
+      "approvalDays": "{days} days, then the work counts as approved",
+      "cancellation": "Cancellation fee",
+      "disclosure": "Ad disclosure",
+      "disclosureYes": "Required on the post",
+      "disclosureNo": "Not required",
+      "extra": "Other terms",
+      "change": "The change asked for"
+    },
+    "work": {
+      "title": "The work",
+      "none": "Nothing has been sent yet.",
+      "status": {
+        "submitted": "Sent for review",
+        "approved": "Approved",
+        "revision_requested": "Changes asked for"
+      },
+      "sentOn": "Sent {date}",
+      "approvedOn": "Approved {date}",
+      "auto": "approved when the review window ended",
+      "changes": "What to change"
+    },
+    "payment": {
+      "title": "Payment",
+      "none": "No payment yet. It opens once the work is approved.",
+      "amount": "Amount",
+      "due": "Due {date}",
+      "marked": "Marked as paid {date}",
+      "method": {
+        "upi": "by UPI",
+        "bank_transfer": "by bank transfer",
+        "cash": "in cash"
+      },
+      "reference": "Reference {ref}",
+      "confirmed": "Confirmed {date}",
+      "direct": "Brands pay creators directly. Colyv records it."
+    },
+    "dispute": {
+      "title": "Dispute",
+      "open": "A dispute is open. Opened by {who} on {date}; a reply is due by {due}.",
+      "unresolved": "Thirty days passed with nothing agreed. It stays on the record.",
+      "closed": "The dispute is closed.",
+      "who": {
+        "brand": "the brand",
+        "creator": "the creator"
+      }
+    },
+    "record": {
+      "title": "The record",
+      "intact": "The record holds together",
+      "broken": "The record does not hold together",
+      "brokenAt": "It stops matching at step {n}.",
+      "terms": "Terms unchanged since they were agreed",
+      "termsChanged": "The terms differ from what was agreed",
+      "termsNotYet": "Not agreed yet",
+      "entries": "{count} sealed steps",
+      "seal": "Latest seal {seal}",
+      "explain": "Every step is sealed to the one before it, so a changed or missing step shows. Both sides read the same record."
+    }
   }
 }

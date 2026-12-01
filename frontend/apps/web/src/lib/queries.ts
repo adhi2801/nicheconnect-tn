@@ -180,3 +180,32 @@ export const usePostEvidence = (memoId: string | null) =>
       return { proofs, files: files.flat() };
     },
   });
+
+// ---- One deal's page (screen-plan C7 and B10) ----
+
+/** Everything one deal's page shows, read together: the memo (its stage and whose move it is), the payment (none until the work is
+ *  approved: a 404 is that state, not an error), the work sent, and the sealed record. Four reads in parallel, never a chain. */
+export const useDealPage = (id: string) =>
+  useQueries({
+    queries: [
+      { queryKey: ["deal", id], queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}", { params: { path: { memo_id: id } } })) },
+      {
+        queryKey: ["deal-payment", id],
+        queryFn: async () => {
+          try {
+            return await unwrap(api.GET("/api/v1/deal-memos/{memo_id}/payment", { params: { path: { memo_id: id } } }));
+          } catch (error) {
+            if (error instanceof ApiError && error.kind === "not_found") return null;
+            throw error;
+          }
+        },
+      },
+      { queryKey: ["deal-proof", id], queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}/proof", { params: { path: { memo_id: id } } })) },
+      { queryKey: ["deal-record", id], queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}/record", { params: { path: { memo_id: id } } })) },
+    ],
+    combine: ([memo, payment, proof, record]) => ({ memo: memo!, payment: payment!, proof: proof!, record: record! }), // four queries, four results
+  });
+
+/** A dispute's timeline, read only when the memo says one is open. */
+export const useDealDispute = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ["deal-dispute", id], enabled, queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}/payment/dispute", { params: { path: { memo_id: id } } })) });

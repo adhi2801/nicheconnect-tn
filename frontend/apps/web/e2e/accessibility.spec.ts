@@ -169,6 +169,11 @@ for (const view of VIEWS) {
           await settled(page);
           expect(await violations(page), "the post sheet").toEqual([]);
           await page.keyboard.press("Escape");
+          // A deal's page (D-212), with a payment, a dispute and the record.
+          await page.goto("/app/deals/m-11");
+          await settled(page);
+          await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+          expect(await violations(page), "a deal's page").toEqual([]);
           if (view.name === "phone") {
             await page.getByRole("button", { name: "Menu" }).click();
             await settled(page);
