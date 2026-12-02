@@ -87,6 +87,67 @@ On `feature/city-rate-report`, `scripts/measure_performance.py --runs 50` (30 wh
 
 A report read is one query by its unique quarter (`test_a_report_read_costs_one_query`); the archive costs the same queries however many reports (`test_the_archive_costs_the_same_queries_however_long`); the build is four queries for one city or three (`test_the_build_costs_the_same_queries_for_one_city_or_three`). The seeded data has few cities with five published creators, so the build's time at 20 cities is not measured; its query count does not grow with them.
 
+## Added 3 December: the hourly job's purge of old login codes (D-207, "purge after 24 h" and its addendum)
+
+Since `9dcbfc3` (29 November) no withdrawal, stop, expiry or erasure deletes a code; and since the addendum of 3 December the hourly direct-offer job deletes, in one statement, up to 1,000 login codes older than 24 hours of every number no account holds, oldest first, whether or not an offer waits (`auth.service.forget_old_codes_of_unheld_numbers`). Measured on 3 December 2026 on `feature/direct-offers` (the code of the addendum), PostgreSQL 18.6 in the local container, the same laptop, by a measuring script kept outside the repository: inside one transaction rolled back at the end (the database left with no row it did not have), 50,000 `otp_challenge` rows were inserted, 2,000 numbers held by an account (3 codes each, aged 0 to 48 hours) and 11,000 not (4 each), then `ANALYZE`; each of 30 runs was timed with `time.perf_counter` inside a savepoint rolled back after it, so every run met the same rows. The job's commit is a savepoint's release here, not a real commit. The direct-offer tables were empty, so the job's other two statements found nothing.
+
+| Case | Codes past 24 h on numbers no account holds | Deleted per run | The whole job (`expire_and_erase`), p50 / p95 / max ms | The purge statement alone, p50 / p95 / max ms | Runs |
+|---|---|---|---|---|---|
+| A backlog: unheld codes aged 0 to 48 hours | 22,003 | 1,000 | 26.7 / 39.0 / 48.5 | 23.7 / 44.7 / 72.6 | 30 |
+| Near steady: unheld codes aged 0 to 25 hours | 1,803 | 1,000 | 21.7 / 28.5 / 32.1 | 18.3 / 26.0 / 73.8 | 30 |
+
+The statement, as SQLAlchemy sends it: `DELETE FROM otp_challenge WHERE otp_challenge.id IN (SELECT otp_challenge.id FROM otp_challenge WHERE otp_challenge.created_at <= $1 AND NOT (EXISTS (SELECT * FROM account WHERE account.phone = otp_challenge.phone)) ORDER BY otp_challenge.created_at LIMIT 1000 FOR UPDATE SKIP LOCKED) RETURNING otp_challenge.id`. Its plan in the backlog case, `EXPLAIN (ANALYZE, BUFFERS)`, abridged to the nodes and their buffers:
+
+```
+Delete on otp_challenge  (actual time=19.038..29.928 rows=1000)            Buffers: shared hit=4949
+  ->  Hash Semi Join  (Hash Cond: otp_challenge.id = "ANY_subquery".id)     Buffers: shared hit=2949
+        ->  Seq Scan on otp_challenge  (rows=50000)                         Buffers: shared hit=962
+        ->  Hash -> Subquery Scan -> Limit (rows=1000)
+              ->  LockRows -> Sort (Sort Key: created_at; quicksort 1800kB)  Buffers: shared hit=1987
+                    ->  Hash Anti Join (Hash Cond: otp_challenge_1.phone = account.phone)  rows=22003
+                          ->  Seq Scan on otp_challenge otp_challenge_1 (Filter: created_at <= cut-off; rows=24944, removed 25056)  Buffers: shared hit=962
+                          ->  Hash -> Seq Scan on account (rows=2000)       Buffers: shared hit=25
+Planning Time: 0.272 ms    Execution Time: 30.029 ms
+```
+
+A job has no latency budget; at 50,000 codes a run costs tens of milliseconds, every page from the cache. The plan reads the whole table twice (the cut-off by a sequential scan, then the semi join by id), so its cost grows with the table, not with the 1,000 it deletes. No index was added (an index is an approval gate); none is needed at this size. What decides when one is: the codes of numbers an account holds are never deleted by this job, so the table grows with every login, and it is that growth, not the abandoned sign-ups, that would make an index on `created_at` worth proposing.
+
+## Added 29 November: direct offers after their third review (D-207)
+
+On `feature/direct-offers`, the code of `de7f49b` (a stop erasing every term and ending every waiting offer, one `ORDER BY id FOR UPDATE` for its rows, the code reading its offer again under a shared lock, a blocked number refused at accept, the number's codes purged when an offer ends), `scripts/measure_performance.py --runs 50 --deals 30`, against a database of its own on the test server (`nicheconnect_perf` on port 5434, migrated to head and seeded with `scripts/seed_dev_data.py --reset`: 150 campaigns, 785 applications, 200 creators, 958 packages), the same laptop, nothing else running against that server. The script's direct-offer phase is unchanged (above, 19 November): each round sends three offers, opens the first, asks its code and accepts it, withdraws the second (now also purging its number's codes) and stops the third (now erasing every term and purging). **108 timings, all within budget**, the export job included this time (406.8 ms p95).
+
+| Route | p50 ms | p95 ms | max ms | Budget | Samples |
+|---|---|---|---|---|---|
+| `POST /direct-offers` | 18.5 | 33.8 | 147.3 | 500 | 90 |
+| `GET /direct-offers` | 11.6 | 17.8 | 18.4 | 300 | 30 |
+| `GET /direct-offers/{id}` | 10.9 | 14.7 | 16.7 | 300 | 30 |
+| `GET /direct-offer-link` | 12.5 | 17.3 | 17.5 | 300 | 30 |
+| `POST /auth/direct-offer-link/code` (now also the offer's row, shared, read again) | 16.4 | 25.6 | 26.7 | 500 | 30 |
+| `POST /auth/direct-offer-link/accept` (now also the block check) | 40.0 | 86.9 | 87.8 | 500 | 30 |
+| `POST /direct-offers/{id}/withdraw` (now also purging the number's codes) | 16.2 | 26.3 | 27.8 | 500 | 30 |
+| `POST /direct-offer-link/stop` (one locking statement, every term erased, codes purged) | 12.1 | 19.8 | 22.6 | 500 | 30 |
+| The hourly job, one run over the rounds' offers (now selecting, then updating, then purging) | 5.1 (one run) | | | none (a job) | 1 |
+
+Every maximum is under D-179's 99th-percentile bars. The send's 147.3 ms maximum is one sample of its 90 (p95 33.8). Each new statement is bounded: the stop is one locking `SELECT` however many offers it ends. **Corrected 3 December 2026:** this run measured the code of `de7f49b`, in which a withdrawal and a stop also deleted the number's codes, one `DELETE` by number; `9dcbfc3` removed that the same day ("purge after 24 h"), so the withdraw and stop rows above include a statement those routes no longer run, and the purge is now the hourly job's, measured above (3 December). Thirty samples a route make each p95 close to its maximum; the verdict holds with room. The one-off database was dropped after the run; the shared local database was never used.
+
+## Added 19 November: direct offers (D-189)
+
+On `feature/direct-offers` at `ee2c088` (the independent review's fixes, `main` merged in), `scripts/measure_performance.py --runs 50` (30 rounds for the writes), against a database of its own (`nicheconnect_direct`: 150 campaigns, 785 applications, 200 creators, 958 packages), the same laptop, the database server with no other active query when the run began. The routes measured on 12 November came out alike (a memo's acceptance 48.2 ms p95 then, 46.4 now; an edit 46.6 then, 32.6 now). The script's phase for this change (`measure_direct_offers`): each round a seeded creator sends three offers to new numbers and reads its list and one offer; the first link is opened, its code asked for and the offer accepted; the second is withdrawn, the third stopped at its link; then the hourly job once. The switch is turned on, the link page's placeholder replaced by marked measuring text and a measuring name given for the code's template (the fake sender sends nothing), for the run only; everything is rolled back. **101 timings, 100 within budget**; the one over is the export job (756.9 ms p95), not on this change's path and nobody's request, over as on every run since 11 November.
+
+| Route | p50 ms | p95 ms | max ms | Budget | Samples |
+|---|---|---|---|---|---|
+| `POST /direct-offers` (now reading the number's week for both ceilings, under its lock) | 22.7 | 30.9 | 34.4 | 500 | 90 |
+| `GET /direct-offers` | 15.1 | 23.5 | 32.3 | 300 | 30 |
+| `GET /direct-offers/{id}` | 14.5 | 24.3 | 30.1 | 300 | 30 |
+| `GET /direct-offer-link` | 16.1 | 23.4 | 27.9 | 300 | 30 |
+| `POST /auth/direct-offer-link/code` | 23.7 | 30.3 | 59.2 | 500 | 30 |
+| `POST /auth/direct-offer-link/accept` (account, profile, hidden campaign and application, memo, two sealed entries, a notice and a login, one transaction) | 54.1 | 74.8 | 109.3 | 500 | 30 |
+| `POST /direct-offers/{id}/withdraw` | 19.3 | 25.5 | 28.5 | 500 | 30 |
+| `POST /direct-offer-link/stop` (now taking the number's lock, and erasing the terms) | 13.7 | 18.6 | 21.0 | 500 | 30 |
+| The hourly job, one run over the round's 90 offers | 11.3 (one run) | | | none (a job) | 1 |
+
+Every maximum here is under D-179's 99th-percentile bars (800 ms for reads, 1,200 ms for writes). The creator's list is one query whatever its length (`tests/modules/deal_memo/test_direct_offer_api.py::test_a_long_page_costs_the_queries_a_short_one_does`), and a link read after its first opening is the one query that finds it (`test_a_later_reading_writes_nothing`). Thirty samples a route make each p95 close to its maximum; the budget verdict holds with room. The 18 November run, on a loaded laptop, measured these routes two to five times slower (the acceptance 234.5 ms p95), as it did the old ones.
+
 ## Added 12 November: the deal domain's locks, measured again on a quiet database (D-184)
 
 On `fix/deal-domain-audits` with `main` merged in (items 133 and the seven updates of D-183), `scripts/measure_performance.py --runs 100` (30 whole deals for the writes, 5 bulk transfers of 25 rows), against a database of its own on the same server (`nicheconnect_deal`, freshly migrated and seeded: 150 campaigns, 785 applications, 200 creators, 958 packages), so no other job's tests shared its tables. The server's other database was sampled every 20 seconds through the run: no active query in any of the 12 samples. **86 timings, 85 within budget.**

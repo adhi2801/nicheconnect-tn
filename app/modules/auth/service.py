@@ -11,7 +11,16 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NoReturn, cast
 
-from sqlalchemy import CursorResult, func, select, text, union_all, update
+from sqlalchemy import (
+    CursorResult,
+    delete,
+    exists,
+    func,
+    select,
+    text,
+    union_all,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from app.modules.auth import agent_tokens, phone_changes, sides
@@ -60,6 +69,9 @@ OTP_SEND_LIMITS: tuple[tuple[timedelta, int], ...] = (
     (timedelta(minutes=10), 3),
     (timedelta(days=1), 10),
 )
+# How long a login code is counted by any cap: the longest window above.
+# Older, a code counts for nothing (forget_old_codes_of_unheld_numbers).
+CODES_COUNTED_FOR = max(VERIFY_ATTEMPT_WINDOW, *(window for window, _ in OTP_SEND_LIMITS))
 
 
 @dataclass(frozen=True)
@@ -196,6 +208,42 @@ def request_otp(db: Session, phone: str, now: datetime) -> PendingOtp:
     return PendingOtp(phone=phone, code=code, expires_at=challenge.expires_at)
 
 
+def forget_old_codes_of_unheld_numbers(db: Session, now: datetime, *, limit: int) -> int:
+    """Delete up to `limit` login codes older than every cap's window
+    (`CODES_COUNTED_FOR`, 24 hours) of numbers no account holds, oldest
+    first; return how many. The caller commits.
+
+    A code that old is counted by no cap on sending or guessing, and was
+    good for 5 minutes, so for a number no account holds it has no purpose
+    left (D-207, "purge after 24 h"), whether or not an offer to the number
+    still waits (D-207, 3 December 2026). A code inside the window is never
+    touched, so every cap holds exactly. Codes of a number an account holds
+    are its own login's and are left alone, with one edge: an account
+    created for the number while this statement runs, not yet committed
+    when it looks, does not stop it, so that number can lose codes older
+    than 24 hours, which count for nothing. Each row is asked both
+    conditions inside the one statement that deletes it; rows another
+    transaction holds are skipped, for the next run. It takes no phone
+    lock, so it may run after row locks the login's lock order puts last.
+    """
+    old = (
+        select(OtpChallenge.id)
+        .where(
+            OtpChallenge.created_at <= now - CODES_COUNTED_FOR,
+            ~exists().where(Account.phone == OtpChallenge.phone),
+        )
+        .order_by(OtpChallenge.created_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    deleted = cast(
+        "CursorResult[Any]",
+        db.execute(delete(OtpChallenge).where(OtpChallenge.id.in_(old))),
+    ).rowcount
+    return deleted
+
+
 def deliver_otp(sender: OtpSender, pending: PendingOtp) -> None:
     """Send a code after the response. Failures are logged, never raised.
 
@@ -260,7 +308,7 @@ def verify_otp(
         db.rollback()
         raise PhoneChangeWaiting()
     if account is None and on_number:
-        _ensure_second_side_allowed(db, on_number)
+        ensure_second_side_allowed(db, on_number)
     if account is not None and account.suspended_at is not None:
         # The code is right, so the person is told; it stays unused (D-061).
         db.rollback()
@@ -287,14 +335,16 @@ def verify_otp(
     return replace(result, is_new_account=is_new_account)
 
 
-def _ensure_second_side_allowed(db: Session, on_number: list[Account]) -> None:
+def ensure_second_side_allowed(db: Session, on_number: list[Account]) -> None:
     """Refuse a second side on a number already in use, where it cannot be (D-126).
 
     An admin's number holds the admin alone, refused as a role mismatch was
     before, so nothing reveals who is an admin. A suspended side cannot be
     stepped round by starting the other. And a side waiting to move to a
     new number would carry the new account with it to the owner's number.
-    Raises RoleMismatch, AccountSuspended and PhoneChangeWaiting.
+    Public for the one other place that makes an account on a proven
+    number: accepting a direct offer (D-189). Raises RoleMismatch,
+    AccountSuspended and PhoneChangeWaiting.
     """
     if any(found.role not in sides.SIDES for found in on_number):
         db.rollback()
