@@ -2674,3 +2674,15 @@ Newest entries at the bottom.
   2. A block placed while an acceptance is under way, after its block check, does not stop that acceptance; a deal agreed before a block carries on, as every deal does.
   3. The independent review of these fixes is owed before the merge, and never counts as the other founder's review.
 - Addendum, 3 December 2026, Adhi, in session: the purge no longer waits for offers to end (independent review finding 9); option B, keep the condition, was declined. Reason: a code older than every cap's window counts for no cap and was good for 5 minutes, so keeping it while an offer to the number waits (up to 14 days) held personal data for no purpose (data minimisation, `legal.md`). Built: `forget_old_codes_of_unheld_numbers` lost its `still_needed` condition; `test_the_job_deletes_old_codes_even_while_another_offer_to_the_number_waits` (an old code deleted while another creator's offer waits, a code inside the window kept) seen failing with the condition put back. Point 4 and the privacy wording above say so, and say what the job's batch of 1,000 means for a backlog: the earlier "at most 24 hours after the last offer ends, plus the job's hourly interval" did not hold when more than 1,000 old codes wait or a run is skipped (independent review finding 4). Reviewed by Adhi only; no second person.
+
+## D-208: Python 3.14.10's CVE-2026-107784 accepted in the image scan: Windows only, and nothing extracts archives
+- Date: 2026-12-03
+- Approved by: Adhi, in this session, choosing A after seeing the flaw and our exposure checked against the code. Reviewed by Adhi only; no second person.
+- Context: on 3 December 2026 the `image` job's Grype gate (D-064) failed on `feature/direct-offers` (f32d7c6), and would fail on every branch and on `main`'s next push, on CVE-2026-107784 (Medium; NVD published 23 November 2026, modified 24 November): on Windows, tarfile's "tar" and "data" extraction filters did not refuse a member name or link target with a drive but no root, such as "C:foo", so extracting to a relative destination wrote outside it (CPython issue 161323, pull request 161334; python.org security-announce, 23 November 2026). Grype lists it fixed only in Python 3.16.0; no 3.14 release carries the fix.
+- Options considered: A) accept it in `.grype.yaml`, pinned to 3.14.10 with its reason, as D-149, D-159, D-190, D-197 and D-199 did; B) leave CI red until a 3.14 or 3.16 move.
+- Chosen: A.
+- Reason: the flaw needs Windows path rules and tar extraction, and the API has neither: the image is Debian Linux, where "C:foo" is an ordinary relative name; `git grep` for `tarfile`, `extractall` and `shutil.unpack_archive` over `app/`, `scripts/`, `alembic/` and the `Dockerfile` finds nothing (3 December 2026); pip, the one tool that unpacks archives, is removed from the image. That is a reading of the code, not a test.
+- Consequences / follow-ups:
+  1. The entry names version 3.14.10, so any change of Python brings it back into the scan to be judged again; it goes when a release we move to carries the fix.
+  2. If tar extraction is ever added, this entry is removed first.
+
