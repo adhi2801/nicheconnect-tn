@@ -21,11 +21,17 @@ two runs started in the same minute apart, so neither deletes the other's.
 
 A delete is read back: one RDS refuses, or that leaves the copy standing in
 any state but `deleting`, raises `CopyLeft`, so a copy that would bill for a
-month is an alert the same night, not a surprise on the invoice.
+month is an alert the same night, not a surprise on the invoice. RDS refuses
+to delete a copy still being made (or modified, or backed up), so the run's
+own delete is tried again, after 30 seconds and then twice as long each time
+up to 4 minutes, until AWS allows it or its time is spent (decision A); a copy still standing then is swept, by name and tag, by
+the sweep-only run a few hours later, and each leftover is deleted, or
+reported by its identifier, on its own, so one that cannot be deleted never
+stops the others or the test.
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -36,6 +42,12 @@ from app.core.deadline import Deadline
 MARK = "-restore-check-"
 # Polling the copy's state: RDS takes minutes, so once every 30 seconds.
 POLL_SECONDS = 30.0
+# Trying a refused delete again (decision A): after 30 seconds, then twice as
+# long each time, never more than 4 minutes apart, so a copy RDS lets go of
+# soon is deleted soon, and one still being made for half an hour costs a
+# few calls rather than sixty. The run's deadline bounds the whole.
+DELETE_FIRST_WAIT = 30.0
+DELETE_LONGEST_WAIT = 240.0
 # States from which a restore never becomes available on its own.
 DEAD_STATES = frozenset(
     {
@@ -82,6 +94,19 @@ class Copy:
     encrypted: bool
     deletion_protection: bool
     backups_kept_days: int
+
+
+@dataclass(frozen=True)
+class Swept:
+    """What a sweep found: the leftovers deleted, and those still standing, each with why."""
+
+    deleted: list[str] = field(default_factory=list)
+    left: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def found(self) -> int:
+        """Every leftover the sweep found, deleted or not."""
+        return len(self.deleted) + len(self.left)
 
 
 def _code(error: ClientError) -> str | None:
@@ -195,12 +220,41 @@ class RestoreCopies:
         if state is not None and state != "deleting":
             raise CopyLeft(state)
 
-    def sweep(self, made_before: datetime) -> list[str]:
-        """Delete every copy an earlier run left behind; their identifiers.
+    def delete_when_allowed(
+        self,
+        identifier: str,
+        deadline: Deadline,
+        sleep: Callable[[float], None],
+    ) -> None:
+        """Delete a copy, trying again with a growing wait while RDS leaves it standing.
+
+        RDS refuses to delete a copy that is still being made, modified or
+        backed up, and allows it once that ends; so a `CopyLeft` is waited
+        out, 30 seconds and then twice as long each time up to 4 minutes,
+        until the deadline, and raised only once the last try at the
+        deadline still leaves the copy standing (decision A). Any other
+        refusal is raised at once: waiting would not change it.
+        """
+        wait = DELETE_FIRST_WAIT
+        while True:
+            try:
+                self.delete(identifier)
+            except CopyLeft:
+                if deadline.expired():
+                    raise
+                sleep(deadline.capped(wait))
+                wait = min(wait * 2, DELETE_LONGEST_WAIT)
+            else:
+                return
+
+    def sweep(self, made_before: datetime) -> Swept:
+        """Delete every copy an earlier run left behind, each on its own.
 
         Only a copy with this source's name, the tag, and made before
         `made_before`: a run still going (its copy younger than any run may
-        last) is left alone, so running twice at once is safe.
+        last) is left alone, so running twice at once is safe. A leftover
+        that cannot be deleted is kept in `left` with why, by its identifier,
+        and the others are still tried.
         """
         left = [
             instance["DBInstanceIdentifier"]
@@ -211,9 +265,17 @@ class RestoreCopies:
             and instance.get("InstanceCreateTime") is not None
             and instance["InstanceCreateTime"] < made_before
         ]
+        swept = Swept()
         for identifier in left:
-            self.delete(identifier)
-        return left
+            try:
+                self.delete(identifier)
+            except CopyLeft as standing:
+                swept.left[identifier] = f"still {standing}"
+            except Exception as error:
+                swept.left[identifier] = f"not deleted ({type(error).__name__})"
+            else:
+                swept.deleted.append(identifier)
+        return swept
 
     def _own(self, identifier: str) -> None:
         if not identifier.startswith(self.prefix):

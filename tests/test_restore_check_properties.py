@@ -11,16 +11,17 @@ from datetime import UTC, date, datetime, timedelta
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.db.restore_check import (
+from app.db.copy_checks import (
     KEPT,
     NEVER_DELETED,
     PRIVILEGES,
     SEALED,
     count_problem,
     expected_rights,
-    restore_moment,
+    migration_problems,
     version_at_least,
 )
+from app.db.restore_check import restore_moment
 
 counts = st.integers(min_value=0, max_value=10**9)
 parts = st.lists(st.integers(min_value=0, max_value=10**6), min_size=1, max_size=5)
@@ -130,3 +131,25 @@ def test_only_a_table_rows_are_deleted_from_grants_delete_and_only_the_version_r
     assert rights["DELETE"] is (table not in NEVER_DELETED)
     assert rights["INSERT"] is (table != "alembic_version")
     assert rights["UPDATE"] is (table not in SEALED and table != "alembic_version")
+
+
+revision_ids = st.text(alphabet="0123456789abcdef", min_size=12, max_size=12)
+
+
+@given(
+    found=st.sets(revision_ids, max_size=2),
+    heads=st.sets(revision_ids, min_size=1, max_size=2),
+    others=st.sets(revision_ids, max_size=4),
+)
+def test_a_latest_moment_copy_passes_exactly_at_the_head_a_random_one_anywhere_on_the_chain(
+    found, heads, others
+):
+    revisions = heads | others
+
+    latest = migration_problems(found, heads=heads, revisions=revisions, latest=True)
+    random_moment = migration_problems(
+        found, heads=heads, revisions=revisions, latest=False
+    )
+
+    assert (latest == []) is (found == heads)
+    assert (random_moment == []) is (bool(found) and found <= revisions)

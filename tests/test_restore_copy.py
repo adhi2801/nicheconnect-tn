@@ -7,11 +7,16 @@ PostgreSQL in `tests/test_restore_check.py`. What is proven here: the copy is
 asked for an exact moment, private, unprotected, without backups, tagged, in
 the database's own subnet group and security group; it is deleted, and read
 back as going, when the checks fail, crash, are interrupted or are stopped by
-ECS's signal, and when it never becomes available; a leftover is swept first
-and is itself a failure, while a run still going is never touched, so two
-runs at once each delete only their own copy; nothing that is not a tagged
-copy is ever deleted; a slow restore is a failure and the loss is reported
-(D3); every path writes one result line; and Sentry hears only the monitor's
+ECS's signal, and when it never becomes available; a copy RDS will not yet
+delete is tried again until AWS allows it or the time SWEEP_AFTER leaves is
+spent, and only the stop's grace after ECS's signal (decision A); each
+leftover is swept first, on its own, and is itself a failure by its
+identifier, while a run still going is never touched, so two runs at once
+each delete only their own copy; the sweep-only run deletes what is still
+standing; nothing that is not a tagged copy is ever deleted; a slow restore
+is a failure and the loss is reported (D3); the task loads only its own
+settings and fails without Sentry in staging and production (decisions B,
+C); every path writes one result line; and Sentry hears only the monitor's
 slug and status.
 """
 
@@ -31,20 +36,29 @@ from sentry_sdk.crons import MonitorStatus
 from sqlalchemy.exc import OperationalError
 
 from app.core.deadline import Deadline
-from app.db import restore_check
+from app.db import copy_checks, restore_check
+from app.db.copy_checks import Findings
 from app.db.restore_check import (
+    DELETE_BY,
     MONITOR_SLUG,
+    NO_SENTRY,
+    STOP_GRACE,
     STOPPED,
+    SWEEP_MONITOR_SLUG,
+    USAGE,
     Outcome,
     copies_from,
+    entry,
     heartbeat,
     main,
+    mode_from,
     record,
     restore_moment,
     run,
     stop_on_sigterm,
 )
 from app.db.restore_copy import (
+    DELETE_LONGEST_WAIT,
     TAG,
     Copy,
     CopyFailed,
@@ -52,6 +66,7 @@ from app.db.restore_copy import (
     CopyNotReady,
     RestoreCopies,
 )
+from app.db.restore_settings import RestoreCheckSettings
 from tests.core.test_config import load
 from tests.core.test_error_tracking import DSN, Collect
 
@@ -103,6 +118,10 @@ class Recording:
         self.born: dict[str, datetime] = {SOURCE: LONG_AGO}
         self.restore_answer_lost = False
         self.delete_refused: str | None = None
+        # One copy's own refusal code and state, beside the ones for all.
+        self.refused: dict[str, str] = {}
+        self.states: dict[str, str] = {}
+        self.listing_fails = False
 
     def restore_db_instance_to_point_in_time(self, **params: Any) -> Any:
         self.restores.append(params)
@@ -115,10 +134,12 @@ class Recording:
         return made
 
     def delete_db_instance(self, **params: Any) -> Any:
-        self.deleted.append(params["DBInstanceIdentifier"])
-        if self.delete_refused is not None:
+        identifier = params["DBInstanceIdentifier"]
+        self.deleted.append(identifier)
+        refused = self.refused.get(identifier, self.delete_refused)
+        if refused is not None:
             raise ClientError(
-                {"Error": {"Code": self.delete_refused, "Message": "refused"}},
+                {"Error": {"Code": refused, "Message": "refused"}},
                 "DeleteDBInstance",
             )
         return self._client.delete_db_instance(**params)
@@ -139,6 +160,8 @@ class Recording:
                 instance["DeletionProtection"] = restore.get("DeletionProtection", False)
             if self.state is not None and "-restore-check-" in identifier:
                 instance["DBInstanceStatus"] = self.state
+            if identifier in self.states:
+                instance["DBInstanceStatus"] = self.states[identifier]
         return found
 
     def get_paginator(self, name: str) -> Any:
@@ -147,6 +170,11 @@ class Recording:
 
         class Pages:
             def paginate(self) -> Iterator[Any]:
+                if recording.listing_fails:
+                    raise ClientError(
+                        {"Error": {"Code": "Throttling", "Message": "slow down"}},
+                        "DescribeDBInstances",
+                    )
                 yield recording.describe_db_instances()
 
         return Pages()
@@ -225,18 +253,30 @@ def leftover(
     rds.born[identifier] = born
 
 
-def checks_find(monkeypatch, found: list[str] | BaseException) -> list[dict[str, Any]]:
+def checks_find(
+    monkeypatch, found: list[str] | BaseException, noted: list[str] | None = None
+) -> list[dict[str, Any]]:
     """The database checks replaced: what they were asked, and what they answer."""
     asked: list[dict[str, Any]] = []
 
-    def stand_in(production_url: str, copy_url: str, **kwargs: Any) -> list[str]:
+    def stand_in(production_url: str, copy_url: str, **kwargs: Any) -> Findings:
         asked.append({"production_url": production_url, "copy_url": copy_url, **kwargs})
         if isinstance(found, BaseException):
             raise found
-        return list(found)
+        return Findings(problems=list(found), noted=list(noted or []))
 
-    monkeypatch.setattr(restore_check, "database_problems", stand_in)
+    checks_are(monkeypatch, stand_in)
     return asked
+
+
+def checks_are(monkeypatch, checks: Any) -> None:
+    """The run's database checks, replaced by `checks` (answering a list or Findings)."""
+
+    def wrapped(production_url: str, copy_url: str, **kwargs: Any) -> Findings:
+        found = checks(production_url, copy_url, **kwargs)
+        return found if isinstance(found, Findings) else Findings(problems=found)
+
+    monkeypatch.setattr(copy_checks, "database_findings", wrapped)
 
 
 def times(*moments: datetime):
@@ -395,8 +435,100 @@ def test_only_old_tagged_copies_of_this_source_are_swept(copies, rds):
     leftover(rds, young, born=LATEST - timedelta(hours=1))
     leftover(rds, other)
 
-    assert copies.sweep(made_before=LATEST - timedelta(hours=2)) == [old]
+    swept = copies.sweep(made_before=LATEST - timedelta(hours=2))
+
+    assert (swept.deleted, swept.left, swept.found) == ([old], {}, 1)
     assert identifiers(rds) == {SOURCE, untagged, young, other}
+
+
+def test_a_leftover_that_cannot_be_deleted_is_named_and_the_others_still_go(copies, rds):
+    stuck = f"{SOURCE}-restore-check-20261031-2100-0a1b"
+    refused = f"{SOURCE}-restore-check-20261031-2100-0c1d"
+    gone = f"{SOURCE}-restore-check-20261031-2100-0e1f"
+    for identifier in (stuck, refused, gone):
+        leftover(rds, identifier)
+    rds.refused = {stuck: "InvalidDBInstanceState", refused: "AccessDenied"}
+    rds.states = {stuck: "creating"}
+
+    swept = copies.sweep(made_before=LATEST - timedelta(hours=2))
+
+    assert swept.deleted == [gone]
+    assert swept.left == {stuck: "still creating", refused: "not deleted (ClientError)"}
+    assert swept.found == 3
+    assert gone not in identifiers(rds)
+
+
+# --- deleting while RDS refuses (decision A) -----------------------------------------------
+
+
+def test_a_copy_still_being_made_is_deleted_as_soon_as_rds_allows(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.delete_refused = "InvalidDBInstanceState"
+    rds.state = "creating"
+    clock = Clock()
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        if clock.now >= 90:  # made after three polls
+            rds.delete_refused = None
+            rds.state = None
+
+    copies.delete_when_allowed(identifier, Deadline(600, clock), sleep)
+
+    # 30 s, then twice as long: allowed at 90 s, the third try.
+    assert clock.slept == [30.0, 60.0]
+    assert rds.deleted == [identifier] * 3
+    assert identifier not in identifiers(rds)
+
+
+def test_a_copy_still_refused_at_the_deadline_is_a_copy_left(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.delete_refused = "InvalidDBInstanceState"
+    rds.state = "creating"
+    clock = Clock()
+
+    with pytest.raises(CopyLeft, match="creating"):
+        copies.delete_when_allowed(identifier, Deadline(75, clock), clock.sleep)
+
+    assert clock.slept == [30.0, 45.0]
+    assert len(rds.deleted) == 3
+
+
+def test_the_waits_between_tries_double_to_four_minutes_and_end_at_the_deadline(
+    copies, rds
+):
+    """Decision A: bounded, with backoff; never a wait past the deadline."""
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.delete_refused = "InvalidDBInstanceState"
+    rds.state = "creating"
+    clock = Clock()
+
+    with pytest.raises(CopyLeft):
+        copies.delete_when_allowed(
+            identifier, Deadline(DELETE_BY.total_seconds(), clock), clock.sleep
+        )
+
+    assert clock.slept[:6] == [30.0, 60.0, 120.0, 240.0, 240.0, 240.0]
+    assert max(clock.slept) == DELETE_LONGEST_WAIT == 240.0
+    assert sum(clock.slept) == DELETE_BY.total_seconds()
+    # 6,900 s: 450 s to reach 4 minutes, then 26 of them and the rest.
+    assert len(clock.slept) == 31
+    assert len(rds.deleted) == len(clock.slept) + 1
+
+
+def test_any_other_refusal_is_raised_at_once_without_waiting(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.delete_refused = "AccessDenied"
+    clock = Clock()
+
+    with pytest.raises(ClientError):
+        copies.delete_when_allowed(identifier, Deadline(600, clock), clock.sleep)
+
+    assert clock.slept == []
 
 
 # --- the run --------------------------------------------------------------------------------
@@ -519,8 +651,67 @@ def test_a_leftover_is_swept_before_the_run_restores_and_fails_it(
 
     outcome = a_run(copies)
 
-    assert outcome.problems == ["copy: 1 left by an earlier run, deleted now"]
+    assert outcome.problems == [
+        f"copy: {SOURCE}-restore-check-20261031-2100-0a1b left by an earlier run, deleted now"
+    ]
     assert outcome.swept == 1
+    assert identifiers(rds) == {SOURCE}
+
+
+def test_a_window_rds_will_not_answer_fails_the_run_and_keeps_the_leftovers_found(
+    copies, rds, monkeypatch
+):
+    """Nothing is restored, and the line still names each leftover the sweep found."""
+    asked = checks_find(monkeypatch, [])
+    gone = f"{SOURCE}-restore-check-20261031-2100-0a1b"
+    leftover(rds, gone)
+
+    def no_window() -> tuple[datetime, datetime]:
+        raise ClientError(
+            {"Error": {"Code": "Throttling", "Message": "slow down"}},
+            "DescribeDBInstances",
+        )
+
+    monkeypatch.setattr(copies, "window", no_window)
+
+    outcome = a_run(copies)
+
+    assert outcome.problems == [
+        f"copy: {gone} left by an earlier run, deleted now",
+        "restore: window not read (ClientError)",
+    ]
+    assert (outcome.swept, rds.restores, asked) == (1, [], [])
+
+
+def test_a_leftover_that_cannot_be_deleted_is_named_and_the_test_carries_on(
+    copies, rds, monkeypatch
+):
+    asked = checks_find(monkeypatch, [])
+    stuck = f"{SOURCE}-restore-check-20261031-2100-0a1b"
+    leftover(rds, stuck)
+    rds.refused = {stuck: "AccessDenied"}
+
+    outcome = a_run(copies)
+
+    assert outcome.problems == [
+        f"copy: {stuck} left by an earlier run, not deleted (ClientError); delete it by hand"
+    ]
+    assert outcome.swept == 1
+    assert len(asked) == 1
+    assert identifiers(rds) == {SOURCE, stuck}
+
+
+def test_leftovers_that_cannot_be_listed_are_a_problem_and_the_test_carries_on(
+    copies, rds, monkeypatch
+):
+    asked = checks_find(monkeypatch, [])
+    rds.listing_fails = True
+
+    outcome = a_run(copies)
+
+    assert outcome.problems == ["copy: leftovers not listed (ClientError)"]
+    assert outcome.swept is None
+    assert len(asked) == 1
     assert identifiers(rds) == {SOURCE}
 
 
@@ -538,7 +729,7 @@ def test_two_runs_at_once_each_delete_only_their_own_copy(copies, rds, monkeypat
             first_still_there.append(first in identifiers(rds))
         return []
 
-    monkeypatch.setattr(restore_check, "database_problems", checks)
+    checks_are(monkeypatch, checks)
 
     first = a_run(copies)
 
@@ -550,20 +741,121 @@ def test_two_runs_at_once_each_delete_only_their_own_copy(copies, rds, monkeypat
     assert identifiers(rds) == {SOURCE}
 
 
-def test_a_copy_still_standing_after_its_delete_fails_the_run(copies, rds, monkeypatch):
+def test_a_copy_still_standing_when_its_time_is_spent_fails_the_run(
+    copies, rds, monkeypatch
+):
+    """Tried again, the wait doubling, until DELETE_BY from the run's start, then named."""
+
     def checks(production_url: str, copy_url: str, **kwargs: Any) -> list[str]:
         rds.delete_refused = "InvalidDBInstanceState"
         rds.state = "modifying"
         return []
 
-    monkeypatch.setattr(restore_check, "database_problems", checks)
+    checks_are(monkeypatch, checks)
+    clock = Clock()
 
-    outcome = a_run(copies)
+    outcome = a_run(copies, clock)
 
     identifier = rds.restores[0]["TargetDBInstanceIdentifier"]
     assert outcome.problems == [
         f"copy: still modifying after its delete was asked; delete {identifier} by hand"
     ]
+    # 115 minutes: 5 before SWEEP_AFTER, when a later run may sweep it.
+    assert clock.now == DELETE_BY.total_seconds() == 115 * 60
+
+
+def test_a_copy_rds_lets_go_of_later_is_deleted_and_the_run_passes(
+    copies, rds, monkeypatch
+):
+    def checks(production_url: str, copy_url: str, **kwargs: Any) -> list[str]:
+        rds.delete_refused = "InvalidDBInstanceState"
+        rds.state = "backing-up"
+        return []
+
+    checks_are(monkeypatch, checks)
+    clock = Clock()
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        if clock.now >= 600:
+            rds.delete_refused = None
+            rds.state = None
+
+    outcome = run(
+        copies,
+        production_url=PRODUCTION_URL,
+        heads={HEAD},
+        revisions={HEAD, OLDER},
+        now=times(at(1), at(2), at(40), at(45)),
+        sleep=sleep,
+        rng=random.Random(7),
+        clock=clock,
+    )
+
+    assert outcome.ok
+    # Tries at 0, 30, 90, 210, 450 and 690 s: the first after RDS let go.
+    assert clock.now == 690
+    assert identifiers(rds) == {SOURCE}
+
+
+def test_after_ecs_s_stop_the_delete_waits_only_the_stop_s_grace(
+    copies, rds, monkeypatch
+):
+    def stopped(production_url: str, copy_url: str, **kwargs: Any) -> list[str]:
+        rds.delete_refused = "InvalidDBInstanceState"
+        rds.state = "creating"
+        raise SystemExit(143)
+
+    checks_are(monkeypatch, stopped)
+    clock = Clock()
+
+    outcome = a_run(copies, clock)
+
+    identifier = rds.restores[0]["TargetDBInstanceIdentifier"]
+    assert outcome.problems == [
+        STOPPED,
+        f"copy: still creating after its delete was asked; delete {identifier} by hand",
+    ]
+    # 90 of the 120 seconds ECS gives before SIGKILL (stopTimeout).
+    assert clock.now == STOP_GRACE.total_seconds() == 90
+
+
+def test_a_stop_during_the_delete_still_names_the_copy(copies, rds, monkeypatch):
+    def checks(production_url: str, copy_url: str, **kwargs: Any) -> list[str]:
+        rds.delete_refused = "InvalidDBInstanceState"
+        rds.state = "creating"
+        return []
+
+    checks_are(monkeypatch, checks)
+
+    def stop(seconds: float) -> None:
+        raise SystemExit(143)
+
+    outcome = run(
+        copies,
+        production_url=PRODUCTION_URL,
+        heads={HEAD},
+        revisions={HEAD, OLDER},
+        now=times(at(1), at(2), at(40), at(45)),
+        sleep=stop,
+        rng=random.Random(7),
+        clock=Clock(),
+    )
+
+    identifier = rds.restores[0]["TargetDBInstanceIdentifier"]
+    assert outcome.problems == [
+        STOPPED,
+        f"copy: its delete was cut short; delete {identifier} by hand",
+    ]
+
+
+def test_noted_results_are_kept_and_do_not_fail_the_run(copies, monkeypatch):
+    checks_find(monkeypatch, [], noted=["rights: campaign grants the wrong rights"])
+
+    outcome = a_run(copies)
+
+    assert outcome.ok
+    assert outcome.noted == ["rights: campaign grants the wrong rights"]
 
 
 def test_a_copy_rds_refuses_to_delete_fails_the_run(copies, rds, monkeypatch):
@@ -571,7 +863,7 @@ def test_a_copy_rds_refuses_to_delete_fails_the_run(copies, rds, monkeypatch):
         rds.delete_refused = "AccessDenied"
         return []
 
-    monkeypatch.setattr(restore_check, "database_problems", checks)
+    checks_are(monkeypatch, checks)
 
     outcome = a_run(copies)
 
@@ -708,11 +1000,22 @@ def test_the_result_is_one_line_of_numbers(caplog):
     (line,) = caplog.messages
     assert line == (
         'restore_check.result {"checked_seconds": 2580, "copies_swept": 0,'
-        ' "latest": true, "ok": true, "problems": [],'
+        ' "latest": true, "mode": "restore", "noted": [], "ok": true, "problems": [],'
         ' "restore_time": "2026-11-30T20:55:00+00:00", "rpo_report_only": true,'
         ' "rpo_seconds": 120, "rpo_target_seconds": 300, "rto_seconds": 2280,'
         ' "rto_target_seconds": 3600}'
     )
+
+
+def test_noted_results_are_written_and_a_sweep_says_its_mode(caplog):
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    record(outcome(noted=["pgvector: not installed"]), "sweep")
+
+    (line,) = caplog.messages
+    assert '"noted": ["pgvector: not installed"]' in line
+    assert '"mode": "sweep"' in line
+    assert [r.levelname for r in caplog.records] == ["INFO"]
 
 
 def test_a_failure_is_also_an_error_line(caplog):
@@ -780,7 +1083,26 @@ def test_sentry_hears_the_monitor_s_slug_status_and_duration_only(sent):
     assert "user" not in last and "request" not in last
 
 
+def test_the_sweep_checks_in_with_its_own_monitor_and_schedule(sent):
+    started = heartbeat(MonitorStatus.IN_PROGRESS, mode="sweep")
+    heartbeat(MonitorStatus.OK, check_in_id=started, duration=3.0, mode="sweep")
+
+    first, last = check_ins(sent)
+    assert first["monitor_slug"] == last["monitor_slug"] == SWEEP_MONITOR_SLUG
+    assert first["monitor_config"]["schedule"] == {
+        "type": "crontab",
+        "value": "30 6 1 * *",
+    }
+    assert first["monitor_config"]["timezone"] == "Asia/Kolkata"
+
+
 # --- the entry point --------------------------------------------------------------------------
+
+
+def settings(**overrides: Any) -> RestoreCheckSettings:
+    """The task's own settings, nothing from a .env: only what infra gives it."""
+    values: dict[str, Any] = {"database_url": PRODUCTION_URL} | overrides
+    return RestoreCheckSettings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
 def given(monkeypatch, rds: Recording) -> None:
@@ -799,17 +1121,21 @@ def given(monkeypatch, rds: Recording) -> None:
 
 def statuses(monkeypatch) -> list[str]:
     said: list[str] = []
-    monkeypatch.setattr(
-        restore_check, "heartbeat", lambda status, **_: said.append(status) or "check-in"
-    )
+
+    def heard(status: str, *, mode: str = "restore", **_: Any) -> str:
+        said.append(status if mode == "restore" else f"{mode}:{status}")
+        return "check-in"
+
+    monkeypatch.setattr(restore_check, "heartbeat", heard)
     return said
 
 
-def configured():
-    return load(
+def configured(**overrides: Any) -> RestoreCheckSettings:
+    return settings(
         restore_check_source_db=SOURCE,
         restore_check_subnet_group=SOURCE,
         restore_check_security_group=SECURITY_GROUP,
+        **overrides,
     )
 
 
@@ -819,13 +1145,15 @@ def test_unconfigured_it_does_nothing_and_still_writes_its_line(
     said = statuses(monkeypatch)
     caplog.set_level("INFO", logger="app.db.restore_check")
 
-    assert main(load()) == 1
+    assert main(settings()) == 1
     assert said == ["in_progress", "error"]
     assert "restore_check.crashed" in caplog.messages
     assert result_line(caplog) == {
         "checked_seconds": None,
         "copies_swept": None,
         "latest": None,
+        "mode": "restore",
+        "noted": [],
         "ok": False,
         "problems": ["crashed: NotConfigured"],
         "restore_time": None,
@@ -847,7 +1175,7 @@ def test_configured_it_logs_its_start_runs_and_checks_in_ok(
 
     assert main(configured()) == 0
     assert said == ["in_progress", "ok"]
-    assert caplog.messages[0] == "restore_check.started"
+    assert caplog.messages[0] == "restore_check.started mode=restore"
     assert result_line(caplog)["ok"] is True
 
 
@@ -873,7 +1201,7 @@ def test_ecs_s_stop_mid_run_deletes_the_copy_and_still_writes_the_line(
         handler(signal.SIGTERM, None)
         return []
 
-    monkeypatch.setattr(restore_check, "database_problems", stopped)
+    checks_are(monkeypatch, stopped)
 
     assert main(configured()) == 1
     assert said == ["in_progress", "error"]
@@ -918,7 +1246,134 @@ def test_any_setting_missing_refuses_to_run(missing):
     values[missing] = ""
 
     with pytest.raises(restore_check.NotConfigured):
-        copies_from(load(**values))
+        copies_from(settings(**values))
+
+
+# --- the sweep-only run (decision A) ----------------------------------------------------------
+
+
+def test_the_sweep_only_run_deletes_what_is_still_standing_and_restores_nothing(
+    rds, monkeypatch, caplog, sigterm
+):
+    said = statuses(monkeypatch)
+    given(monkeypatch, rds)
+    left = f"{SOURCE}-restore-check-20261031-2100-0a1b"
+    leftover(rds, left)
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    assert main(configured(), mode="sweep") == 1
+    assert said == ["sweep:in_progress", "sweep:error"]
+    assert rds.restores == []
+    assert identifiers(rds) == {SOURCE}
+    assert f"restore_check.swept copy={left}" in caplog.messages
+    line = result_line(caplog)
+    assert (line["mode"], line["copies_swept"]) == ("sweep", 1)
+    assert line["problems"] == [f"copy: {left} left by an earlier run, deleted now"]
+
+
+def test_the_sweep_only_run_with_nothing_standing_passes_and_spares_a_young_copy(
+    rds, monkeypatch, sigterm
+):
+    said = statuses(monkeypatch)
+    given(monkeypatch, rds)
+    young = f"{SOURCE}-restore-check-20261201-0600-0a1b"
+    leftover(rds, young, born=datetime.now(UTC) - timedelta(minutes=30))
+
+    assert main(configured(), mode="sweep") == 0
+    assert said == ["sweep:in_progress", "sweep:ok"]
+    assert young in identifiers(rds)
+    assert rds.deleted == []
+
+
+@pytest.mark.parametrize(
+    ("arguments", "mode"), [([], "restore"), (["--sweep-only"], "sweep")]
+)
+def test_the_mode_comes_from_the_command_line(arguments, mode):
+    assert mode_from(arguments) == mode
+
+
+@pytest.mark.parametrize("arguments", [["--sweep"], ["--sweep-only", "x"], ["now"]])
+def test_any_other_command_line_fails_with_its_line_before_anything_runs(
+    arguments, monkeypatch, caplog
+):
+    ran: list[str] = []
+    monkeypatch.setattr(restore_check, "main", lambda **kwargs: ran.append("main") or 0)
+    monkeypatch.setattr(restore_check, "configure_logging", lambda log_format: None)
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    assert mode_from(arguments) is None
+    assert entry(arguments) == 1
+    assert ran == []
+    line = result_line(caplog)
+    assert (line["mode"], line["ok"], line["problems"]) == (None, False, [USAGE])
+
+
+@pytest.mark.parametrize(
+    ("arguments", "mode"), [([], "restore"), (["--sweep-only"], "sweep")]
+)
+def test_a_known_command_line_runs_its_mode(arguments, mode, monkeypatch):
+    ran: list[str] = []
+    monkeypatch.setattr(
+        restore_check, "main", lambda **kwargs: ran.append(kwargs["mode"]) or 0
+    )
+
+    assert entry(arguments) == 0
+    assert ran == [mode]
+
+
+# --- Sentry required where it matters (decision B) ---------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["restore", "sweep"])
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_without_sentry_in_staging_or_production_it_exits_1_at_its_start(
+    rds, monkeypatch, caplog, sigterm, environment, mode
+):
+    """Decision B: nothing is restored, swept or checked in; the line says why."""
+    said = statuses(monkeypatch)
+    given(monkeypatch, rds)
+    asked = checks_find(monkeypatch, [])
+    leftover(rds, f"{SOURCE}-restore-check-20261031-2100-0a1b")
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    assert main(configured(environment=environment), mode=mode) == 1
+    assert said == []
+    assert (rds.restores, rds.deleted, asked) == ([], [], [])
+    line = result_line(caplog)
+    assert (line["mode"], line["ok"], line["problems"]) == (mode, False, [NO_SENTRY])
+    assert not any(m.startswith("restore_check.started") for m in caplog.messages)
+
+
+@pytest.mark.parametrize(
+    ("environment", "dsn"), [("production", DSN), ("staging", DSN), ("local", None)]
+)
+def test_with_sentry_where_needed_a_passing_run_passes(
+    rds, monkeypatch, sigterm, environment, dsn
+):
+    statuses(monkeypatch)
+    given(monkeypatch, rds)
+    checks_find(monkeypatch, [])
+    monkeypatch.setattr(restore_check, "init_error_tracking", lambda config: True)
+
+    assert main(configured(environment=environment, sentry_dsn=dsn)) == 0
+
+
+# --- its own settings (decision C) --------------------------------------------------------------
+
+
+def test_settings_it_cannot_read_end_in_one_line_holding_only_their_error_s_type(
+    monkeypatch, caplog, tmp_path
+):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)  # no .env here
+    formats: list[str] = []
+    monkeypatch.setattr(restore_check, "configure_logging", formats.append)
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    assert main() == 1
+    assert formats == ["json"]
+    assert result_line(caplog)["problems"] == ["settings: ValidationError"]
+    assert "restore_check.unconfigured error=ValidationError" in caplog.messages
 
 
 def test_a_copy_s_url_keeps_the_login_and_changes_only_the_address():

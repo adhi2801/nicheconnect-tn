@@ -1,4 +1,4 @@
-"""The monthly restore test's checks on a copy (item 90, D-206), against real PostgreSQL.
+"""The monthly restore test's checks on a copy (item 90, D-206; `app/db/copy_checks.py`), against real PostgreSQL.
 
 Two scratch databases stand in for production and its restored copy:
 "production" is migrated to head by the real release step
@@ -10,9 +10,12 @@ and both are dropped afterwards, so the shared database is never touched.
 
 A faithful copy passes; each check is then broken on purpose in the copy and
 seen to fail by name, in a latest-moment month and, where the rule differs,
-in a random-moment one (D2). Every table is classified for the 1% rule (D1).
-Every statement is cut to the run's time. The pure rules beside them are
-tested at their edges.
+in a random-moment one (D2). A random-moment copy behind the image's head
+has its rights and pgvector results noted, never failed on, while one at
+the head is held to them (decision D). Production is read through a
+read-only connection, shown refusing a write (decision C). Every table is
+classified for the 1% rule (D1). Every statement is cut to the run's time.
+The pure rules beside them are tested at their edges.
 """
 
 import os
@@ -25,22 +28,24 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from app.core.deadline import Deadline, DeadlinePassed
-from app.db import restore_check
-from app.db.restore_check import (
+from app.db import copy_checks, restore_check
+from app.db.copy_checks import (
     SETTLE,
+    Findings,
+    connect_options,
     count_problem,
-    database_problems,
+    database_findings,
     expected_rights,
     image_heads,
     image_revisions,
-    setting_problems,
-    target_problems,
     version_at_least,
 )
+from app.db.restore_check import setting_problems, target_problems
 from app.db.restore_copy import Copy
 from app.db.roles import ensure_app_login
 from app.modules.admin.models.admin_action import AdminAction
@@ -207,7 +212,7 @@ def as_login(login: tuple[str, str], database: str) -> str:
     )
 
 
-def problems(
+def findings(
     production: str,
     copy: str,
     login: tuple[str, str],
@@ -215,8 +220,8 @@ def problems(
     latest: bool = True,
     deadline: Deadline | None = None,
     copy_login: tuple[str, str] | None = None,
-) -> list[str]:
-    return database_problems(
+) -> Findings:
+    return database_findings(
         as_login(login, production),
         as_login(copy_login or login, copy),
         cutoff=RESTORED_AT - SETTLE,
@@ -225,6 +230,17 @@ def problems(
         latest=latest,
         deadline=deadline or Deadline(600),
     )
+
+
+def problems(
+    production: str,
+    copy: str,
+    login: tuple[str, str],
+    **options: object,
+) -> list[str]:
+    """What fails the run; a check that passes notes nothing either, unless a test says so."""
+    found = findings(production, copy, login, **options)  # type: ignore[arg-type]
+    return found.problems
 
 
 def break_copy(copy: str, *statements: str) -> None:
@@ -250,7 +266,7 @@ def add_accounts(copy: str, count: int, **fields: object) -> None:
 
 def older_revision() -> tuple[str, str]:
     (head,) = image_heads()
-    script = restore_check.ScriptDirectory.from_config(restore_check.alembic_config())
+    script = copy_checks.ScriptDirectory.from_config(copy_checks.alembic_config())
     older = script.get_revision(head).down_revision
     assert isinstance(older, str)
     return head, older
@@ -273,8 +289,8 @@ class Stepped:
 
 
 def test_a_faithful_copy_passes_every_check(production, copy, login):
-    assert problems(production, copy, login) == []
-    assert problems(production, copy, login, latest=False) == []
+    assert findings(production, copy, login) == Findings(problems=[], noted=[])
+    assert findings(production, copy, login, latest=False) == Findings([], [])
 
 
 def test_a_copy_at_an_older_migration_fails_in_a_latest_moment_month(
@@ -480,6 +496,57 @@ def test_the_login_s_rights_changed_fail(production, copy, login, change):
     ]
 
 
+@pytest.mark.parametrize(
+    ("change", "noted"),
+    [
+        (
+            "REVOKE INSERT ON campaign FROM app_writer",
+            ["rights: campaign grants the wrong rights"],
+        ),
+        ("DROP EXTENSION vector CASCADE", ["pgvector: not installed"]),
+    ],
+    ids=["rights", "pgvector"],
+)
+def test_a_random_moment_copy_behind_the_head_notes_rights_and_pgvector_without_failing(
+    production, copy, login, change, noted
+):
+    """Decision D: a migration since the copy's moment may have changed either."""
+    _, older = older_revision()
+    break_copy(copy, f"UPDATE alembic_version SET version_num = '{older}'", change)  # noqa: S608 - a revision id from the scripts
+
+    assert findings(production, copy, login, latest=False) == Findings(
+        problems=[], noted=noted
+    )
+
+
+@pytest.mark.parametrize("latest", [True, False], ids=["latest", "random"])
+def test_a_copy_at_the_head_fails_on_its_rights_in_either_month(
+    production, copy, login, latest
+):
+    break_copy(copy, "REVOKE INSERT ON campaign FROM app_writer")
+
+    assert findings(production, copy, login, latest=latest) == Findings(
+        problems=["rights: campaign grants the wrong rights"], noted=[]
+    )
+
+
+def test_a_latest_moment_copy_behind_the_head_fails_on_both(production, copy, login):
+    head, older = older_revision()
+    break_copy(
+        copy,
+        f"UPDATE alembic_version SET version_num = '{older}'",  # noqa: S608 - a revision id from the scripts
+        "REVOKE INSERT ON campaign FROM app_writer",
+    )
+
+    assert findings(production, copy, login) == Findings(
+        problems=[
+            f"migration: copy at {older}, image at {head}",
+            "rights: campaign grants the wrong rights",
+        ],
+        noted=[],
+    )
+
+
 def test_a_login_with_powers_of_its_own_fails(production, copy, login):
     with owner_engine.begin() as connection:
         connection.execute(text(f"ALTER ROLE {login[0]} CREATEDB"))
@@ -537,7 +604,7 @@ def test_each_statement_is_cut_to_the_time_left(production):
     engine = as_owner(production)
     try:
         with engine.connect() as connection:
-            found = restore_check._run(
+            found = copy_checks._run(
                 connection,
                 Deadline(2.5, lambda: 0.0),
                 "SELECT current_setting('statement_timeout')",
@@ -552,13 +619,52 @@ def test_a_statement_the_limit_cuts_reads_as_the_time_limit(
     production, copy, login, monkeypatch
 ):
     def slow(connection, deadline):
-        restore_check._run(connection, deadline, "SELECT pg_sleep(30)")
+        copy_checks._run(connection, deadline, "SELECT pg_sleep(30)")
         return []
 
-    monkeypatch.setattr(restore_check, "extension_problems", slow)
+    monkeypatch.setattr(copy_checks, "pgvector_problems", slow)
 
     with pytest.raises(DeadlinePassed):
         problems(production, copy, login, deadline=Deadline(3))
+
+
+# --- production read-only (decision C) ---------------------------------------------------
+
+
+def test_production_is_read_through_a_connection_that_refuses_every_write(
+    production, copy, login, monkeypatch
+):
+    seen: dict[str, object] = {}
+
+    def write_on_both(production_side, copy_side, **kwargs):
+        seen["production"] = production_side.execute(
+            text("SHOW default_transaction_read_only")
+        ).scalar()
+        seen["copy"] = copy_side.execute(
+            text("SHOW default_transaction_read_only")
+        ).scalar()
+        try:
+            production_side.execute(text("CREATE TEMP TABLE restore_check_probe (i int)"))
+        except DBAPIError as refused:
+            seen["refused"] = getattr(refused.orig, "sqlstate", None)
+        return []
+
+    monkeypatch.setattr(copy_checks, "row_problems", write_on_both)
+
+    assert problems(production, copy, login) == []
+    # 25006: read_only_sql_transaction, PostgreSQL's refusal of a write.
+    assert seen == {"production": "on", "copy": "off", "refused": "25006"}
+
+
+def test_only_production_s_options_make_it_read_only():
+    assert connect_options(2500, read_only=True) == {
+        "options": "-c statement_timeout=2500 -c default_transaction_read_only=on",
+        "connect_timeout": 10,
+    }
+    assert connect_options(2500, read_only=False) == {
+        "options": "-c statement_timeout=2500",
+        "connect_timeout": 10,
+    }
 
 
 # --- every table classified (D1) --------------------------------------------------------------
@@ -583,17 +689,15 @@ def test_every_table_is_classified_for_the_one_percent_rule(production):
         for table in names:
             deletes = expected_rights(table)[3]
             assert deletes is (kind == "deletes"), table
-            assert (table not in restore_check.NEVER_DELETED) is (kind == "deletes"), (
-                table
-            )
+            assert (table not in copy_checks.NEVER_DELETED) is (kind == "deletes"), table
 
 
 # --- the pure rules -------------------------------------------------------------------------
 
 
 def test_the_sealed_and_kept_tables_are_item_97_s():
-    assert restore_check.SEALED == SEALED
-    assert restore_check.KEPT == KEPT
+    assert copy_checks.SEALED == SEALED
+    assert copy_checks.KEPT == KEPT
 
 
 def test_each_table_kind_has_its_own_rights():
