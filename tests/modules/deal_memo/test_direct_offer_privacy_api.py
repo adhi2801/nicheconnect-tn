@@ -18,6 +18,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
+from app.core.rate_limit import limiter
 from app.main import app
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
@@ -41,6 +42,8 @@ from tests.direct_offers import (
     switch_on,
 )
 from tests.factories import fake_phone
+
+REQUEST_URL = "/api/v1/auth/otp/request"
 
 
 @pytest.fixture
@@ -257,7 +260,7 @@ def test_a_number_s_codes_stay_when_its_offer_ends_and_go_after_24_hours(
 
     assert codes_for(db, phone) == 1
     clock.now = asked_at + PAST_THE_WINDOW - timedelta(minutes=5)
-    asked = client.post("/api/v1/auth/otp/request", json={"phone": signing_up})
+    asked = client.post(REQUEST_URL, json={"phone": signing_up})
     assert asked.status_code == 202, asked.text
     job_at(db, asked_at + INSIDE_THE_WINDOW)
     assert codes_for(db, phone) == 1
@@ -329,3 +332,42 @@ def test_withdrawing_and_sending_again_never_resets_the_number_s_caps(
 
     assert answers == [202] * 10 + [429, 429]
     assert len([code for code in sender.sent if code.phone == phone]) == 10
+
+
+def test_codes_are_counted_for_exactly_one_day():
+    """The purge's age is pinned to the literal, not to the caps it is
+    derived from: a shorter one (the 10 minutes of the guesses' window, or
+    `min` in place of `max`) would let the job reset the 10 a day."""
+    assert timedelta(days=1) == CODES_COUNTED_FOR
+
+
+def test_ten_codes_a_day_hold_with_the_job_running_every_hour(client, db, clock, sender):
+    """A number no account holds (a sign-up never finished) asks for 10
+    codes spread across a day, the hourly job running at a quarter past
+    every hour between them: the job deletes none still inside the day, so
+    the 11th within the day is refused. Once the first code is a day old the
+    job may delete it, and one more is sent."""
+    phone = fake_phone()
+    first_at = clock.now
+    asks = [first_at + timedelta(hours=2, minutes=20) * n for n in range(10)]
+    eleventh = first_at + timedelta(hours=23, minutes=50)
+    runs = [first_at + timedelta(minutes=15) + timedelta(hours=h) for h in range(25)]
+
+    def ask(at) -> int:
+        for run in [run for run in runs if clock.now <= run < at]:
+            job_at(db, run)
+        clock.now = at
+        limiter.reset()  # the number's own caps, not the per-IP limit
+        return client.post(REQUEST_URL, json={"phone": phone}).status_code
+
+    answers = [ask(at) for at in asks]
+    refused = ask(eleventh)
+    kept = codes_for(db, phone)
+    after_a_day = ask(first_at + timedelta(days=1, minutes=20))
+
+    assert answers == [202] * 10
+    assert refused == 429
+    assert kept == 10
+    assert after_a_day == 202
+    assert codes_for(db, phone) == 10
+    assert len([code for code in sender.sent if code.phone == phone]) == 11
