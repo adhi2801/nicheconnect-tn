@@ -375,9 +375,13 @@ def test_ten_codes_a_day_hold_with_the_job_running_every_hour(client, db, clock,
     assert len([code for code in sender.sent if code.phone == phone]) == 11
 
 
-# Long before any other row: a run at LONG_AGO + a day or two can reach only
-# the codes a test puts there, whatever else the database holds.
-LONG_AGO = datetime(1990, 1, 1, tzinfo=UTC)
+# The purge is global: a run deletes every unheld number's codes older than
+# its cutoff, not only a test's own. 1971 is the earliest year any test makes
+# a code in (the concurrency test's are in 1981, and the hourly-job test runs
+# at 1900, making none), so a run at LONG_AGO + a day or two reaches only the
+# codes made here, which the `db` fixture never commits, even beside another
+# test's leftovers from a killed run.
+LONG_AGO = datetime(1971, 1, 1, tzinfo=UTC)
 
 
 def old_codes(db, ages: list[timedelta]) -> list[str]:
