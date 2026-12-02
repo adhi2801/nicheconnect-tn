@@ -34,7 +34,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -46,7 +46,7 @@ from app.db.session import SessionLocal
 from app.modules.auth import service as login
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
-from app.modules.auth.models.otp_challenge import OtpChallenge
+from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
 from app.modules.deal_memo import direct_offer_notices as notices
 from app.modules.deal_memo import direct_offer_rules as rules
 from app.modules.deal_memo import direct_offer_service as offers
@@ -609,6 +609,68 @@ def test_the_hourly_job_skips_an_offer_held_by_an_acceptance(world):
     with SessionLocal() as session:
         offers.expire_and_erase(session, ran_out)
     assert offer_status(sent.offer.id) == "expired"
+
+
+def test_the_hourly_job_skips_a_code_another_transaction_holds(world):
+    """The code purge never waits on a login code another transaction holds
+    (SKIP LOCKED): it deletes the others and returns, and the next run
+    deletes the one it skipped. The codes are made long before any other
+    row, so the runs reach only these."""
+    long_ago = datetime(1990, 1, 1, tzinfo=UTC)
+    phones = [world.number() for _ in range(3)]
+    with SessionLocal() as session:
+        session.add_all(
+            OtpChallenge(
+                phone=phone,
+                code_hash="0" * 64,
+                expires_at=long_ago + OTP_TTL,
+                created_at=long_ago,
+                updated_at=long_ago,
+            )
+            for phone in phones
+        )
+        session.commit()
+    held_phone = phones[0]
+    run_at = long_ago + login.CODES_COUNTED_FOR + timedelta(hours=1)
+    holding, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with SessionLocal() as session:
+            session.execute(
+                select(OtpChallenge.id)
+                .where(OtpChallenge.phone == held_phone)
+                .with_for_update()
+            )
+            holding.set()
+            release.wait(timeout=10)
+            session.rollback()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert holding.wait(timeout=10)
+    try:
+        started = time.monotonic()
+        with SessionLocal() as session:
+            first = offers.expire_and_erase(session, run_at).codes_deleted
+        waited = time.monotonic() - started
+    finally:
+        release.set()
+        holder.join(timeout=10)
+
+    def left() -> list[str]:
+        with SessionLocal() as session:
+            return list(
+                session.scalars(
+                    select(OtpChallenge.phone).where(OtpChallenge.phone.in_(phones))
+                ).all()
+            )
+
+    assert waited < 2, waited
+    assert first == 2
+    assert left() == [held_phone]
+    with SessionLocal() as session:
+        assert offers.expire_and_erase(session, run_at).codes_deleted == 1
+    assert left() == []
 
 
 def test_an_offer_erased_while_an_acceptance_waits_is_not_found(world, monkeypatch):

@@ -13,16 +13,16 @@ after 24 h"), however its offers ended.
 """
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 
 from app.core.rate_limit import limiter
 from app.main import app
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
-from app.modules.auth.models.otp_challenge import OtpChallenge
+from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
 from app.modules.auth.service import CODES_COUNTED_FOR
 from app.modules.deal_memo import direct_offer_service as offers
@@ -371,3 +371,49 @@ def test_ten_codes_a_day_hold_with_the_job_running_every_hour(client, db, clock,
     assert after_a_day == 202
     assert codes_for(db, phone) == 10
     assert len([code for code in sender.sent if code.phone == phone]) == 11
+
+
+# Long before any other row: a run at LONG_AGO + a day or two can reach only
+# the codes a test puts there, whatever else the database holds.
+LONG_AGO = datetime(1990, 1, 1, tzinfo=UTC)
+
+
+def old_codes(db, ages: list[timedelta]) -> list[str]:
+    """One login code per age, made at LONG_AGO + age for numbers no account
+    holds, inserted newest first so their order on disk is not their age's;
+    the numbers, in the same order as `ages`."""
+    phones = [fake_phone() for _ in ages]
+    made = sorted(zip(ages, phones, strict=True), reverse=True)
+    db.execute(
+        insert(OtpChallenge),
+        [
+            {
+                "phone": phone,
+                "code_hash": "0" * 64,
+                "expires_at": LONG_AGO + age + OTP_TTL,
+                "created_at": LONG_AGO + age,
+                "updated_at": LONG_AGO + age,
+            }
+            for age, phone in made
+        ],
+    )
+    return phones
+
+
+def test_each_run_deletes_at_most_a_batch_of_codes_oldest_first(db):
+    """`JOB_BATCH` + 1 codes past the window: the first run deletes exactly
+    a batch, the oldest, and leaves the newest; the next run deletes it."""
+    ages = [timedelta(seconds=n) for n in range(offers.JOB_BATCH + 1)]
+    phones = old_codes(db, ages)
+    run_at = LONG_AGO + CODES_COUNTED_FOR + timedelta(hours=1)
+
+    first = job_at(db, run_at)
+    left = db.scalars(
+        select(OtpChallenge.phone).where(OtpChallenge.phone.in_(phones))
+    ).all()
+    second = job_at(db, run_at + timedelta(hours=1))
+
+    assert first == offers.JOB_BATCH == 1000
+    assert left == [phones[-1]]
+    assert second == 1
+    assert codes_for(db, phones[-1]) == 0
