@@ -1,5 +1,7 @@
 # Proposal: the job runner, and a daily outside timestamp on every deal record
 
+**Status, 3 December 2026:** built as approved (D-060; first commit `b721430`, on `main` since pull request #31, merge `040c6e3`, 28 September 2026): DBOS in `app/core/jobs.py`, the daily checkpoint in `app/modules/deal_memo/anchor_service.py`, the stamps from `app/modules/deal_memo/timestamp_authority.py`. Signed receipts were never built, and no item carries them. Since D-186 each timestamp authority call has a 15-second whole limit. Capability C14 is partly audited; C29 (jobs on DBOS) is not yet.
+
 **Status: approved in full (D-060) and built, 26–27 September 2026**, on
 `feature/record-anchoring`, stacked on `feature/deal-record`. Signed receipts
 (Ed25519, section 4) are not built; they remain a separate decision.
