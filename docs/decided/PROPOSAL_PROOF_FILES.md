@@ -1,5 +1,7 @@
 # Proposal: proof of delivery as files, not only links (E3)
 
+**Status, 3 December 2026:** built as approved (D-065 to D-067; first commit `67037a7`, on `main` since pull request #34, merge `50899f6`, 1 October 2026): files through `app/core/storage.py`, cleaned by `app/modules/deal_memo/proof_cleaning_service.py`; draft images reuse the pipeline (D-144). Capability C15 is not yet audited.
+
 **Outcome, checked 6 November 2026:** approved and built (D-065 to D-067): uploads to S3 through a cleaning pipeline; draft images reuse it (D-144). The status below is as written on 30 September.
 
 **Status: proposed, 30 September 2026. Nothing here is built or approved.**

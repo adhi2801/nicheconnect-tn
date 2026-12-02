@@ -1,5 +1,7 @@
 # Proposal: notification preferences, and invite and source attribution
 
+**Status, 3 December 2026:** both built as approved, on `main` since pull request #44 (merge `3b6fa5e`, 10 October 2026): preferences (D-079, commit `3d2f955`, `app/modules/notifications/preference_service.py`) and attribution (D-080, commit `7474a3d`, `app/modules/auth/attribution_service.py`). Capability C18 (notifications and preferences) is not yet audited.
+
 **Status: approved and built, 8 October 2026** (D-079, D-080), with the recommended option in each decision. Kept as the record of what was proposed. Both were approved in principle by D-071 ("built before launch"); each needs a new table, so each needs a schema approval (`CLAUDE.md` section 5) before code. Attribution also touches sign-up, which is the security gate. Items 18 and 21 in `docs/BACKEND_COMPLETE.md`.
 
 ---

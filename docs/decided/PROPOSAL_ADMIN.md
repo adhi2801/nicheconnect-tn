@@ -1,5 +1,7 @@
 # Proposal: the admin side, so the pilot can be run
 
+**Status, 3 December 2026:** built as approved (D-061) and on `main` since pull request #33 (merge `ba96d75`, 1 October 2026); moved from `auth` into `app/modules/admin/` when the modules were layered (D-099, commit `750444a`). Added since: the founders' weekly numbers (D-087), the report clocks and takedowns (D-103, D-104), a second factor for admins (D-105), clearing a look-alike brand name (D-119) and the rate report's admin read (D-201). Capability C5 was audited on 7 November 2026: one gap, fixed (`docs/BACKEND_COMPLETE.md` section 2a).
+
 **Status: approved in full (D-061) and built, 27 September 2026**, on
 `feature/admin-v2`, which sits on the newest migration chain (the deal record)
 with creator search merged in, so the migration chain stays linear.

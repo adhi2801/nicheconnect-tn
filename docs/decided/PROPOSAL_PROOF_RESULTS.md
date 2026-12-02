@@ -1,5 +1,7 @@
 # Proposal: results a brand can trust, read from the proof (competitive #4)
 
+**Status, 3 December 2026:** steps 1 to 6 built (D-070; first commit `f19d9b7`, on `main` since pull request #37, merge `d3a5829`, 1 October 2026) and still switched off: `proof_reading_enabled` is false by default in `app/core/config.py`, and switching it on waits on the validation pack (`docs/BACKEND_COMPLETE.md` section 4). The reader is `app/modules/deal_memo/proof_reader.py`, its model a setting (`proof_reader_model`); whether that model was picked on a labelled test set, as step 2 planned, could not be established from the repository. Capability C15 is not yet audited.
+
 **Status: approved 1 October 2026 (D-070); steps 1 to 6 built the same day on `feature/proof-results`. Off by a setting until the validation pack answers (section 6); the model is chosen once the test set exists (step 2).**
 
 ## 1. Why

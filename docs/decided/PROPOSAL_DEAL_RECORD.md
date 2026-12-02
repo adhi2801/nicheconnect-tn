@@ -1,5 +1,7 @@
 # Proposal: a deal record nobody can quietly rewrite (C1)
 
+**Status, 3 December 2026:** step 1 built as approved (D-057; commit `8a084c9`, on `main` since pull request #31, merge `040c6e3`, 28 September 2026); the code is `app/modules/deal_memo/record_service.py`. Of step 2, the daily outside timestamp was built as D-060; signed receipts were never built, and no item in `docs/BACKEND_COMPLETE.md` carries them. Every append locks its deal since D-184; capability C14 is partly audited.
+
 **Status: step 1 approved and built (D-057), 26 September 2026.** Step 2
 (section 4) is still a proposal. Written on
 `feature/deal-record`. It stacks on `feature/fair-rate-guidance`, because the

@@ -4,6 +4,8 @@ Append-only record of decisions **explicitly approved by a founder**. Recommenda
 
 Newest entries at the bottom.
 
+**Status, 3 December 2026:** in use and append-only. On `main` it holds 197 entries, numbered D-001 to D-205, one out of order (D-186 after D-190). D-046 is cited as proposed and has no entry (`tests/test_docs.py`). Seven other numbers in that range have no entry on `main`: five are cited in commits on branches not merged to `main`, two are cited nowhere in the history.
+
 ---
 
 ## D-001: Modular monolith on FastAPI

@@ -1,5 +1,7 @@
 # Decision needed: where the backend runs, and where uploaded files live
 
+**Status, 3 December 2026:** decided as D-062, with D-063 for packaging. The AWS setup is written as OpenTofu code in `infra/` (commit `d83ffef`, "validated, not applied"; on `main` since pull request #33, merge `ba96d75`, 1 October 2026), and files go to S3 through `app/core/storage.py` (D-065). Going live still waits on the AWS account and the founders' steps (`docs/BACKEND_COMPLETE.md` section 4). Capability C32 is not yet audited.
+
 **Status: decided (D-062): option A, AWS Mumbai.** Researched 27 September 2026. Nothing is
 set up, and no account has been opened anywhere.
 

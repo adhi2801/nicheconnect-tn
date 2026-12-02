@@ -1,5 +1,7 @@
 # Creator search in plain words (item 64, D-158)
 
+**Status, 3 December 2026:** built as approved (D-158; commit `58b4c57`, on `main` since merge `16f371e`, 5 November 2026), with no dependency: the rules are in `app/modules/matching/words_reader.py`, the route in `app/modules/matching/words_router.py`. Capability C12 is not yet audited.
+
 **Status: Approved by Adhi on 5 November 2026 (D-158), under his standing instruction to build without asking; built the same day on `feature/search-words`. Not reviewed by Erode Harish (D-051).** Kept as the reasoning behind the build.
 
 ## What it does
