@@ -423,3 +423,16 @@ def test_each_run_deletes_at_most_a_batch_of_codes_oldest_first(db):
     assert left == [phones[-1]]
     assert second == 1
     assert codes_for(db, phones[-1]) == 0
+
+
+def test_a_code_exactly_24_hours_old_is_deleted_and_one_a_moment_younger_kept(db):
+    """The boundary: a run at a code's `created_at + CODES_COUNTED_FOR`
+    deletes it (`<=`), and keeps a code one microsecond younger, still
+    inside every cap's window (item 149 review 2, finding 4)."""
+    oldest, younger = old_codes(db, [timedelta(0), timedelta(microseconds=1)])
+
+    deleted = job_at(db, LONG_AGO + CODES_COUNTED_FOR)
+
+    assert deleted == 1
+    assert codes_for(db, oldest) == 0
+    assert codes_for(db, younger) == 1
