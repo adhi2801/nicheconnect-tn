@@ -281,9 +281,10 @@ def read_my_direct_offer(
     summary="Withdraw a direct offer",
     description=(
         "Takes back an offer still waiting: its link stops working at once, and "
-        "the brand's number and name are erased; the codes sent to the number "
-        "go within 25 hours, if no account holds it and no other offer waits "
-        "for it, so its caps on codes still count them meanwhile."
+        "the brand's number and name are erased. A number's login codes are "
+        "deleted once older than 24 hours, by the next hourly run, or by the "
+        "runs after it when more than 1,000 old codes wait, unless an account "
+        "holds the number, so its caps on codes still count them meanwhile."
     ),
     responses={
         **_CREATOR_ERRORS,
@@ -359,9 +360,11 @@ def read_offer_link(
         "creator, keyed hashes of the number and the link, its status, its "
         "times (sent, changed, due to expire, ended) and its currency; the "
         "number, the brand's name, every term and when it was opened are "
-        "erased; the codes sent to the number go within 25 hours, if no account "
-        "holds it and no other offer waits for it. Other creators' offers, and this "
-        "creator's accepted or withdrawn ones, are untouched. Works on a waiting, "
+        "erased. A number's login codes are deleted once older than 24 hours, by "
+        "the next hourly run, or by the runs after it when more than 1,000 old "
+        "codes wait, unless an account holds the number. Other creators' offers, "
+        "and this creator's accepted or withdrawn ones, are untouched. Works on "
+        "a waiting, "
         "withdrawn or expired offer, whatever became of the creator's account, "
         "and while direct offers are switched off; a second tap changes nothing, "
         "and it takes no `Idempotency-Key`, needing none. "

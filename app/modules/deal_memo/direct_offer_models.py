@@ -33,11 +33,12 @@ What is kept, and for how long (the privacy impact assessment in D-189):
   fingerprint) and when it was opened are erased when it is stopped
   (`ck_direct_offer_terms_erased_only_when_stopped`; Adhi, 29 November
   2026, D-207). Every other row keeps every term;
-- the login codes sent to the number (`otp_challenge`) are kept, counted
-  by its caps, at most 24 hours after the last offer to it ends, plus the
-  hourly job's interval: the job deletes them once older than every cap's
-  24 hours, if no account holds the number and no offer to it still waits
-  (D-207, "purge after 24 h"); a number with an account is never touched.
+- the login codes sent to the number (`otp_challenge`) are counted by its
+  caps; a number's login codes are deleted once older than 24 hours, by the
+  next hourly run, or by the runs after it when more than 1,000 old codes
+  wait, unless an account holds the number, whether or not an offer to it
+  still waits (D-207, "purge after 24 h", and its addendum of 3 December
+  2026).
 
 The terms are the creator's own words, theirs to export and erased with
 their account unless they became a deal, when the memo holds them as it

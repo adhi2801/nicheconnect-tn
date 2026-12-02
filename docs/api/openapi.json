@@ -40645,7 +40645,7 @@
     },
     "/api/v1/direct-offer-link/stop": {
       "post": {
-        "description": "Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased; the codes sent to the number go within 25 hours, if no account holds it and no other offer waits for it. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.",
+        "description": "Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased. A number's login codes are deleted once older than 24 hours, by the next hourly run, or by the runs after it when more than 1,000 old codes wait, unless an account holds the number. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.",
         "operationId": "stop_offers_api_v1_direct_offer_link_stop_post",
         "parameters": [
           {
@@ -41093,7 +41093,7 @@
     },
     "/api/v1/direct-offers/{direct_offer_id}/withdraw": {
       "post": {
-        "description": "Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased; the codes sent to the number go within 25 hours, if no account holds it and no other offer waits for it, so its caps on codes still count them meanwhile.",
+        "description": "Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased. A number's login codes are deleted once older than 24 hours, by the next hourly run, or by the runs after it when more than 1,000 old codes wait, unless an account holds the number, so its caps on codes still count them meanwhile.",
         "operationId": "withdraw_direct_offer_api_v1_direct_offers__direct_offer_id__withdraw_post",
         "parameters": [
           {
