@@ -29,9 +29,9 @@ import secrets
 from sqlalchemy import Connection, text
 
 from app.core.config import APP_DATABASE_PASSWORD
+from app.db.role_names import APP_LOGIN as APP_LOGIN
+from app.db.role_names import APP_WRITER as APP_WRITER
 
-APP_WRITER = "app_writer"
-APP_LOGIN = "nicheconnect_app"
 # PostgreSQL's own default (scram_iterations).
 SCRAM_ITERATIONS = 4096
 # Letters and digits only (APP_DATABASE_PASSWORD): SASLprep leaves them

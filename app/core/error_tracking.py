@@ -33,7 +33,7 @@ No performance tracing: errors only, which keeps us inside the free plan.
 import logging
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
@@ -41,8 +41,6 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
 from sentry_sdk.types import Event, Hint
-
-from app.core.config import Settings
 
 # Replaced wherever they appear in an event, in this order. The look-behind
 # and look-ahead stop a match inside an ID: a UUID's last group is twelve
@@ -63,6 +61,25 @@ EXTRA_DENYLIST = ["phone", "otp", "code", "upi", "upi_id", "account_number", "if
 # The parts of a request event that can carry what a person typed or who
 # they are. The method, the path and the scrubbed headers stay.
 REQUEST_FIELDS_DROPPED = ("data", "cookies", "query_string", "env")
+
+
+class TrackingSettings(Protocol):
+    """The three settings error tracking reads, and no others.
+
+    The app passes its whole `Settings`; the monthly restore test passes its
+    own narrow settings (`app/db/restore_settings.py`, D-206 decision C), so
+    this module never loads the app's settings, which demand every key the
+    API holds.
+    """
+
+    @property
+    def sentry_dsn(self) -> str | None: ...
+
+    @property
+    def environment(self) -> str: ...
+
+    @property
+    def app_release(self) -> str | None: ...
 
 
 def redact(value: Any) -> Any:
@@ -96,7 +113,7 @@ def scrub_breadcrumb(crumb: dict[str, Any], hint: Hint) -> dict[str, Any]:
 
 
 def init_error_tracking(
-    settings: Settings, *, transport: Callable[..., Any] | type | None = None
+    settings: TrackingSettings, *, transport: Callable[..., Any] | type | None = None
 ) -> bool:
     """Start sending errors to Sentry if SENTRY_DSN is set. True if it started.
 
