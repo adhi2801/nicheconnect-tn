@@ -22,9 +22,10 @@ Threat model (security.md section 4, STRIDE):
   the terms, nothing else; the link's token is kept only as an HMAC; the
   number and the name are erased when the offer ends; whether a number has
   a brand account is said only after its own code was right; a stop keeps
-  no terms (D-207); the codes sent to a number no account holds are
-  deleted by the hourly job once they are older than every cap's 24 hours
-  and nothing waits for the number (D-207, "purge after 24 h").
+  no terms (D-207); a number's login codes are deleted once older than 24
+  hours, by the next hourly run, or by the runs after it when more than
+  1,000 old codes wait, unless an account holds the number (D-207, "purge
+  after 24 h", and its addendum of 3 December 2026).
 - **Denial of service**: rate limits on every route, the phone's code caps,
   10 offers a Tamil Nadu day per creator, and in any 7 days 3 from one
   creator to one number and 10 to one number from everyone (a withdrawn
@@ -68,9 +69,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, delete, exists, func, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
 from app.core.config import settings
@@ -409,29 +410,17 @@ def _end(offer: DirectOffer, status: str, now: datetime) -> None:
 
 
 def _forget_old_codes(db: Session, now: datetime) -> int:
-    """Delete login codes older than every cap's 24 hours, for numbers no
-    account holds and to which no offer still waits (D-207, "purge after
-    24 h", Adhi, 29 November 2026); return how many. Run by the hourly job,
-    never when an offer ends, so the caps on a number's codes hold exactly
-    across a withdrawal and a new offer. A number's codes are so kept at
-    most 24 hours after the last offer to it ends, plus the job's hourly
-    interval. The caller commits.
-
-    Waiting means stored as `sent`, which is exactly an offer that keeps its
-    number in clear (`ck_direct_offer_recipient_kept_only_while_waiting`),
-    so the question is asked of the number itself, in the same statement.
-    A number whose offers were erased with their creator is found the same
-    way, having no account and nothing waiting.
+    """Delete up to `JOB_BATCH` login codes older than every cap's 24 hours
+    of numbers no account holds (D-207, "purge after 24 h", Adhi, 29
+    November 2026, and its addendum of 3 December 2026: whether or not an
+    offer to the number still waits); return how many. Run by the hourly
+    job, never when an offer ends, so the caps on a number's codes hold
+    exactly across a withdrawal and a new offer. So a number's login codes
+    are deleted once older than 24 hours, by the next hourly run, or by the
+    runs after it when more than 1,000 old codes wait, unless an account
+    holds the number. The caller commits.
     """
-
-    def an_offer_still_waits(phone: InstrumentedAttribute[str]) -> ColumnElement[bool]:
-        return exists().where(
-            DirectOffer.recipient_phone == phone, DirectOffer.status == "sent"
-        )
-
-    return login.forget_old_codes_of_unheld_numbers(
-        db, now, still_needed=an_offer_still_waits, limit=JOB_BATCH
-    )
+    return login.forget_old_codes_of_unheld_numbers(db, now, limit=JOB_BATCH)
 
 
 def withdraw(db: Session, offer: DirectOffer, now: datetime) -> DirectOffer:
@@ -924,9 +913,9 @@ class JobRun:
 
 def expire_and_erase(db: Session, now: datetime) -> JobRun:
     """Empty offers whose 14 days ran out, delete those that ended without a
-    deal 30 days ago, and delete the login codes of numbers nobody holds
-    once they are older than 24 hours and nothing waits for the number
-    (`_forget_old_codes`). Commits; safe to run twice.
+    deal 30 days ago, and delete up to 1,000 login codes of numbers nobody
+    holds once they are older than 24 hours (`_forget_old_codes`). Commits;
+    safe to run twice.
 
     An expired offer's number and name are erased in the statement that
     marks it expired. An offer an acceptance holds is skipped (SKIP

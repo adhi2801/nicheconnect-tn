@@ -7,13 +7,11 @@ from an injectable clock so expiry and limits are testable.
 import logging
 import math
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NoReturn, cast
 
 from sqlalchemy import (
-    ColumnElement,
     CursorResult,
     delete,
     exists,
@@ -23,7 +21,7 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import Session
 
 from app.modules.auth import agent_tokens, phone_changes, sides
 from app.modules.auth import attribution_service as attribution
@@ -210,22 +208,20 @@ def request_otp(db: Session, phone: str, now: datetime) -> PendingOtp:
     return PendingOtp(phone=phone, code=code, expires_at=challenge.expires_at)
 
 
-def forget_old_codes_of_unheld_numbers(
-    db: Session,
-    now: datetime,
-    *,
-    still_needed: Callable[[InstrumentedAttribute[str]], ColumnElement[bool]],
-    limit: int,
-) -> int:
+def forget_old_codes_of_unheld_numbers(db: Session, now: datetime, *, limit: int) -> int:
     """Delete up to `limit` login codes older than every cap's window
-    (`CODES_COUNTED_FOR`), kept for numbers no account holds, where
-    `still_needed(number)` is false; return how many. The caller commits.
+    (`CODES_COUNTED_FOR`, 24 hours) of numbers no account holds, oldest
+    first; return how many. The caller commits.
 
     A code that old is counted by no cap on sending or guessing, and was
     good for 5 minutes, so for a number no account holds it has no purpose
-    left (D-207, "purge after 24 h"). A code inside the window is never
-    touched, so every cap holds exactly; nor is any code of a number an
-    account holds, since those are its own login's. Each row is asked both
+    left (D-207, "purge after 24 h"), whether or not an offer to the number
+    still waits (D-207, 3 December 2026). A code inside the window is never
+    touched, so every cap holds exactly. Codes of a number an account holds
+    are its own login's and are left alone, with one edge: an account
+    created for the number while this statement runs, not yet committed
+    when it looks, does not stop it, so that number can lose codes older
+    than 24 hours, which count for nothing. Each row is asked both
     conditions inside the one statement that deletes it; rows another
     transaction holds are skipped, for the next run. It takes no phone
     lock, so it may run after row locks the login's lock order puts last.
@@ -235,7 +231,6 @@ def forget_old_codes_of_unheld_numbers(
         .where(
             OtpChallenge.created_at <= now - CODES_COUNTED_FOR,
             ~exists().where(Account.phone == OtpChallenge.phone),
-            ~still_needed(OtpChallenge.phone),
         )
         .order_by(OtpChallenge.created_at)
         .limit(limit)

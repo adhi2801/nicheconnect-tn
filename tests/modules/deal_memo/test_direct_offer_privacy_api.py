@@ -8,8 +8,8 @@ erased with the account; one that did stays, as the deal's history, its
 number and name already gone; nobody else's offer is touched. A stopped
 offer keeps none of its terms (D-207). The login codes sent to a number no
 account holds stay, counted by its caps, until the hourly job finds them
-older than 24 hours with nothing waiting for the number (D-207, "purge
-after 24 h"), however its offers ended.
+older than 24 hours (D-207, "purge after 24 h"), however its offers ended
+and whether or not another still waits (its addendum of 3 December 2026).
 """
 
 from collections.abc import Iterator
@@ -269,29 +269,31 @@ def test_a_number_s_codes_stay_when_its_offer_ends_and_go_after_24_hours(
     assert codes_for(db, signing_up) == 1
 
 
-def test_the_job_keeps_old_codes_while_another_offer_to_the_number_waits(
+def test_the_job_deletes_old_codes_even_while_another_offer_to_the_number_waits(
     client, db, clock, on, sender
 ):
-    """Another creator's offer to the number still waits: its holder may ask
-    for the code, so the number's old codes stay until that one ends too."""
+    """Another creator's offer to the number still waits, but a code past
+    every cap's 24 hours counts for nothing, so the job deletes it anyway
+    (D-207, addendum of 3 December 2026). A code inside the window stays,
+    so the waiting offer's holder still meets the number's caps."""
     creator, other_creator = creator_user(db, clock), creator_user(db, clock)
     phone = fake_phone()
     offer = sent(client, creator, phone)
     waiting = sent(client, other_creator, phone)
     code_for(client, sender, offer["link_token"], phone)
-    asked_at = clock.now
+    old_at = clock.now
     end("withdraw", client, db, clock, creator, offer)
+    clock.advance(timedelta(hours=23))
+    code_for(client, sender, waiting["link_token"], phone)
+    recent_at = clock.now
 
-    job_at(db, asked_at + PAST_THE_WINDOW)
+    assert job_at(db, old_at + PAST_THE_WINDOW) >= 1
 
-    assert codes_for(db, phone) == 1
-    clock.now = asked_at + PAST_THE_WINDOW
-    withdrawn = client.post(
-        f"{OFFERS_URL}/{waiting['id']}/withdraw", headers=other_creator.headers
-    )
-    assert withdrawn.status_code == 200, withdrawn.text
-    job_at(db, clock.now)
-    assert codes_for(db, phone) == 0
+    kept = db.scalars(
+        select(OtpChallenge.created_at).where(OtpChallenge.phone == phone)
+    ).all()
+    assert kept == [recent_at]
+    assert db.get_one(DirectOffer, waiting["id"]).status == "sent"
 
 
 def test_the_job_never_touches_the_codes_of_a_number_an_account_holds(
