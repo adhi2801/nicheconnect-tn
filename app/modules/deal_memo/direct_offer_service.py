@@ -23,7 +23,8 @@ Threat model (security.md section 4, STRIDE):
   number and the name are erased when the offer ends; whether a number has
   a brand account is said only after its own code was right; a stop keeps
   no terms (D-207); the codes sent to a number no account holds are
-  deleted once nothing waits for it (D-207).
+  deleted by the hourly job once they are older than every cap's 24 hours
+  and nothing waits for the number (D-207, "purge after 24 h").
 - **Denial of service**: rate limits on every route, the phone's code caps,
   10 offers a Tamil Nadu day per creator, and in any 7 days 3 from one
   creator to one number and 10 to one number from everyone (a withdrawn
@@ -57,8 +58,8 @@ of them only ever in one statement, oldest id first:
 
 Nothing takes the number's lock and then waits for the brand's phone, or an
 offer's row and then any other lock, so none of them waits in a circle.
-Deleting a number's codes once an offer ends (D-207) takes no lock beyond
-the rows it deletes. Every refusal after a lock rolls back before it raises.
+The hourly job's deletion of old codes (D-207) takes no lock beyond the
+rows it deletes, skipping any held. Every refusal after a lock rolls back before it raises.
 """
 
 import logging
@@ -407,15 +408,20 @@ def _end(offer: DirectOffer, status: str, now: datetime) -> None:
     offer.updated_at = now
 
 
-def _forget_codes(db: Session, phones: list[str]) -> None:
-    """Delete the login codes sent to numbers whose offers just ended, where
-    no account holds the number and no other offer to it still waits
-    (D-207, "purge on end"). The caller has ended the offers in this
-    transaction, so they no longer count as waiting; the caller commits.
+def _forget_old_codes(db: Session, now: datetime) -> int:
+    """Delete login codes older than every cap's 24 hours, for numbers no
+    account holds and to which no offer still waits (D-207, "purge after
+    24 h", Adhi, 29 November 2026); return how many. Run by the hourly job,
+    never when an offer ends, so the caps on a number's codes hold exactly
+    across a withdrawal and a new offer. A number's codes are so kept at
+    most 24 hours after the last offer to it ends, plus the job's hourly
+    interval. The caller commits.
 
     Waiting means stored as `sent`, which is exactly an offer that keeps its
     number in clear (`ck_direct_offer_recipient_kept_only_while_waiting`),
     so the question is asked of the number itself, in the same statement.
+    A number whose offers were erased with their creator is found the same
+    way, having no account and nothing waiting.
     """
 
     def an_offer_still_waits(phone: InstrumentedAttribute[str]) -> ColumnElement[bool]:
@@ -423,20 +429,21 @@ def _forget_codes(db: Session, phones: list[str]) -> None:
             DirectOffer.recipient_phone == phone, DirectOffer.status == "sent"
         )
 
-    login.forget_codes_of_unheld_numbers(db, phones, still_needed=an_offer_still_waits)
+    return login.forget_old_codes_of_unheld_numbers(
+        db, now, still_needed=an_offer_still_waits, limit=JOB_BATCH
+    )
 
 
 def withdraw(db: Session, offer: DirectOffer, now: datetime) -> DirectOffer:
     """Take back an offer still waiting. Locked first, so an acceptance at the
     same moment lands wholly before (and this is refused) or after (and it
-    finds the offer withdrawn). The number's codes go with it, if nothing
-    else waits for the number (`_forget_codes`). Raises the ended errors,
-    and DirectOfferNotFound if it was deleted meanwhile."""
+    finds the offer withdrawn). The number's codes stay, counted by its
+    caps, until the hourly job finds them older than 24 hours
+    (`_forget_old_codes`). Raises the ended errors, and DirectOfferNotFound
+    if it was deleted meanwhile."""
     _lock(db, offer)
     _ensure_waiting(db, offer, now)
-    phone = cast("str", offer.recipient_phone)
     _end(offer, "withdrawn", now)
-    _forget_codes(db, [phone])
     db.commit()
     db.refresh(offer)
     return offer
@@ -621,8 +628,8 @@ def stop(db: Session, token: str, now: datetime) -> None:
     holder's protection, not the creator's offer. Other creators' offers to
     the number, and this creator's accepted or withdrawn ones, are
     untouched: the block is this creator's (D-189), and only a waiting
-    offer is ended by it. The number's codes go with the offers it ends, if
-    nothing else waits for the number (`_forget_codes`).
+    offer is ended by it. The number's codes stay until the hourly job finds
+    them older than 24 hours (`_forget_old_codes`).
 
     The tapped offer's creator and number are read first without a lock
     (neither ever changes), then the number's lock is taken, the one every
@@ -674,11 +681,9 @@ def stop(db: Session, token: str, now: datetime) -> None:
     if offer.status == "accepted":
         db.rollback()
         raise DirectOfferAlreadyAccepted()
-    ending = [each for each in locked if each.status != "stopped"]
-    phones = [each.recipient_phone for each in ending if each.recipient_phone]
-    for each in ending:
-        _stop_one(each, now)
-    _forget_codes(db, phones)
+    for each in locked:
+        if each.status != "stopped":
+            _stop_one(each, now)
     db.commit()
 
 
@@ -914,20 +919,22 @@ def _make_deal(
 class JobRun:
     expired: int
     deleted: int
+    codes_deleted: int
 
 
 def expire_and_erase(db: Session, now: datetime) -> JobRun:
-    """Empty offers whose 14 days ran out, and delete those that ended without
-    a deal 30 days ago. Commits; safe to run twice.
+    """Empty offers whose 14 days ran out, delete those that ended without a
+    deal 30 days ago, and delete the login codes of numbers nobody holds
+    once they are older than 24 hours and nothing waits for the number
+    (`_forget_old_codes`). Commits; safe to run twice.
 
     An expired offer's number and name are erased in the statement that
-    marks it expired, and the number's codes with them, if nothing else
-    waits for the number (`_forget_codes`). An offer an acceptance holds is
-    skipped (SKIP LOCKED), and found accepted by the next run. Stopped
-    offers stay: each is the block its number's holder asked for.
+    marks it expired. An offer an acceptance holds is skipped (SKIP
+    LOCKED), and found accepted by the next run. Stopped offers stay: each
+    is the block its number's holder asked for.
     """
-    ran_out = db.execute(
-        select(DirectOffer.id, DirectOffer.recipient_phone)
+    ran_out = db.scalars(
+        select(DirectOffer.id)
         .where(DirectOffer.status == "sent", DirectOffer.expires_at <= now)
         .order_by(DirectOffer.id)
         .limit(JOB_BATCH)
@@ -936,7 +943,7 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
     if ran_out:
         db.execute(
             update(DirectOffer)
-            .where(DirectOffer.id.in_([row[0] for row in ran_out]))
+            .where(DirectOffer.id.in_(ran_out))
             .values(
                 status="expired",
                 ended_at=DirectOffer.expires_at,
@@ -945,7 +952,6 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
                 updated_at=now,
             )
         )
-        _forget_codes(db, [row[1] for row in ran_out if row[1] is not None])
     old = db.scalars(
         select(DirectOffer.id)
         .where(
@@ -958,10 +964,16 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
     ).all()
     if old:
         db.execute(delete(DirectOffer).where(DirectOffer.id.in_(old)))
+    codes = _forget_old_codes(db, now)
     db.commit()
     # Counts only: an offer's number or name never reaches a log line.
-    logger.info("direct_offers.run expired=%d deleted=%d", len(ran_out), len(old))
-    return JobRun(expired=len(ran_out), deleted=len(old))
+    logger.info(
+        "direct_offers.run expired=%d deleted=%d codes_deleted=%d",
+        len(ran_out),
+        len(old),
+        codes,
+    )
+    return JobRun(expired=len(ran_out), deleted=len(old), codes_deleted=codes)
 
 
 def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
@@ -970,22 +982,19 @@ def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
     The erasure holds the creator's row, which every acceptance reads under
     a lock first, so none lands meanwhile. The offers are locked first,
     oldest id first, as "stop these" locks them, so the two wait one for
-    the other and never each for the other (D-207); then deleted, and the
-    codes sent to the numbers of those still waiting with them, where
-    nothing else waits for the number (`_forget_codes`). Offers that became
-    deals stay, their number and name already erased, as deal history.
-    Never commits.
+    the other and never each for the other (D-207); then deleted. Their
+    numbers' codes stay until the hourly job finds them older than 24 hours
+    (`_forget_old_codes`). Offers that became deals stay, their number and
+    name already erased, as deal history. Never commits.
     """
-    erased = db.execute(
-        select(DirectOffer.id, DirectOffer.recipient_phone)
+    erased = db.scalars(
+        select(DirectOffer.id)
         .where(DirectOffer.creator_id == creator_id, DirectOffer.status != "accepted")
         .order_by(DirectOffer.id)
         .with_for_update()
     ).all()
-    if not erased:
-        return
-    db.execute(delete(DirectOffer).where(DirectOffer.id.in_([row[0] for row in erased])))
-    _forget_codes(db, [row[1] for row in erased if row[1] is not None])
+    if erased:
+        db.execute(delete(DirectOffer).where(DirectOffer.id.in_(erased)))
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:

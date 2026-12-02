@@ -7,7 +7,9 @@ nobody's. A departing creator's offers that never became a deal are
 erased with the account; one that did stays, as the deal's history, its
 number and name already gone; nobody else's offer is touched. A stopped
 offer keeps none of its terms (D-207). The login codes sent to a number no
-account holds go when its last waiting offer ends, however it ends (D-207).
+account holds stay, counted by its caps, until the hourly job finds them
+older than 24 hours with nothing waiting for the number (D-207, "purge
+after 24 h"), however its offers ended.
 """
 
 from collections.abc import Iterator
@@ -21,12 +23,14 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
+from app.modules.auth.service import CODES_COUNTED_FOR
 from app.modules.deal_memo import direct_offer_service as offers
 from app.modules.deal_memo.direct_offer_models import DIRECT_OFFER_LIFETIME, DirectOffer
 from app.modules.me import export_service
 from app.modules.me.account_deletion_registry import KEPT
 from tests.deal_flow import brand_user, creator_user
 from tests.direct_offers import (
+    CODE_URL,
     OFFERS_URL,
     STOP_URL,
     accept,
@@ -190,9 +194,12 @@ def test_a_stopped_offer_is_exported_with_none_of_its_terms(client, db, clock, o
     assert "terms_sha256" in erased and "content_due_on" in erased
 
 
-# --- the number's codes, once its offers end (D-207, "purge on end") -------------
+# --- the number's codes: purged after 24 hours (D-207, "purge after 24 h") -------
 
 ENDINGS = ["withdraw", "stop", "expire", "erase"]
+# Just past and just inside every cap's window (auth.service.CODES_COUNTED_FOR).
+PAST_THE_WINDOW = CODES_COUNTED_FOR + timedelta(minutes=1)
+INSIDE_THE_WINDOW = CODES_COUNTED_FOR - timedelta(minutes=1)
 
 
 def end(kind: str, client, db, clock, creator, offer: dict) -> None:
@@ -219,70 +226,106 @@ def codes_for(db, phone: str) -> int:
     )
 
 
+def job_at(db, at) -> int:
+    """One run of the hourly job at `at`; how many codes it deleted."""
+    return offers.expire_and_erase(db, at).codes_deleted
+
+
 @pytest.mark.parametrize("ending", ENDINGS)
-def test_the_codes_of_a_number_nobody_holds_go_when_its_offer_ends(
+def test_a_number_s_codes_stay_when_its_offer_ends_and_go_after_24_hours(
     client, db, clock, on, sender, ending
 ):
-    creator, bystander = creator_user(db, clock), creator_user(db, clock)
-    phone, elsewhere, signing_up = fake_phone(), fake_phone(), fake_phone()
+    """However the offer ends, its number's code stays, still counted by the
+    caps; the job keeps it while it is inside every cap's 24 hours and
+    deletes it once past them. Someone signing up meanwhile, a code for a
+    number with no account and no offer made inside the window, keeps it."""
+    creator = creator_user(db, clock)
+    phone, signing_up = fake_phone(), fake_phone()
+    sent_at = clock.now
     offer = sent(client, creator, phone)
+    if ending == "expire":
+        # Asked an hour before it runs out, so the expiry's own run of the
+        # job finds the code inside the window.
+        clock.advance(DIRECT_OFFER_LIFETIME - timedelta(hours=1))
     code_for(client, sender, offer["link_token"], phone)
-    # Someone signing up: a login code for a number with no account and no
-    # offer, which no offer's ending may take.
+    asked_at = clock.now
+
+    if ending == "expire":
+        assert offers.expire_and_erase(db, sent_at + DIRECT_OFFER_LIFETIME).expired
+    else:
+        end(ending, client, db, clock, creator, offer)
+
+    assert codes_for(db, phone) == 1
+    clock.now = asked_at + PAST_THE_WINDOW - timedelta(minutes=5)
     asked = client.post("/api/v1/auth/otp/request", json={"phone": signing_up})
     assert asked.status_code == 202, asked.text
-    # A day later, so the expiry that ends the first leaves this one waiting.
-    clock.advance(timedelta(days=1))
-    other = sent(client, bystander, elsewhere)
-    code_for(client, sender, other["link_token"], elsewhere)
-    clock.advance(-timedelta(days=1))
+    job_at(db, asked_at + INSIDE_THE_WINDOW)
     assert codes_for(db, phone) == 1
-
-    end(ending, client, db, clock, creator, offer)
-
+    assert job_at(db, asked_at + PAST_THE_WINDOW) >= 1
     assert codes_for(db, phone) == 0
-    # Another number's codes are not touched, whether or not an offer waits.
-    assert codes_for(db, elsewhere) == 1
     assert codes_for(db, signing_up) == 1
 
 
-@pytest.mark.parametrize("ending", ENDINGS)
-def test_the_codes_stay_while_another_offer_to_the_number_waits(
-    client, db, clock, on, sender, ending
+def test_the_job_keeps_old_codes_while_another_offer_to_the_number_waits(
+    client, db, clock, on, sender
 ):
-    """Another creator's offer to the same number still waits (sent a day
-    later, so the expiry that ends the first leaves it): its holder may
-    still need the code. Once that one ends too, the codes go."""
+    """Another creator's offer to the number still waits: its holder may ask
+    for the code, so the number's old codes stay until that one ends too."""
     creator, other_creator = creator_user(db, clock), creator_user(db, clock)
     phone = fake_phone()
     offer = sent(client, creator, phone)
-    clock.advance(timedelta(days=1))
     waiting = sent(client, other_creator, phone)
     code_for(client, sender, offer["link_token"], phone)
-    clock.advance(-timedelta(days=1))
+    asked_at = clock.now
+    end("withdraw", client, db, clock, creator, offer)
 
-    end(ending, client, db, clock, creator, offer)
+    job_at(db, asked_at + PAST_THE_WINDOW)
 
     assert codes_for(db, phone) == 1
-    clock.advance(timedelta(days=1))
+    clock.now = asked_at + PAST_THE_WINDOW
     withdrawn = client.post(
         f"{OFFERS_URL}/{waiting['id']}/withdraw", headers=other_creator.headers
     )
     assert withdrawn.status_code == 200, withdrawn.text
+    job_at(db, clock.now)
     assert codes_for(db, phone) == 0
 
 
-@pytest.mark.parametrize("ending", ENDINGS)
-def test_the_codes_of_a_number_an_account_holds_are_never_touched(
-    client, db, clock, on, sender, ending
+def test_the_job_never_touches_the_codes_of_a_number_an_account_holds(
+    client, db, clock, on, sender
 ):
     creator, brand = creator_user(db, clock), brand_user(db, clock)
     phone = phone_of(db, brand)
     offer = sent(client, creator, phone)
     code_for(client, sender, offer["link_token"], phone)
+    asked_at = clock.now
+    end("withdraw", client, db, clock, creator, offer)
     before = codes_for(db, phone)
     assert before >= 1
 
-    end(ending, client, db, clock, creator, offer)
+    job_at(db, asked_at + PAST_THE_WINDOW)
 
     assert codes_for(db, phone) == before
+
+
+def test_withdrawing_and_sending_again_never_resets_the_number_s_caps(
+    client, db, clock, on, sender, unlimited
+):
+    """The abuse an immediate purge allowed: a creator holding the links,
+    withdrawing and sending again, asking three codes each time, ten minutes
+    apart. The number's own 10 codes a day still hold across every offer,
+    since a withdrawal deletes none of them (D-207)."""
+    creator = creator_user(db, clock)
+    phone = fake_phone()
+    answers = []
+    for _ in range(4):
+        offer = sent(client, creator, phone)
+        for _ in range(3):
+            answers.append(
+                client.post(CODE_URL, headers=link(offer["link_token"])).status_code
+            )
+        end("withdraw", client, db, clock, creator, offer)
+        clock.advance(timedelta(minutes=11))
+
+    assert answers == [202] * 10 + [429, 429]
+    assert len([code for code in sender.sent if code.phone == phone]) == 10

@@ -130,12 +130,14 @@ def test_the_scheduled_run_does_the_work_once_per_call(monkeypatch):
 
     def work(db, now):
         seen.append(now)
-        return offers.JobRun(expired=0, deleted=0)
+        return offers.JobRun(expired=0, deleted=0, codes_deleted=0)
 
     monkeypatch.setattr(offers, "expire_and_erase", work)
     at = datetime(2020, 1, 1, tzinfo=UTC)
 
-    assert direct_offer_jobs.run(at) == offers.JobRun(expired=0, deleted=0)
+    assert direct_offer_jobs.run(at) == offers.JobRun(
+        expired=0, deleted=0, codes_deleted=0
+    )
     assert seen == [at]
 
 

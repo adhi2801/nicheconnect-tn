@@ -7,7 +7,7 @@ from an injectable clock so expiry and limits are testable.
 import logging
 import math
 import uuid
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NoReturn, cast
@@ -71,6 +71,9 @@ OTP_SEND_LIMITS: tuple[tuple[timedelta, int], ...] = (
     (timedelta(minutes=10), 3),
     (timedelta(days=1), 10),
 )
+# How long a login code is counted by any cap: the longest window above.
+# Older, a code counts for nothing (forget_old_codes_of_unheld_numbers).
+CODES_COUNTED_FOR = max(VERIFY_ATTEMPT_WINDOW, *(window for window, _ in OTP_SEND_LIMITS))
 
 
 @dataclass(frozen=True)
@@ -207,32 +210,43 @@ def request_otp(db: Session, phone: str, now: datetime) -> PendingOtp:
     return PendingOtp(phone=phone, code=code, expires_at=challenge.expires_at)
 
 
-def forget_codes_of_unheld_numbers(
+def forget_old_codes_of_unheld_numbers(
     db: Session,
-    phones: Collection[str],
+    now: datetime,
     *,
     still_needed: Callable[[InstrumentedAttribute[str]], ColumnElement[bool]],
-) -> None:
-    """Delete every login code kept for these numbers, where no account holds
-    the number and `still_needed(number)` is false. The caller commits.
+    limit: int,
+) -> int:
+    """Delete up to `limit` login codes older than every cap's window
+    (`CODES_COUNTED_FOR`), kept for numbers no account holds, where
+    `still_needed(number)` is false; return how many. The caller commits.
 
-    For a number that was never a user's (a direct offer's, D-207): once
-    nothing waits for it, its codes have no purpose left. A number an
-    account holds is never touched, since its codes are its own login's and
-    carry its caps on sending and guessing. One statement, both conditions
-    asked of each row inside it; it takes no phone lock, so it may follow
-    row locks the login's lock order puts last. A code being made for the
-    number at the same moment is not yet visible to it and survives.
+    A code that old is counted by no cap on sending or guessing, and was
+    good for 5 minutes, so for a number no account holds it has no purpose
+    left (D-207, "purge after 24 h"). A code inside the window is never
+    touched, so every cap holds exactly; nor is any code of a number an
+    account holds, since those are its own login's. Each row is asked both
+    conditions inside the one statement that deletes it; rows another
+    transaction holds are skipped, for the next run. It takes no phone
+    lock, so it may run after row locks the login's lock order puts last.
     """
-    if not phones:
-        return
-    db.execute(
-        delete(OtpChallenge).where(
-            OtpChallenge.phone.in_(sorted(set(phones))),
+    old = (
+        select(OtpChallenge.id)
+        .where(
+            OtpChallenge.created_at <= now - CODES_COUNTED_FOR,
             ~exists().where(Account.phone == OtpChallenge.phone),
             ~still_needed(OtpChallenge.phone),
         )
+        .order_by(OtpChallenge.created_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
     )
+    deleted = cast(
+        "CursorResult[Any]",
+        db.execute(delete(OtpChallenge).where(OtpChallenge.id.in_(old))),
+    ).rowcount
+    return deleted
 
 
 def deliver_otp(sender: OtpSender, pending: PendingOtp) -> None:
