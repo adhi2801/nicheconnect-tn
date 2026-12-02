@@ -23,8 +23,8 @@ Threat model (security.md section 4, STRIDE):
   number and the name are erased when the offer ends; whether a number has
   a brand account is said only after its own code was right; a stop keeps
   no terms (D-207); a number's login codes are deleted once older than 24
-  hours, by the next hourly run, or by the runs after it when more than
-  1,000 old codes wait, unless an account holds the number (D-207, "purge
+  hours, by the first hourly run that completes after that (up to 1,000 a
+  run, oldest first), unless an account holds the number (D-207, "purge
   after 24 h", and its addendum of 3 December 2026).
 - **Denial of service**: rate limits on every route, the phone's code caps,
   10 offers a Tamil Nadu day per creator, and in any 7 days 3 from one
@@ -416,9 +416,9 @@ def _forget_old_codes(db: Session, now: datetime) -> int:
     offer to the number still waits); return how many. Run by the hourly
     job, never when an offer ends, so the caps on a number's codes hold
     exactly across a withdrawal and a new offer. So a number's login codes
-    are deleted once older than 24 hours, by the next hourly run, or by the
-    runs after it when more than 1,000 old codes wait, unless an account
-    holds the number. The caller commits.
+    are deleted once older than 24 hours, by the first hourly run that
+    completes after that (up to 1,000 a run, oldest first), unless an
+    account holds the number. The caller commits.
     """
     return login.forget_old_codes_of_unheld_numbers(db, now, limit=JOB_BATCH)
 
