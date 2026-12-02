@@ -1,5 +1,7 @@
 # Daily Engineering Report: 2026-09-17 (session 2)
 
+**Status, 3 December 2026:** its branch reached `main` in pull request #7 (merge `0b17a1e`, 17 September 2026). Since then codes go by WhatsApp through MSG91 once its account exists (D-058), passkeys were added (D-113), and a login lasts 30 days from when it was proven (D-174). Capability C1 was audited on 6 November 2026.
+
 **Status, checked 6 November 2026:** a record of that day, kept as written. The branch it reports reached `main`, and the work has been built on since; what is true today is `docs/BACKEND_COMPLETE.md` (and section 2a for every built capability). Numbers, names and plans below are as they stood then.
 
 **Branch:** `feature/otp-login` (built on `feature/creator-model`)  ·  **Author:** Adhi  ·  **Pushed:** Yes  ·  **PR:** not opened. [Open it](https://github.com/adhi2801/nicheconnect-tn/compare/feature/otp-login?expand=1) after the `feature/creator-model` PR is merged.

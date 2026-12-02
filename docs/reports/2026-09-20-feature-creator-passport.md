@@ -1,5 +1,7 @@
 # Daily Engineering Report: 2026-09-20
 
+**Status, 3 December 2026:** its branch's commits reached `main` in pull request #14's merge (`871dbf8`, 22 September 2026). The Passport is `app/modules/passport/public_router.py`; the publish switch it asked for was built as D-036, and the export became a background job downloaded once (D-111). Capability C7 was audited on 7 November 2026.
+
 **Status, checked 6 November 2026:** a record of that day, kept as written. The branch it reports reached `main`, and the work has been built on since; what is true today is `docs/BACKEND_COMPLETE.md` (and section 2a for every built capability). Numbers, names and plans below are as they stood then.
 
 **Branch:** `feature/creator-passport`  ·  **Author:** Adhi  ·  **Pushed:** Yes  ·  **PR:** not opened — https://github.com/adhi2801/nicheconnect-tn/compare/feature/creator-passport?expand=1

@@ -1,5 +1,7 @@
 # Daily Engineering Report: 2026-09-22
 
+**Status, 3 December 2026:** its branch reached `main` in pull request #14 (merge `871dbf8`, 22 September 2026). The allow-list is `app/core/cors.py` (D-044); the notice for Erode Harish it mentions closed on 23 September (D-051) and is kept in `docs/reports/2026-09-23-closed-notice.md`.
+
 **Status, checked 6 November 2026:** a record of that day, kept as written. The branch it reports reached `main`, and the work has been built on since; what is true today is `docs/BACKEND_COMPLETE.md` (and section 2a for every built capability). Numbers, names and plans below are as they stood then.
 
 **Branch:** `chore/cors-and-docs`  ·  **Author:** Adhi  ·  **Pushed:** Yes  ·  **PR:** not opened. Open it with base `feature/attention`: [compare](https://github.com/adhi2801/nicheconnect-tn/compare/feature/attention...chore/cors-and-docs?expand=1)

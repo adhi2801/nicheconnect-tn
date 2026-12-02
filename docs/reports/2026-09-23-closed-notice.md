@@ -1,5 +1,7 @@
 # The closed notice, 21 to 23 September 2026
 
+**Status, 3 December 2026:** what became of its points: the migrations under review reached `main` in pull request #14's merge (`871dbf8`, 22 September 2026); rate card decision 1 became D-055, with Erode Harish's approval relayed as D-069; the baseline branches merged in pull request #27 (`66ff744`); uv and Python 3.14 were built as D-072; English only is D-054; the rename to Colyv is still owed (item 4 in `docs/BACKEND_COMPLETE.md`).
+
 **Status, checked 6 November 2026:** closed on 23 September 2026 (CLAUDE.md section 0, D-051); kept as the record of what was settled.
 
 Moved out of `CLAUDE.md` on 12 October 2026 (D-098): it was closed on 23 September and kept as a record, but `CLAUDE.md` is read at the start of every session, and a settled notice there is noise. The text is unchanged below. Some of it is out of date by design: `requirements.txt` gave way to uv and `pyproject.toml` on 1 October (D-072).
