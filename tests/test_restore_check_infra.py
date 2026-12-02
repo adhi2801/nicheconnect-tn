@@ -11,9 +11,12 @@ may remove a database. Read from the .tf files themselves:
   copy needs that name and that tag; no other file grants any RDS action,
   and none anywhere grants `*` or uses NotAction;
 - the role has no other policy, inline or managed;
-- the task is given only the settings and secrets the app needs to start
-  for it, and the app starts in production with exactly those (a real
-  process, no .env), loading none of the app's modules.
+- the task is given only its own settings and one secret, DATABASE_URL
+  (decision C), and starts in production with exactly those (a real
+  process, no .env), never loading the app's settings or any module;
+- both runs, the monthly test and the sweep four hours later (decision A),
+  are one container with their own command, a 120-second stop timeout;
+- the Sentry address is required, so an empty one fails the plan (decision B).
 """
 
 import os
@@ -22,19 +25,27 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 INFRA = ROOT / "infra" / "modules" / "app"
 RESTORE_CHECK = (INFRA / "restore_check.tf").read_text(encoding="utf-8")
-COPIES = (
-    '"arn:aws:rds:${data.aws_region.current.region}:'
-    '${data.aws_caller_identity.current.account_id}:db:${local.name}-restore-check-*"'
-)
+ACCOUNT = "arn:aws:rds:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
+COPIES = f'"{ACCOUNT}:db:${{local.name}}-restore-check-*"'
+# The engine's defaults a restore given neither group is authorised against.
+PARAMETER_GROUP = f'"{ACCOUNT}:pg:default.postgres18"'
+OPTION_GROUP = f'"{ACCOUNT}:og:default:postgres-18"'
 # Every statement in restore_check.tf: its actions (lower case), resources
 # and condition, each exactly. A statement added, removed or widened fails.
 STATEMENTS = {
     "RestoreFromThisEnvironmentOnly": (
         {"rds:restoredbinstancetopointintime"},
-        ["aws_db_instance.main.arn", "aws_db_subnet_group.main.arn"],
+        [
+            "aws_db_instance.main.arn",
+            "aws_db_subnet_group.main.arn",
+            "local.restore_check_parameter_group",
+            "local.restore_check_option_group",
+        ],
         None,
     ),
     "MakeOnlyTaggedCopies": (
@@ -57,6 +68,8 @@ SCHEDULER = [
         [
             "aws_ecs_task_definition.restore_check.arn_without_revision",
             '"${aws_ecs_task_definition.restore_check.arn_without_revision}:*"',
+            "aws_ecs_task_definition.restore_check_sweep.arn_without_revision",
+            '"${aws_ecs_task_definition.restore_check_sweep.arn_without_revision}:*"',
         ],
     ),
     (
@@ -64,8 +77,8 @@ SCHEDULER = [
         ["aws_iam_role.execution.arn", "aws_iam_role.restore_check.arn"],
     ),
 ]
-# What Settings refuses to start without in production, and nothing more.
-SECRETS = ["DATABASE_URL", "REDIS_URL", "SECRET_KEY", "OTP_HASH_KEY", "SECOND_FACTOR_KEY"]
+# The one secret the task's own settings read (decision C).
+SECRETS = ["DATABASE_URL"]
 ENVIRONMENT = [
     "ENVIRONMENT",
     "LOG_FORMAT",
@@ -175,9 +188,15 @@ def every_tf() -> dict[str, str]:
     return found
 
 
-def container(task: str) -> str:
-    definition = resource("aws_ecs_task_definition", task)
-    listed = value(definition, "container_definitions")
+def locals_block() -> str:
+    found = re.search(r"^locals \{", RESTORE_CHECK, re.MULTILINE)
+    assert found is not None
+    return RESTORE_CHECK[found.end() - 1 : closing(RESTORE_CHECK, found.end() - 1)]
+
+
+def container() -> str:
+    """The one container both task definitions run (`local.restore_check_container`)."""
+    listed = value(locals_block(), "restore_check_container")
     assert listed is not None
     return listed
 
@@ -191,6 +210,12 @@ def names(listed: str) -> list[str]:
 
 def test_the_copies_are_only_those_named_restore_check():
     assert f"restore_check_copies = {COPIES}" in RESTORE_CHECK
+
+
+def test_the_restore_may_use_only_the_engine_s_default_groups():
+    block = locals_block()
+    assert value(block, "restore_check_parameter_group") == PARAMETER_GROUP
+    assert value(block, "restore_check_option_group") == OPTION_GROUP
 
 
 def test_the_task_role_holds_exactly_these_statements_and_no_more():
@@ -280,8 +305,8 @@ def test_the_task_runs_under_its_own_role_and_the_api_never_holds_these_rights()
 # --- what the task is given ---------------------------------------------------------------
 
 
-def test_the_task_is_given_only_what_the_app_needs_to_start_for_it():
-    definition = container("restore_check")
+def test_the_task_is_given_only_what_its_own_settings_read():
+    definition = container()
     assert names(value(definition, "environment") or "") == ENVIRONMENT
     assert value(definition, "secrets") == "local.restore_check_secrets"
     secrets = re.search(
@@ -291,21 +316,19 @@ def test_the_task_is_given_only_what_the_app_needs_to_start_for_it():
     assert [item.strip('"') for item in items(secrets.group(1))] == SECRETS
 
 
-def test_the_app_starts_in_production_with_only_those_and_loads_no_module(tmp_path):
-    """The task's own start, in a process given nothing else: no .env, no other setting."""
-    given = {name: "x" for name in ENVIRONMENT} | {
+def test_the_task_starts_in_production_with_only_those_and_loads_no_app_settings(
+    tmp_path,
+):
+    """The task's own start, in a process given nothing else: no .env, no key, no Valkey."""
+    given = {
         "ENVIRONMENT": "production",
         "LOG_FORMAT": "json",
-        "SENTRY_DSN": "",
+        "SENTRY_DSN": "https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/1",
         "APP_RELEASE": "abc1234",
         "RESTORE_CHECK_SOURCE_DB": "nicheconnect-production",
         "RESTORE_CHECK_SUBNET_GROUP": "nicheconnect-production",
         "RESTORE_CHECK_SECURITY_GROUP": "sg-0123456789abcdef0",
         "DATABASE_URL": "postgresql+psycopg://nicheconnect_app:x@db.internal:5432/nicheconnect",
-        "REDIS_URL": "rediss://cache.internal:6379/0",
-        "SECRET_KEY": "s" * 43,
-        "OTP_HASH_KEY": "o" * 43,
-        "SECOND_FACTOR_KEY": "f" * 43,
     }
     assert set(given) == set(ENVIRONMENT) | set(SECRETS)
     system = {
@@ -318,8 +341,10 @@ def test_the_app_starts_in_production_with_only_those_and_loads_no_module(tmp_pa
             sys.executable,
             "-c",
             "import sys, app.db.restore_check as r; "
-            "loaded = [m for m in sys.modules if m.startswith('app.modules') or m == 'app.core.jobs']; "
-            "print(r.settings.environment, len(loaded))",
+            "c = r.RestoreCheckSettings(); "
+            "loaded = [m for m in sys.modules if m.startswith('app.modules')"
+            " or m in ('app.core.jobs', 'app.core.config', 'app.db.session')]; "
+            "print(c.environment, c.restore_check_source_db, len(loaded))",
         ],
         cwd=tmp_path,
         env=system | given | {"PYTHONPATH": str(ROOT)},
@@ -328,7 +353,7 @@ def test_the_app_starts_in_production_with_only_those_and_loads_no_module(tmp_pa
         check=False,
     )
     assert started.returncode == 0, started.stderr[-2000:]
-    assert started.stdout.split() == ["production", "0"]
+    assert started.stdout.split() == ["production", "nicheconnect-production", "0"]
 
 
 def test_its_three_settings_reach_this_task_only():
@@ -340,10 +365,61 @@ def test_its_three_settings_reach_this_task_only():
 
 
 def test_it_runs_monthly_and_its_results_are_kept_400_days():
-    assert 'schedule_expression          = "cron(30 2 1 * ? *)"' in RESTORE_CHECK
-    assert 'schedule_expression_timezone = "Asia/Kolkata"' in RESTORE_CHECK
-    assert "retention_in_days = 400" in RESTORE_CHECK
-    assert (
-        'command                = ["python", "-m", "app.db.restore_check"]'
-        in RESTORE_CHECK
+    schedule = resource("aws_scheduler_schedule", "restore_check")
+    assert value(schedule, "schedule_expression") == '"cron(30 2 1 * ? *)"'
+    assert (value(schedule, "schedule_expression_timezone") or "").startswith(
+        '"Asia/Kolkata"'
     )
+    assert "aws_ecs_task_definition.restore_check.arn" in schedule
+    assert "retention_in_days = 400" in RESTORE_CHECK
+
+
+def test_the_sweep_runs_four_hours_later_as_the_same_container_with_its_own_command():
+    schedule = resource("aws_scheduler_schedule", "restore_check_sweep")
+    assert value(schedule, "schedule_expression") == '"cron(30 6 1 * ? *)"'
+    assert (value(schedule, "schedule_expression_timezone") or "").startswith(
+        '"Asia/Kolkata"'
+    )
+    assert "aws_ecs_task_definition.restore_check_sweep.arn" in schedule
+    commands = {
+        "restore_check": '["python", "-m", "app.db.restore_check"]',
+        "restore_check_sweep": '["python", "-m", "app.db.restore_check", "--sweep-only"]',
+    }
+    for task, command in commands.items():
+        definition = resource("aws_ecs_task_definition", task)
+        assert value(definition, "task_role_arn") == "aws_iam_role.restore_check.arn"
+        listed = value(definition, "container_definitions") or ""
+        assert "merge(local.restore_check_container," in listed, task
+        assert flat(listed).endswith(f"command = {command} }})]"), task
+
+
+def test_ecs_gives_the_stopped_task_120_seconds_to_delete_its_copy():
+    assert value(container(), "stopTimeout") == "120"
+
+
+def test_an_empty_sentry_address_fails_the_plan():
+    """Decision B: this module builds only staging and production, where it is required."""
+    variables = (INFRA / "variables.tf").read_text(encoding="utf-8")
+    block = re.search(r'variable "sentry_dsn" \{', variables)
+    assert block is not None
+    text = variables[block.end() - 1 : closing(variables, block.end() - 1)]
+    assert value(text, "default") is None
+    validation = re.search(r"validation \{", text)
+    assert validation is not None
+    rule = text[validation.end() - 1 : closing(text, validation.end() - 1)]
+    assert (
+        'condition     = can(regex("^https://[0-9a-f]{32}@[a-z0-9.-]+/[0-9]+$",'
+        " var.sentry_dsn))"
+    ) in rule
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_neither_environment_gives_the_sentry_address_a_default(environment):
+    """Decision B: a plan without `-var sentry_dsn=...` is refused, never run with ""."""
+    main = (ROOT / "infra" / "envs" / environment / "main.tf").read_text(encoding="utf-8")
+    block = re.search(r'variable "sentry_dsn" \{', main)
+    assert block is not None
+    text = main[block.end() - 1 : closing(main, block.end() - 1)]
+    assert value(text, "type") == "string"
+    assert value(text, "default") is None
+    assert "sentry_dsn                   = var.sentry_dsn" in main

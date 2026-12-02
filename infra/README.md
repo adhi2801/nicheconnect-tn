@@ -41,11 +41,14 @@ protection and two weeks of backups.
    tofu apply
    ```
    Note the `state_bucket` it prints.
-4. **Staging**, with the git commit of the image to run and the API's name:
+4. **Staging**, with the git commit of the image to run, the API's name and
+   the Sentry project's DSN (create the Sentry project first: the plan
+   refuses to run without a DSN, since the monthly restore test's alerts and
+   the report deadline alerts would reach nobody, D-206 decision B):
    ```
    cd infra/envs/staging
    tofu init -backend-config="bucket=<state_bucket>"
-   tofu plan -var "image_tag=<commit>" -var "domain_name=<api staging name>"
+   tofu plan -var "image_tag=<commit>" -var "domain_name=<api staging name>" -var "sentry_dsn=<the project's DSN>"
    tofu apply  (same -var values)
    ```
    The first apply creates the image registries; the images are pushed to
@@ -66,7 +69,7 @@ protection and two weeks of backups.
 9. **Report deadline alerts** (item 51, D-103). The IT Rules give some
    reports 2 hours, and the warning job tells the founders through error
    tracking, so it reaches nobody until both of these are done:
-   - apply again with `-var "sentry_dsn=<the project's DSN>"`;
+   - the DSN given in step 4 (`sentry_dsn`, required since D-206);
    - in Sentry, add an issue alert: *the event's message contains*
      `report.`, *the issue is seen more than 0 times in 1 minute*, then
      *email every founder* (and later page them). Sentry's default alert
