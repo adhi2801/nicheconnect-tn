@@ -11,9 +11,12 @@
 # only these: restore from this environment's database, read any database's
 # description, make a copy only named "<name>-restore-check-*" and tagged
 # purpose=restore-check, and delete only a copy with that name and that tag.
-# The API's task role holds none of this, so the internet-facing process can
-# never delete a database. tests/test_restore_check_infra.py holds every
-# statement's whole action list, its resources and its conditions.
+# The sweep-only run has a narrower role of its own (Adhi, 3 December 2026):
+# describe, and delete a tagged copy, nothing that makes one; and it is given
+# no DATABASE_URL, since it never connects to a database. The API's task role
+# holds none of this, so the internet-facing process can never delete a
+# database. tests/test_restore_check_infra.py holds every statement's whole
+# action list, its resources and its conditions, for both roles.
 
 data "aws_caller_identity" "current" {}
 
@@ -28,12 +31,14 @@ locals {
   restore_check_parameter_group = "arn:aws:rds:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:pg:default.postgres18"
   restore_check_option_group    = "arn:aws:rds:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:og:default:postgres-18"
 
-  # The one secret the task reads (decision C): the app's own login, used
-  # read-only on production and then on the copy. None of the API's keys
-  # and no Valkey address: app/db/restore_settings.py never asks for them.
+  # The one secret the monthly restore reads (decision C): the app's own
+  # login, used read-only on production and then on the copy. None of the
+  # API's keys and no Valkey address: app/db/restore_settings.py never asks
+  # for them. The sweep-only run is given none at all.
   restore_check_secrets = [for secret in local.secrets : secret if contains(["DATABASE_URL"], secret.name)]
 
-  # The one container both runs use; each task definition adds its command.
+  # The one container both runs use; each task definition adds its command,
+  # and only the restore's adds the secret.
   restore_check_container = {
     name                   = "restore-check"
     image                  = local.image["api"]
@@ -45,7 +50,8 @@ locals {
     stopTimeout = 120
     # Only what the task's own settings read (app/db/restore_settings.py;
     # security.md section 9, least privilege): its three settings, which
-    # reach this task alone, and DATABASE_URL, its one secret.
+    # reach this task alone; DATABASE_URL is added by the restore's task
+    # definition only.
     environment = [
       { name = "ENVIRONMENT", value = var.environment },
       { name = "LOG_FORMAT", value = "json" },
@@ -55,7 +61,6 @@ locals {
       { name = "RESTORE_CHECK_SUBNET_GROUP", value = aws_db_subnet_group.main.name },
       { name = "RESTORE_CHECK_SECURITY_GROUP", value = aws_security_group.database.id },
     ]
-    secrets = local.restore_check_secrets
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -131,6 +136,40 @@ resource "aws_iam_role_policy" "restore_check" {
   })
 }
 
+resource "aws_iam_role" "restore_check_sweep" {
+  name               = "${local.name}-restore-check-sweep"
+  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+}
+
+resource "aws_iam_role_policy" "restore_check_sweep" {
+  name = "restore-check-sweep"
+  role = aws_iam_role.restore_check_sweep.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # Listing what an earlier run left behind. Describe has no write
+        # effect.
+        Sid      = "DescribeDatabases"
+        Effect   = "Allow"
+        Action   = ["rds:DescribeDBInstances"]
+        Resource = ["*"]
+      },
+      {
+        # Deleting a leftover: a scratch copy, by its name and its tag,
+        # never the source, and nothing that makes a copy.
+        Sid      = "DeleteOnlyRestoreCheckCopies"
+        Effect   = "Allow"
+        Action   = ["rds:DeleteDBInstance"]
+        Resource = [local.restore_check_copies]
+        Condition = {
+          StringEquals = { "rds:db-tag/purpose" = "restore-check" }
+        }
+      },
+    ]
+  })
+}
+
 resource "aws_ecs_task_definition" "restore_check" {
   family                   = "${local.name}-restore-check"
   requires_compatibilities = ["FARGATE"]
@@ -149,6 +188,7 @@ resource "aws_ecs_task_definition" "restore_check" {
   }
 
   container_definitions = jsonencode([merge(local.restore_check_container, {
+    secrets = local.restore_check_secrets
     command = ["python", "-m", "app.db.restore_check"]
   })])
 }
@@ -160,7 +200,7 @@ resource "aws_ecs_task_definition" "restore_check_sweep" {
   cpu                      = 256
   memory                   = 512
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.restore_check.arn
+  task_role_arn            = aws_iam_role.restore_check_sweep.arn
   runtime_platform {
     operating_system_family = "LINUX"
     cpu_architecture        = "X86_64"
@@ -189,7 +229,7 @@ resource "aws_iam_role_policy" "scheduler_run_restore_check" {
       {
         Effect   = "Allow"
         Action   = ["iam:PassRole"]
-        Resource = [aws_iam_role.execution.arn, aws_iam_role.restore_check.arn]
+        Resource = [aws_iam_role.execution.arn, aws_iam_role.restore_check.arn, aws_iam_role.restore_check_sweep.arn]
       },
     ]
   })

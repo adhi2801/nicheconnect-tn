@@ -3,17 +3,22 @@
 The task that restores and deletes databases is the one place in infra/ that
 may remove a database. Read from the .tf files themselves:
 
-- every statement in restore_check.tf, by its Sid, holds exactly its listed
-  actions (compared without case, as IAM compares them), resources and
-  conditions, and nothing else: no `*` inside an action, no NotAction;
-- deleting is granted once, to that task's role, on scratch copies named
+- every statement of both roles in restore_check.tf, by its Sid, holds
+  exactly its listed actions (compared without case, as IAM compares them),
+  resources and conditions, and nothing else: no `*` or `?` inside an
+  action, no NotAction;
+- deleting is granted twice, once to each role (the monthly test's and the
+  sweep's, Adhi, 3 December 2026), on scratch copies named
   "<name>-restore-check-*" and tagged purpose=restore-check only; making a
-  copy needs that name and that tag; no other file grants any RDS action,
-  and none anywhere grants `*` or uses NotAction;
-- the role has no other policy, inline or managed;
-- the task is given only its own settings and one secret, DATABASE_URL
-  (decision C), and starts in production with exactly those (a real
-  process, no .env), never loading the app's settings or any module;
+  copy needs that name and that tag, and the sweep's role cannot; `rds:`
+  appears, in any case, in no other .tf file at all (so no action can hide
+  in a quoted key or a local), and no file anywhere grants `*` or `?` in an
+  action or uses NotAction;
+- neither role has another policy, inline or managed;
+- the monthly test is given only its own settings and one secret,
+  DATABASE_URL (decision C), the sweep the same settings and no secret, and
+  each starts in production with exactly those (a real process, no .env),
+  never loading the app's settings or any module;
 - both runs, the monthly test and the sweep four hours later (decision A),
   are one container with their own command, a 120-second stop timeout;
 - the Sentry address is required, so an empty one fails the plan (decision B).
@@ -61,6 +66,13 @@ STATEMENTS = {
         '{ StringEquals = { "rds:db-tag/purpose" = "restore-check" } }',
     ),
 }
+# The sweep-only run's role (Adhi, 3 December 2026): list, and delete a
+# tagged copy; nothing that makes or restores one.
+SWEEP_STATEMENTS = {
+    "DescribeDatabases": STATEMENTS["DescribeDatabases"],
+    "DeleteOnlyRestoreCheckCopies": STATEMENTS["DeleteOnlyRestoreCheckCopies"],
+}
+POLICIES = {"restore_check": STATEMENTS, "restore_check_sweep": SWEEP_STATEMENTS}
 # The scheduler's statements in the same file: run this task, pass its roles.
 SCHEDULER = [
     (
@@ -74,10 +86,15 @@ SCHEDULER = [
     ),
     (
         {"iam:passrole"},
-        ["aws_iam_role.execution.arn", "aws_iam_role.restore_check.arn"],
+        [
+            "aws_iam_role.execution.arn",
+            "aws_iam_role.restore_check.arn",
+            "aws_iam_role.restore_check_sweep.arn",
+        ],
     ),
 ]
-# The one secret the task's own settings read (decision C).
+# The one secret the monthly test's settings read (decision C); the sweep
+# is given none.
 SECRETS = ["DATABASE_URL"]
 ENVIRONMENT = [
     "ENVIRONMENT",
@@ -166,9 +183,13 @@ def keys(statement: str) -> set[str]:
 
 
 def actions(text: str) -> list[str]:
-    """Every action an IAM statement or policy document in `text` names, as written."""
+    """Every action an IAM statement or policy document in `text` names, as written.
+
+    The key may be quoted (`"Action" = ...`) and written with `=` or `:`, as
+    HCL allows both in an object.
+    """
     found = []
-    for match in re.finditer(r"\b(?:Action|actions)\s*=\s*", text):
+    for match in re.finditer(r"\b(?:Action|actions)\"?\s*[=:]\s*", text):
         start = match.end()
         if text[start] == "[":
             found += [
@@ -218,16 +239,19 @@ def test_the_restore_may_use_only_the_engine_s_default_groups():
     assert value(block, "restore_check_option_group") == OPTION_GROUP
 
 
-def test_the_task_role_holds_exactly_these_statements_and_no_more():
-    policy = resource("aws_iam_role_policy", "restore_check")
+@pytest.mark.parametrize("role", sorted(POLICIES))
+def test_each_task_role_holds_exactly_its_statements_and_no_more(role):
+    wanted = POLICIES[role]
+    policy = resource("aws_iam_role_policy", role)
+    assert value(policy, "role") == f"aws_iam_role.{role}.id"
     found = statements(policy)
-    assert len(found) == len(STATEMENTS)
+    assert len(found) == len(wanted)
     seen = set()
     for statement in found:
         sid = (value(statement, "Sid") or "").strip('"')
-        assert sid in STATEMENTS, sid
+        assert sid in wanted, sid
         seen.add(sid)
-        wanted_actions, wanted_resources, wanted_condition = STATEMENTS[sid]
+        wanted_actions, wanted_resources, wanted_condition = wanted[sid]
         assert keys(statement) <= {"Sid", "Effect", "Action", "Resource", "Condition"}, (
             sid
         )
@@ -238,7 +262,15 @@ def test_the_task_role_holds_exactly_these_statements_and_no_more():
         assert items(value(statement, "Resource") or "[]") == wanted_resources, sid
         condition = value(statement, "Condition")
         assert (None if condition is None else flat(condition)) == wanted_condition, sid
-    assert seen == set(STATEMENTS)
+    assert seen == set(wanted)
+
+
+def test_the_sweep_s_role_can_make_nothing():
+    policy = resource("aws_iam_role_policy", "restore_check_sweep")
+    assert {action.lower() for action in actions(policy)} == {
+        "rds:describedbinstances",
+        "rds:deletedbinstance",
+    }
 
 
 def test_the_scheduler_may_only_run_this_task_and_pass_its_roles():
@@ -256,33 +288,79 @@ def test_the_scheduler_may_only_run_this_task_and_pass_its_roles():
 
 def test_no_action_in_this_file_has_a_wildcard_and_none_is_negated():
     written = actions(RESTORE_CHECK)
-    assert len(written) == 7
+    assert len(written) == 9
     for action in written:
-        assert "*" not in action, action
+        assert "*" not in action and "?" not in action, action
     assert not re.search(
         r"NotAction|not_actions|NotResource|not_resources", RESTORE_CHECK
+    )
+
+
+def faults(name: str, text: str) -> list[str]:
+    """What no .tf file may hold, by its name, beyond restore_check.tf's own statements.
+
+    Read from the text, not only from the actions found, so an RDS action
+    written under a quoted key, in a local, or anywhere else is still seen:
+    `rds:` in any case anywhere outside restore_check.tf; an action-shaped
+    string with IAM's `*` or `?` wildcard on its service or its name; and
+    NotAction.
+    """
+    found = []
+    if re.search(r"NotAction|not_actions", text):
+        found.append("NotAction")
+    if not name.endswith("restore_check.tf") and re.search(
+        r"\brds:", text, re.IGNORECASE
+    ):
+        found.append("rds: outside restore_check.tf")
+    for action in actions(text):
+        lowered = action.lower()
+        on_rds = lowered.startswith("rds:")
+        if lowered.startswith("*") or "?" in action or (on_rds and "*" in action):
+            found.append(f"wildcard action {action}")
+    for shaped in re.findall(r'"([A-Za-z0-9*?-]+:[A-Za-z0-9*?]*)"', text):
+        service, _, verb = shaped.lower().partition(":")
+        if "?" in shaped or (service in {"*", "rds"} and "*" in verb):
+            found.append(f"wildcard action {shaped}")
+    return found
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "fault"),
+    [
+        # An RDS action under a quoted key, written with `:` as HCL allows.
+        ("x/other.tf", '{ "Action": ["rds:DeleteDBInstance"] }', "rds: outside"),
+        ("x/other.tf", '{ "Action" = ["RDS:DeleteDBInstance"] }', "rds: outside"),
+        # An RDS action in a local, named nowhere as an action.
+        ("x/other.tf", 'locals { deletes = ["Rds:DeleteDBInstance"] }', "rds: outside"),
+        # IAM's `?` wildcard, in restore_check.tf itself and elsewhere.
+        ("x/restore_check.tf", 'Action = ["rds:Delete?BInstance"]', "wildcard"),
+        ("x/other.tf", 'Action = ["s3:GetObjec?"]', "wildcard"),
+        ("x/restore_check.tf", 'Action = ["rds:Delete*"]', "wildcard"),
+        ("x/other.tf", 'Action = ["*"]', "wildcard"),
+        ("x/other.tf", 'NotAction = ["s3:GetObject"]', "NotAction"),
+    ],
+)
+def test_the_guard_sees_an_action_however_it_is_written(name, text, fault):
+    assert any(found.startswith(fault) for found in faults(name, text)), faults(
+        name, text
     )
 
 
 def test_no_other_file_may_touch_a_database_and_nothing_grants_everything():
     deletes = 0
     for name, text in every_tf().items():
-        assert not re.search(r"NotAction|not_actions", text), name
+        assert faults(name, text) == [], name
         for action in actions(text):
-            lowered = action.lower()
-            assert lowered != "*" and not lowered.startswith("*"), (name, action)
-            if lowered.startswith("rds:"):
-                assert name.endswith("restore_check.tf"), (name, action)
-                assert "*" not in lowered, (name, action)
-            deletes += lowered.startswith("rds:delete")
-        assert not re.search(r'"rds:[^"]*\*|"\*:', text, re.IGNORECASE), name
-    assert deletes == 1
+            deletes += action.lower().startswith("rds:delete")
+    # One for the monthly test's own copy, one for the sweep's leftovers.
+    assert deletes == 2
 
 
-def test_the_role_has_no_other_policy_inline_or_managed():
-    role = resource("aws_iam_role", "restore_check")
-    assert value(role, "managed_policy_arns") is None
-    assert "inline_policy" not in role
+@pytest.mark.parametrize("role", sorted(POLICIES))
+def test_neither_role_has_another_policy_inline_or_managed(role):
+    block = resource("aws_iam_role", role)
+    assert value(block, "managed_policy_arns") is None
+    assert "inline_policy" not in block
     for name, text in every_tf().items():
         for kind in (
             "aws_iam_role_policy_attachment",
@@ -291,24 +369,35 @@ def test_the_role_has_no_other_policy_inline_or_managed():
             "aws_iam_role_policies_exclusive",
         ):
             for found in re.finditer(rf'resource "{kind}" "\w+" {{', text):
-                block = text[found.end() - 1 : closing(text, found.end() - 1)]
-                assert "aws_iam_role.restore_check" not in block, (name, kind)
-        attached = re.findall(r"role\s*=\s*aws_iam_role\.restore_check\.\w+", text)
+                attachment = text[found.end() - 1 : closing(text, found.end() - 1)]
+                assert f"aws_iam_role.{role}." not in attachment, (name, kind)
+        attached = re.findall(rf"role\s*=\s*aws_iam_role\.{role}\.\w+", text)
         assert len(attached) == (1 if name.endswith("restore_check.tf") else 0), name
 
 
-def test_the_task_runs_under_its_own_role_and_the_api_never_holds_these_rights():
-    assert "task_role_arn            = aws_iam_role.restore_check.arn" in RESTORE_CHECK
+def test_each_task_runs_under_its_own_role_and_the_api_never_holds_these_rights():
+    roles = {
+        "restore_check": "aws_iam_role.restore_check.arn",
+        "restore_check_sweep": "aws_iam_role.restore_check_sweep.arn",
+    }
+    for task, role in roles.items():
+        definition = resource("aws_ecs_task_definition", task)
+        assert value(definition, "task_role_arn") == role, task
     assert "rds:" not in (INFRA / "compute.tf").read_text(encoding="utf-8")
 
 
 # --- what the task is given ---------------------------------------------------------------
 
 
-def test_the_task_is_given_only_what_its_own_settings_read():
+def test_each_task_is_given_only_what_its_own_settings_read():
     definition = container()
     assert names(value(definition, "environment") or "") == ENVIRONMENT
-    assert value(definition, "secrets") == "local.restore_check_secrets"
+    # The shared container holds no secret: only the restore's adds one.
+    assert value(definition, "secrets") is None
+    restore = resource("aws_ecs_task_definition", "restore_check")
+    sweep = resource("aws_ecs_task_definition", "restore_check_sweep")
+    assert "secrets = local.restore_check_secrets" in restore
+    assert "secrets" not in sweep and "DATABASE_URL" not in sweep
     secrets = re.search(
         r"restore_check_secrets = \[.*contains\((\[[^\]]*\])", RESTORE_CHECK
     )
@@ -316,10 +405,14 @@ def test_the_task_is_given_only_what_its_own_settings_read():
     assert [item.strip('"') for item in items(secrets.group(1))] == SECRETS
 
 
-def test_the_task_starts_in_production_with_only_those_and_loads_no_app_settings(
-    tmp_path,
+@pytest.mark.parametrize("mode", ["restore", "sweep"])
+def test_each_task_starts_in_production_with_only_those_and_loads_no_app_settings(
+    tmp_path, mode
 ):
-    """The task's own start, in a process given nothing else: no .env, no key, no Valkey."""
+    """The task's own start, in a process given nothing else: no .env, no key, no Valkey.
+
+    The sweep is given no DATABASE_URL at all, and still starts.
+    """
     given = {
         "ENVIRONMENT": "production",
         "LOG_FORMAT": "json",
@@ -331,6 +424,8 @@ def test_the_task_starts_in_production_with_only_those_and_loads_no_app_settings
         "DATABASE_URL": "postgresql+psycopg://nicheconnect_app:x@db.internal:5432/nicheconnect",
     }
     assert set(given) == set(ENVIRONMENT) | set(SECRETS)
+    if mode == "sweep":
+        del given["DATABASE_URL"]
     system = {
         k: v
         for k, v in os.environ.items()
@@ -344,7 +439,8 @@ def test_the_task_starts_in_production_with_only_those_and_loads_no_app_settings
             "c = r.RestoreCheckSettings(); "
             "loaded = [m for m in sys.modules if m.startswith('app.modules')"
             " or m in ('app.core.jobs', 'app.core.config', 'app.db.session')]; "
-            "print(c.environment, c.restore_check_source_db, len(loaded))",
+            "print(c.environment, c.restore_check_source_db, len(loaded),"
+            " c.database_url is None)",
         ],
         cwd=tmp_path,
         env=system | given | {"PYTHONPATH": str(ROOT)},
@@ -353,7 +449,12 @@ def test_the_task_starts_in_production_with_only_those_and_loads_no_app_settings
         check=False,
     )
     assert started.returncode == 0, started.stderr[-2000:]
-    assert started.stdout.split() == ["production", "nicheconnect-production", "0"]
+    assert started.stdout.split() == [
+        "production",
+        "nicheconnect-production",
+        "0",
+        str(mode == "sweep"),
+    ]
 
 
 def test_its_three_settings_reach_this_task_only():
@@ -387,7 +488,7 @@ def test_the_sweep_runs_four_hours_later_as_the_same_container_with_its_own_comm
     }
     for task, command in commands.items():
         definition = resource("aws_ecs_task_definition", task)
-        assert value(definition, "task_role_arn") == "aws_iam_role.restore_check.arn"
+        assert value(definition, "task_role_arn") == f"aws_iam_role.{task}.arn"
         listed = value(definition, "container_definitions") or ""
         assert "merge(local.restore_check_container," in listed, task
         assert flat(listed).endswith(f"command = {command} }})]"), task

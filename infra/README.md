@@ -79,7 +79,22 @@ protection and two weeks of backups.
    Then file an `impersonation` report on staging, wait 1 hour 35 minutes,
    and confirm the email and the admin's `report_due_soon` notification
    arrive.
-10. **Test a restore from backup** before the first real user (D-062).
+10. **Test a restore from backup** before the first real user (D-062),
+    by running the monthly restore test once by hand (item 90, D-206), in the
+    `task_network` that `tofu apply` printed (step 4):
+    ```
+    aws ecs run-task --cluster nicheconnect-staging --launch-type FARGATE --task-definition nicheconnect-staging-restore-check --network-configuration "<task_network>"
+    ```
+    It takes up to two hours. Its one result line is in the log group
+    `/nicheconnect/staging/restore-check` (kept 400 days):
+    ```
+    aws logs filter-log-events --log-group-name /nicheconnect/staging/restore-check --filter-pattern restore_check.result
+    ```
+    `"ok": true` passes; `rto_seconds` and `rpo_seconds` are the recovery
+    time and the loss against D-168's 3600 and 300; anything in `problems`
+    fails it and names what to fix. Any copy it names "by hand" is deleted
+    in the RDS console. For production, the same with `production` in all
+    three names.
 11. **Rehearse the incident plan** on staging, end to end, and write the date in `docs/INCIDENT_RESPONSE.md` section 7: a leaked `SECRET_KEY` rotated and confirmed within the hour.
 12. **Production**: the same steps in `infra/envs/production`.
 13. **Admins** (D-061, D-105), in each environment. An admin logs in with
