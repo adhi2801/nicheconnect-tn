@@ -504,6 +504,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # CLAUDE.md constraint 1, frontend.md section 7 (D-210): no money word
+      # that implies we hold or move funds, in the message catalogue or any
+      # frontend file, caught inside identifiers and across separators and
+      # line breaks, which the repository-wide test (one line, whole words)
+      # misses. The checks' own scripts are tested first (node:test).
+      - name: Test the check scripts
+        run: pnpm test:scripts
+
+      - name: Banned money words
+        run: pnpm check:words
+
       # The tokens are generated (scripts/build-tokens.mjs). The script fails
       # if any of the 116 text and background pairs misses its contrast floor
       # (7, 4.5 or 3 to 1); the diff fails if the committed CSS, JSON or Dart

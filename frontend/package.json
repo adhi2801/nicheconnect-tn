@@ -10,6 +10,8 @@
     "lint": "pnpm --filter web lint",
     "api:changes": "node scripts/api-changes.mjs",
     "e2e": "pnpm --filter web e2e",
-    "test": "pnpm --filter web test"
+    "test": "pnpm --filter web test",
+    "check:words": "node scripts/check-banned-words.mjs",
+    "test:scripts": "node --test \"scripts/*.test.mjs\""
   }
 }
