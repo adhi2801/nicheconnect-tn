@@ -1,16 +1,20 @@
 """The monthly restore test's own settings: only what it reads (item 90, D-206 decision C).
 
 The task is given, by `infra/modules/app/restore_check.tf`, its environment,
-its log format, Sentry's address and the release, its three settings, and one
-secret: DATABASE_URL, the app's own login, used read-only on production and
-then on the copy. None of the keys the API holds (SECRET_KEY, OTP_HASH_KEY,
+its log format, Sentry's address and the release, its three settings, and,
+for the monthly restore only, one secret: DATABASE_URL, the app's own login,
+used read-only on production and then on the copy. The sweep-only run is
+given no DATABASE_URL (Adhi, 3 December 2026): it never connects to a
+database, so it holds no login to leak; `app/db/restore_check.py` refuses a
+restore without one. None of the keys the API holds (SECRET_KEY, OTP_HASH_KEY,
 SECOND_FACTOR_KEY) and no Valkey address: the app's `Settings`
 (`app/core/config.py`) refuses to start without them, so this task never loads
 it, and a leak of this task's environment yields nothing that signs a token
 or reads a login code (security.md section 9, least privilege).
 
 Each field here is the app's own setting of the same name, with the same type
-and the same rule: `tests/test_restore_settings.py` fails if one drifts.
+and the same rule, except that DATABASE_URL may be absent here (the sweep's):
+`tests/test_restore_settings.py` fails if one drifts.
 """
 
 from typing import Literal
@@ -25,7 +29,8 @@ class RestoreCheckSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     environment: Literal["local", "test", "staging", "production"] = "local"
-    database_url: str
+    # Absent for the sweep-only run, which is given none (restore_check.tf).
+    database_url: str | None = None
     restore_check_source_db: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9-]{0,62}$"
     )

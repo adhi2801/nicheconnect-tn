@@ -9,7 +9,8 @@ app.db.restore_check`, which:
 1. deletes any copy an earlier run left behind (older than any run may last,
    so a run still going is never touched), each on its own, and counts each
    as a failure by its identifier, since a copy left standing is a leak
-   someone must look at;
+   someone must look at; a copy still being made has no age yet, so it is
+   only noted, never swept;
 2. restores this environment's database, to its latest restorable moment
    (every third month, to a random second in the window instead), into a
    private, encrypted scratch copy (`app/db/restore_copy.py`);
@@ -32,9 +33,12 @@ app.db.restore_check`, which:
    address stops the task at its start with exit 1 (decision B), before
    anything is made: the alert would reach nobody.
 
-Four hours later the same task runs again with `--sweep-only` (decision A):
-it deletes any copy still standing, by its name and tag only, logging each
-by its identifier, with its own result line and its own cron monitor.
+Four hours later the same container runs again with `--sweep-only`
+(decision A): it deletes any copy still standing, by its name and tag only,
+logging each by its identifier, with its own result line and its own cron
+monitor. It runs under a role of its own, which may only describe databases
+and delete a tagged copy, and is given no database login at all (Adhi, 3
+December 2026): it never connects to one.
 
 The task loads only its own settings (`app/db/restore_settings.py`, decision
 C), never the app's, so it is given none of the API's keys. Nothing read
@@ -51,7 +55,7 @@ import signal
 import sys
 import time
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from types import FrameType
 from typing import TYPE_CHECKING, Literal
@@ -74,6 +78,7 @@ from app.db.restore_copy import (
     CopyFailed,
     CopyLeft,
     CopyNotReady,
+    DeleteUnconfirmed,
     RestoreCopies,
 )
 from app.db.restore_settings import RestoreCheckSettings
@@ -140,7 +145,7 @@ Mode = Literal["restore", "sweep"]
 
 
 class NotConfigured(RuntimeError):
-    """The task's three settings are not all set."""
+    """A setting the mode needs is not set: the three copy settings, or the restore's DATABASE_URL."""
 
 
 @dataclass(frozen=True)
@@ -239,27 +244,39 @@ def mode_from(arguments: Sequence[str]) -> Mode | None:
 
 def leftover_problems(
     copies: RestoreCopies, *, made_before: datetime
-) -> tuple[int | None, list[str]]:
-    """Every leftover deleted or named; how many there were, and a problem for each.
+) -> tuple[int | None, list[str], list[str]]:
+    """Every leftover deleted or named: how many, a problem for each, and a note for each copy still being made.
 
     A failure to list them is a problem too, never a crash: the test goes on.
+    A copy still being made is never swept (its age is unknown, and it may
+    be a run's still going); it is noted by its identifier, so it is seen.
     """
     try:
         swept = copies.sweep(made_before=made_before)
     except Exception as error:
-        return None, [f"copy: leftovers not listed ({type(error).__name__})"]
+        return None, [f"copy: leftovers not listed ({type(error).__name__})"], []
     for identifier in swept.deleted:
         logger.info("restore_check.swept copy=%s", identifier)
-    for identifier in swept.left:
+    for identifier in [*swept.left, *swept.unknown]:
         logger.info("restore_check.left copy=%s", identifier)
-    problems = [
-        f"copy: {identifier} left by an earlier run, deleted now"
-        for identifier in swept.deleted
-    ] + [
-        f"copy: {identifier} left by an earlier run, {why}; delete it by hand"
-        for identifier, why in swept.left.items()
+    problems = (
+        [
+            f"copy: {identifier} left by an earlier run, deleted now"
+            for identifier in swept.deleted
+        ]
+        + [
+            f"copy: {identifier} left by an earlier run, {why}; delete it by hand"
+            for identifier, why in swept.left.items()
+        ]
+        + [
+            f"copy: {identifier} left by an earlier run, {why}; check it is gone"
+            for identifier, why in swept.unknown.items()
+        ]
+    )
+    noted = [
+        f"copy: {identifier} still being made, not swept" for identifier in swept.making
     ]
-    return swept.found, problems
+    return swept.found, problems, noted
 
 
 def removal_problems(
@@ -278,6 +295,11 @@ def removal_problems(
     except CopyLeft as left:
         return [
             f"copy: still {left} after its delete was asked; delete {identifier} by hand"
+        ]
+    except DeleteUnconfirmed as unread:
+        return [
+            f"copy: its delete was accepted, its state not read ({unread});"
+            f" check {identifier} is gone"
         ]
     except SystemExit:
         return [STOPPED, f"copy: its delete was cut short; delete {identifier} by hand"]
@@ -302,14 +324,14 @@ def run(
     """One restore test, its copy deleted whatever happens."""
     deadline = Deadline(TIME_LIMIT.total_seconds(), clock)
     cleanup = Deadline(DELETE_BY.total_seconds(), clock)
-    swept, problems = leftover_problems(copies, made_before=now() - SWEEP_AFTER)
+    swept, problems, noted = leftover_problems(copies, made_before=now() - SWEEP_AFTER)
     try:
         earliest, latest = copies.window()
     except Exception as error:
         # No copy is made yet; the leftovers already found stay in the line.
         logger.exception("restore_check.no_window")
         problems.append(f"restore: window not read ({type(error).__name__})")
-        return Outcome(problems=problems, swept=swept)
+        return Outcome(problems=problems, swept=swept, noted=noted)
     requested_at = now()
     rpo = requested_at - latest
     chosen = restore_moment(india_date(requested_at), earliest, latest, rng)
@@ -318,7 +340,6 @@ def run(
     logger.info("restore_check.restoring copy=%s latest=%s", identifier, chosen is None)
     rto: timedelta | None = None
     checked: timedelta | None = None
-    noted: list[str] = []
     stopped = False
     try:
         copies.start(identifier, restore_time)
@@ -335,12 +356,15 @@ def run(
             deadline=deadline,
         )
         problems += findings.problems
-        noted = findings.noted
+        noted += findings.noted
         checked = now() - requested_at
     except CopyFailed as failed:
         problems.append(f"restore: stopped in state {failed}")
-    except CopyNotReady, DeadlinePassed:
+    except CopyNotReady:
         problems.append("restore: not done within 90 minutes")
+    except DeadlinePassed as cut:
+        # The copy was ready; the time ran out during the checks, at `cut`.
+        problems.append(f"checks: not done within 90 minutes, cut at {cut}")
     except SQLAlchemyError as error:
         problems.append(f"database: {type(error).__name__}")
     except SystemExit:
@@ -375,8 +399,8 @@ def sweep_only(copies: RestoreCopies, *, now: Callable[[], datetime]) -> Outcome
     moment is never touched. Each copy found is a problem by its identifier,
     deleted or not: the monthly run should have left none.
     """
-    swept, problems = leftover_problems(copies, made_before=now() - SWEEP_AFTER)
-    return Outcome(problems=problems, swept=swept)
+    swept, problems, noted = leftover_problems(copies, made_before=now() - SWEEP_AFTER)
+    return Outcome(problems=problems, swept=swept, noted=noted)
 
 
 def utc_now() -> datetime:
@@ -463,13 +487,18 @@ def stop_on_sigterm() -> None:
 
 
 def _outcome(config: RestoreCheckSettings, mode: Mode) -> Outcome:
-    """The mode's run, any crash or stop made an outcome, never a raise."""
+    """The mode's run, any crash or stop made an outcome, never a raise.
+
+    Only the restore reads DATABASE_URL: the sweep-only run is given none,
+    so the restore refuses to start without it, before anything is made.
+    """
     try:
-        copies = copies_from(config)
         if mode == "sweep":
-            return sweep_only(copies, now=utc_now)
+            return sweep_only(copies_from(config), now=utc_now)
+        if config.database_url is None:
+            raise NotConfigured("DATABASE_URL")
         return run(
-            copies,
+            copies_from(config),
             production_url=config.database_url,
             heads=image_heads(),
             revisions=image_revisions(),
@@ -504,19 +533,34 @@ def main(config: RestoreCheckSettings | None = None, *, mode: Mode = "restore") 
         return 1
     init_error_tracking(config)
     stop_on_sigterm()
-    logger.info("restore_check.started mode=%s", mode)
-    started = time.monotonic()
-    check_in = heartbeat(MonitorStatus.IN_PROGRESS, mode=mode)
-    outcome = _outcome(config, mode)
-    record(outcome, mode)
-    heartbeat(
-        MonitorStatus.OK if outcome.ok else MonitorStatus.ERROR,
-        check_in_id=check_in,
-        duration=time.monotonic() - started,
-        mode=mode,
-    )
-    sentry_sdk.flush()
-    return 0 if outcome.ok else 1
+    outcome: Outcome | None = None
+    written = False
+    try:
+        logger.info("restore_check.started mode=%s", mode)
+        started = time.monotonic()
+        check_in = heartbeat(MonitorStatus.IN_PROGRESS, mode=mode)
+        outcome = _outcome(config, mode)
+        record(outcome, mode)
+        written = True
+        heartbeat(
+            MonitorStatus.OK if outcome.ok else MonitorStatus.ERROR,
+            check_in_id=check_in,
+            duration=time.monotonic() - started,
+            mode=mode,
+        )
+        sentry_sdk.flush()
+        return 0 if outcome.ok else 1
+    except SystemExit:
+        # ECS's stop outside the run itself (during the first check-in, or
+        # the line): the line is still written, naming the stop. A stop
+        # after the line (the last check-in, the flush) writes no second.
+        if not written:
+            if outcome is None:
+                outcome = Outcome(problems=[STOPPED])
+            else:
+                outcome = replace(outcome, problems=[*outcome.problems, STOPPED])
+            record(outcome, mode)
+        return 1
 
 
 def entry(arguments: Sequence[str]) -> int:

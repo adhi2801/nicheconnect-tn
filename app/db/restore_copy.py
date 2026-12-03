@@ -24,10 +24,18 @@ any state but `deleting`, raises `CopyLeft`, so a copy that would bill for a
 month is an alert the same night, not a surprise on the invoice. RDS refuses
 to delete a copy still being made (or modified, or backed up), so the run's
 own delete is tried again, after 30 seconds and then twice as long each time
-up to 4 minutes, until AWS allows it or its time is spent (decision A); a copy still standing then is swept, by name and tag, by
-the sweep-only run a few hours later, and each leftover is deleted, or
-reported by its identifier, on its own, so one that cannot be deleted never
-stops the others or the test.
+up to 4 minutes, until AWS allows it or its time is spent (decision A). A
+delete refused because RDS is throttling, or failing on its own side (5xx),
+is tried again the same way, as is reading back a delete RDS accepted: both
+pass. A delete RDS accepted whose state still cannot be read raises
+`DeleteUnconfirmed`, so it is never reported as "not deleted". Only the
+delete is tried again, never the whole run (Adhi, 3 December 2026), since a
+run tried again would make a second copy. A copy still standing is swept,
+by name and tag, by the
+sweep-only run a few hours later, and each leftover is deleted, or reported
+by its identifier, on its own, so one that cannot be deleted never stops the
+others or the test; a copy still being made (RDS gives it no moment of
+making yet) is never swept, only named.
 """
 
 from collections.abc import Callable, Iterator
@@ -65,6 +73,9 @@ NOT_FOUND = frozenset({"DBInstanceNotFound", "DBInstanceNotFoundFault"})
 # What RDS answers when the copy cannot be deleted in its present state: it is
 # already being deleted, or still being made. Which one is read back.
 BUSY = "InvalidDBInstanceState"
+# RDS asking for fewer calls: it passes, so a delete refused with it is tried
+# again within the deadline, as is one RDS failed on its own side (a 5xx).
+THROTTLED = frozenset({"Throttling", "ThrottlingException"})
 # The earliest moment is kept an hour inside the window, so a restore asked
 # for near its edge is never refused because the edge moved meanwhile.
 WINDOW_MARGIN = timedelta(hours=1)
@@ -81,6 +92,14 @@ class CopyNotReady(TimeoutError):
 
 class CopyLeft(RuntimeError):
     """A copy still standing after its delete was asked for (its state is the message)."""
+
+
+class DeleteUnconfirmed(RuntimeError):
+    """RDS accepted the delete, but the copy's state could not be read back.
+
+    The message is the read's error type: the copy is most likely going,
+    so it is never reported as "not deleted".
+    """
 
 
 @dataclass(frozen=True)
@@ -102,16 +121,28 @@ class Swept:
 
     deleted: list[str] = field(default_factory=list)
     left: dict[str, str] = field(default_factory=dict)
+    # Deletes RDS accepted whose state could not be read back, each with why.
+    unknown: dict[str, str] = field(default_factory=dict)
+    # Tagged copies with no moment of making yet: still being made, never swept.
+    making: list[str] = field(default_factory=list)
 
     @property
     def found(self) -> int:
-        """Every leftover the sweep found, deleted or not."""
-        return len(self.deleted) + len(self.left)
+        """Every leftover the sweep tried to delete, whatever came of it."""
+        return len(self.deleted) + len(self.left) + len(self.unknown)
 
 
 def _code(error: ClientError) -> str | None:
     code: str | None = error.response.get("Error", {}).get("Code")
     return code
+
+
+def passing(error: ClientError) -> bool:
+    """Whether RDS's refusal may pass on its own: throttling, or a fault on its side (5xx)."""
+    if _code(error) in THROTTLED:
+        return True
+    status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    return isinstance(status, int) and status >= 500
 
 
 class RestoreCopies:
@@ -200,8 +231,9 @@ class RestoreCopies:
 
         One already gone is fine, and so is one RDS calls busy because it is
         already being deleted. Raises CopyLeft when the copy is still there
-        in any other state (still being made, say), and the ClientError for
-        any other refusal.
+        in any other state (still being made, say), the ClientError for any
+        other refusal, and DeleteUnconfirmed when RDS accepted the delete but
+        the state cannot be read back.
         """
         self._own(identifier)
         try:
@@ -216,7 +248,12 @@ class RestoreCopies:
                 return
             if code != BUSY:
                 raise
-        state = self._state(identifier)
+            state = self._state(identifier)
+        else:
+            try:
+                state = self._state(identifier)
+            except Exception as error:
+                raise DeleteUnconfirmed(type(error).__name__) from error
         if state is not None and state != "deleting":
             raise CopyLeft(state)
 
@@ -232,45 +269,77 @@ class RestoreCopies:
         backed up, and allows it once that ends; so a `CopyLeft` is waited
         out, 30 seconds and then twice as long each time up to 4 minutes,
         until the deadline, and raised only once the last try at the
-        deadline still leaves the copy standing (decision A). Any other
-        refusal is raised at once: waiting would not change it.
+        deadline still leaves the copy standing (decision A). A refusal that
+        passes on its own (throttling, a 5xx) is waited out the same way, on
+        the delete or on reading its state back after it was accepted (the
+        next try finds the copy going, or gone); any other is raised at
+        once: waiting would not change it. Only the delete is ever tried
+        again, never the whole run, which would make a second copy.
         """
         wait = DELETE_FIRST_WAIT
+        # Once RDS has accepted a delete, a later failure to read the copy
+        # back is DeleteUnconfirmed, never "not deleted".
+        accepted = False
         while True:
             try:
                 self.delete(identifier)
             except CopyLeft:
                 if deadline.expired():
                     raise
-                sleep(deadline.capped(wait))
-                wait = min(wait * 2, DELETE_LONGEST_WAIT)
+            except DeleteUnconfirmed as unread:
+                accepted = True
+                cause = unread.__cause__
+                if not (isinstance(cause, ClientError) and passing(cause)):
+                    raise
+                if deadline.expired():
+                    raise
+            except ClientError as error:
+                if not passing(error) or deadline.expired():
+                    if accepted:
+                        raise DeleteUnconfirmed(type(error).__name__) from error
+                    raise
             else:
                 return
+            sleep(deadline.capped(wait))
+            wait = min(wait * 2, DELETE_LONGEST_WAIT)
 
     def sweep(self, made_before: datetime) -> Swept:
         """Delete every copy an earlier run left behind, each on its own.
 
         Only a copy with this source's name, the tag, and made before
         `made_before`: a run still going (its copy younger than any run may
-        last) is left alone, so running twice at once is safe. A leftover
-        that cannot be deleted is kept in `left` with why, by its identifier,
-        and the others are still tried.
+        last) is left alone, so running twice at once is safe. One already
+        being deleted is left to RDS. One with no moment of making is still
+        being made (RDS sets it once the copy exists), so its age is unknown:
+        it is named in `making`, never deleted. A leftover that cannot be
+        deleted is kept in `left` with why, by its identifier, and the
+        others are still tried.
         """
-        left = [
-            instance["DBInstanceIdentifier"]
-            for instance in self._instances()
-            if instance["DBInstanceIdentifier"].startswith(self.prefix)
-            and TAG in instance.get("TagList", [])
-            and instance["DBInstanceStatus"] != "deleting"
-            and instance.get("InstanceCreateTime") is not None
-            and instance["InstanceCreateTime"] < made_before
-        ]
-        swept = Swept()
-        for identifier in left:
+        old = []
+        making = []
+        for instance in self._instances():
+            identifier = instance["DBInstanceIdentifier"]
+            if not identifier.startswith(self.prefix):
+                continue
+            if TAG not in instance.get("TagList", []):
+                continue
+            if instance["DBInstanceStatus"] == "deleting":
+                continue
+            made = instance.get("InstanceCreateTime")
+            if made is None:
+                making.append(identifier)
+            elif made < made_before:
+                old.append(identifier)
+        swept = Swept(making=making)
+        for identifier in old:
             try:
                 self.delete(identifier)
             except CopyLeft as standing:
                 swept.left[identifier] = f"still {standing}"
+            except DeleteUnconfirmed as unread:
+                swept.unknown[identifier] = (
+                    f"its delete was accepted, its state not read ({unread})"
+                )
             except Exception as error:
                 swept.left[identifier] = f"not deleted ({type(error).__name__})"
             else:
