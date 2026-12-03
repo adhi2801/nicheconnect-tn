@@ -2,10 +2,12 @@
 
 `app/db/restore_check.py` runs the test; this file holds only what is checked
 on the copy, so each reads in one sitting (one file, one job). Both databases
-are read as the app's own login; production's connection is read-only
-(`default_transaction_read_only`, decision C), so no statement here could
-ever change it, and every statement on either side is cut to the time the run
-has left.
+are read as the app's own login. Production's connection opens with
+`default_transaction_read_only=on` (decision C), so a write sent on it is
+refused, and only this file's fixed reads are ever sent; that is not a
+guard against a deliberate change, since the same login could turn the
+setting off, only against a mistake here. Every statement on either side
+is cut to the time the run has left.
 
 What is checked: the migration version (this image's head in a latest-moment
 month; in a random-moment month a real revision of this image's chain, D2);
@@ -199,11 +201,14 @@ def _limit(connection: Connection, deadline: Deadline, doing: str) -> None:
 
     `set_config(..., true)` is SET LOCAL: it lasts to the transaction's end,
     so it is set again before every statement and never outlives the check.
-    Rounded up, so a moment left is at least 1 ms (0 would mean no limit).
+    The clock is read once: read twice, time could run out between the two,
+    and the limit would be 0, which PostgreSQL takes as no limit at all.
+    Rounded up, so a moment left is at least 1 ms.
     """
-    if deadline.expired():
+    left = deadline.remaining()
+    if left <= 0:
         raise DeadlinePassed(doing)
-    milliseconds = math.ceil(deadline.remaining() * 1000)
+    milliseconds = math.ceil(left * 1000)
     connection.execute(
         text("SELECT set_config('statement_timeout', :limit, true)"),
         {"limit": str(milliseconds)},

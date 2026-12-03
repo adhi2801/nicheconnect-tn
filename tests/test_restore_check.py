@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, create_engine, make_url, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
@@ -197,6 +197,17 @@ def login() -> Iterator[tuple[str, str]]:
 def copy(production) -> Iterator[str]:
     name = f"restore_check_copy_{secrets.token_hex(4)}"
     server_statement(f'CREATE DATABASE "{name}" TEMPLATE "{production}"')
+    try:
+        yield name
+    finally:
+        server_statement(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+def empty() -> Iterator[str]:
+    """A database with no table at all, as a restore gone wrong could leave."""
+    name = f"restore_check_empty_{secrets.token_hex(4)}"
+    server_statement(f'CREATE DATABASE "{name}" TEMPLATE template0')
     try:
         yield name
     finally:
@@ -585,6 +596,49 @@ def test_a_copy_that_refuses_the_login_s_password_fails_and_names_the_known_case
     )
 
 
+def test_a_copy_with_no_table_fails_its_rights_by_name(empty):
+    engine = as_owner(empty)
+    try:
+        with engine.connect() as connection:
+            found = copy_checks.rights_problems(connection, Deadline(600))
+    finally:
+        engine.dispose()
+
+    assert "rights: no table found" in found
+
+
+def test_a_production_with_no_table_fails_its_rows_by_name(empty):
+    """Compared with nothing, every copy would pass: an empty side is itself a failure."""
+    engine = as_owner(empty)
+    try:
+        with engine.connect() as connection:
+            found = copy_checks.row_problems(
+                connection,
+                connection,
+                cutoff=RESTORED_AT - SETTLE,
+                latest=True,
+                deadline=Deadline(600),
+            )
+    finally:
+        engine.dispose()
+
+    assert found == ["rows: no table found in production"]
+
+
+def test_a_database_fault_that_is_not_the_time_limit_is_raised_as_itself(
+    production, login, monkeypatch
+):
+    """Only PostgreSQL's 57014 reads as the time limit; a lost server stays a fault."""
+
+    def lost(production_side, copy_side, **kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("server closed the connection"))
+
+    monkeypatch.setattr(copy_checks, "copy_findings", lost)
+
+    with pytest.raises(OperationalError):
+        findings(production, production, login)
+
+
 def test_a_copy_that_cannot_be_reached_otherwise_says_so(production, login):
     assert problems(production, "restore_check_no_such_copy", login, latest=False) == [
         "database: could not connect to the copy (OperationalError)"
@@ -613,6 +667,44 @@ def test_each_statement_is_cut_to_the_time_left(production):
         engine.dispose()
 
     assert found == "2500ms"
+
+
+class Recorded:
+    """A connection that keeps each statement's parameters and runs nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, object]] = []
+
+    def execute(self, statement: object, params: dict[str, object]) -> None:
+        self.sent.append(params)
+
+
+def reads(*moments: float):
+    """A monotonic clock answering each moment in turn."""
+    queue = list(moments)
+    return lambda: queue.pop(0)
+
+
+def test_the_limit_reads_the_clock_once_and_is_never_zero():
+    """Read twice, time could run out between the reads: a limit of 0, no limit at all.
+
+    The deadline is made at 0 with 1 s, then read at 0.9995 s and 1 s: a
+    second read would find nothing left and set 0.
+    """
+    connection = Recorded()
+
+    copy_checks._limit(connection, Deadline(1.0, reads(0.0, 0.9995, 1.0)), "a step")  # type: ignore[arg-type]
+
+    assert connection.sent == [{"limit": "1"}]
+
+
+def test_no_time_left_is_the_time_limit_before_any_statement_is_sent():
+    connection = Recorded()
+
+    with pytest.raises(DeadlinePassed, match="a step"):
+        copy_checks._limit(connection, Deadline(1.0, reads(0.0, 1.0)), "a step")  # type: ignore[arg-type]
+
+    assert connection.sent == []
 
 
 def test_a_statement_the_limit_cuts_reads_as_the_time_limit(
