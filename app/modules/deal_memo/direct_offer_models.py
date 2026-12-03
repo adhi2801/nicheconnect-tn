@@ -35,8 +35,8 @@ What is kept, and for how long (the privacy impact assessment in D-189):
   2026, D-207). Every other row keeps every term;
 - the login codes sent to the number (`otp_challenge`) are counted by its
   caps; a number's login codes are deleted once older than 24 hours, by the
-  next hourly run, or by the runs after it when more than 1,000 old codes
-  wait, unless an account holds the number, whether or not an offer to it
+  first hourly run that completes after that (up to 1,000 a run, oldest
+  first), unless an account holds the number, whether or not an offer to it
   still waits (D-207, "purge after 24 h", and its addendum of 3 December
   2026).
 

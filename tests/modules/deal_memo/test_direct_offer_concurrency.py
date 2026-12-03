@@ -614,11 +614,20 @@ def test_the_hourly_job_skips_an_offer_held_by_an_acceptance(world):
 def test_the_hourly_job_skips_a_code_another_transaction_holds(world):
     """The code purge never waits on a login code another transaction holds
     (SKIP LOCKED): it deletes the others and returns, and the next run
-    deletes the one it skipped. The codes are made long before any other
-    row, so the runs reach only these."""
-    long_ago = datetime(1990, 1, 1, tzinfo=UTC)
+    deletes the one it skipped.
+
+    The purge is global: a run deletes every unheld number's codes older
+    than its cutoff, not only these. So the codes are made in 1981, a year
+    no other test uses; they are committed (the threads need them) and
+    removed with the world after. No other test commits a code that old
+    (the privacy test's 1971 codes are rolled back), and a killed earlier
+    run's leftovers, made at exactly this time, are deleted first. The suite
+    runs serially; a purge at a later time in a test running alongside
+    could reach these."""
+    long_ago = datetime(1981, 1, 1, tzinfo=UTC)
     phones = [world.number() for _ in range(3)]
     with SessionLocal() as session:
+        session.execute(delete(OtpChallenge).where(OtpChallenge.created_at == long_ago))
         session.add_all(
             OtpChallenge(
                 phone=phone,

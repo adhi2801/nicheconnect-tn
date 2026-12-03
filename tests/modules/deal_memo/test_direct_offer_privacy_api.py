@@ -375,9 +375,13 @@ def test_ten_codes_a_day_hold_with_the_job_running_every_hour(client, db, clock,
     assert len([code for code in sender.sent if code.phone == phone]) == 11
 
 
-# Long before any other row: a run at LONG_AGO + a day or two can reach only
-# the codes a test puts there, whatever else the database holds.
-LONG_AGO = datetime(1990, 1, 1, tzinfo=UTC)
+# The purge is global: a run deletes every unheld number's codes older than
+# its cutoff, not only a test's own. 1971 is the earliest year any test makes
+# a code in (the concurrency test's are in 1981, and the hourly-job test runs
+# at 1900, making none), so a run at LONG_AGO + a day or two reaches only the
+# codes made here, which the `db` fixture never commits, even beside another
+# test's leftovers from a killed run.
+LONG_AGO = datetime(1971, 1, 1, tzinfo=UTC)
 
 
 def old_codes(db, ages: list[timedelta]) -> list[str]:
@@ -419,3 +423,16 @@ def test_each_run_deletes_at_most_a_batch_of_codes_oldest_first(db):
     assert left == [phones[-1]]
     assert second == 1
     assert codes_for(db, phones[-1]) == 0
+
+
+def test_a_code_exactly_24_hours_old_is_deleted_and_one_a_moment_younger_kept(db):
+    """The boundary: a run at a code's `created_at + CODES_COUNTED_FOR`
+    deletes it (`<=`), and keeps a code one microsecond younger, still
+    inside every cap's window (item 149 review 2, finding 4)."""
+    oldest, younger = old_codes(db, [timedelta(0), timedelta(microseconds=1)])
+
+    deleted = job_at(db, LONG_AGO + CODES_COUNTED_FOR)
+
+    assert deleted == 1
+    assert codes_for(db, oldest) == 0
+    assert codes_for(db, younger) == 1

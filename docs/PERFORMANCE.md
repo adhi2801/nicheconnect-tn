@@ -89,17 +89,23 @@ A report read is one query by its unique quarter (`test_a_report_read_costs_one_
 
 ## Added 3 December: the hourly job's purge of old login codes (D-207, "purge after 24 h" and its addendum)
 
-Since `9dcbfc3` (29 November) no withdrawal, stop, expiry or erasure deletes a code; and since the addendum of 3 December the hourly direct-offer job deletes, in one statement, up to 1,000 login codes older than 24 hours of every number no account holds, oldest first, whether or not an offer waits (`auth.service.forget_old_codes_of_unheld_numbers`). Measured on 3 December 2026 on `feature/direct-offers` (the code of the addendum), PostgreSQL 18.6 in the local container, the same laptop, by a measuring script kept outside the repository: inside one transaction rolled back at the end (the database left with no row it did not have), 50,000 `otp_challenge` rows were inserted, 2,000 numbers held by an account (3 codes each, aged 0 to 48 hours) and 11,000 not (4 each), then `ANALYZE`; each of 30 runs was timed with `time.perf_counter` inside a savepoint rolled back after it, so every run met the same rows. The job's commit is a savepoint's release here, not a real commit. The direct-offer tables were empty, so the job's other two statements found nothing.
+Since `9dcbfc3` (29 November) no withdrawal, stop, expiry or erasure deletes a code; and since the addendum of 3 December the hourly direct-offer job deletes, in one statement, up to 1,000 login codes older than 24 hours of every number no account holds, oldest first, whether or not an offer waits (`auth.service.forget_old_codes_of_unheld_numbers`). Measured on 3 December 2026 on `feature/direct-offers` (the application code of `2da19bc`; the purge phase as committed with this section), PostgreSQL 18.6 in the local container, Python 3.14.10, the same laptop, by the script's own purge phase (`measure_code_purge`, added for item 149's second review, finding 3):
+
+```
+uv run python scripts/measure_performance.py --purge-only --explain
+```
+
+against the worktree's own database (`nc_direct_offers`, empty of seeded rows; the phase needs none). Inside one transaction rolled back at the end (the database left with no row it did not have: `account` and `otp_challenge` counted 0 and 0 after the run, as before it), 2,000 made-up numbers get a brand account each and 3 codes apiece, aged 0 to 48 hours, and 11,000 numbers no account holds 4 codes each, 50,000 `otp_challenge` rows in all, then `ANALYZE`; each case is its own savepoint. Each of 30 runs a case is timed with `time.perf_counter` inside a savepoint rolled back after it, so every run meets the same rows: the whole job (`expire_and_erase`), then the purge statement alone, each run checked to delete exactly 1,000. The job's commit is a savepoint's release here, not a real commit. The direct-offer tables were empty, so the job's other two statements found nothing. Without `--purge-only`, the same phase runs after every route (`--purge-codes 0` skips it).
 
 | Case | Codes past 24 h on numbers no account holds | Deleted per run | The whole job (`expire_and_erase`), p50 / p95 / max ms | The purge statement alone, p50 / p95 / max ms | Runs |
 |---|---|---|---|---|---|
-| A backlog: unheld codes aged 0 to 48 hours | 22,003 | 1,000 | 26.7 / 39.0 / 48.5 | 23.7 / 44.7 / 72.6 | 30 |
-| Near steady: unheld codes aged 0 to 25 hours | 1,803 | 1,000 | 21.7 / 28.5 / 32.1 | 18.3 / 26.0 / 73.8 | 30 |
+| A backlog: unheld codes aged 0 to 48 hours | 22,003 | 1,000 | 29.3 / 38.0 / 63.3 | 26.8 / 39.9 / 40.0 | 30 |
+| Near steady: unheld codes aged 0 to 25 hours | 1,803 | 1,000 | 26.2 / 41.7 / 46.6 | 23.7 / 41.2 / 57.4 | 30 |
 
-The statement, as SQLAlchemy sends it: `DELETE FROM otp_challenge WHERE otp_challenge.id IN (SELECT otp_challenge.id FROM otp_challenge WHERE otp_challenge.created_at <= $1 AND NOT (EXISTS (SELECT * FROM account WHERE account.phone = otp_challenge.phone)) ORDER BY otp_challenge.created_at LIMIT 1000 FOR UPDATE SKIP LOCKED) RETURNING otp_challenge.id`. Its plan in the backlog case, `EXPLAIN (ANALYZE, BUFFERS)`, abridged to the nodes and their buffers:
+The statement, as the script captures it from the driver: `DELETE FROM otp_challenge WHERE otp_challenge.id IN (SELECT otp_challenge.id FROM otp_challenge WHERE otp_challenge.created_at <= %(created_at_1)s::TIMESTAMP WITH TIME ZONE AND NOT (EXISTS (SELECT * FROM account WHERE account.phone = otp_challenge.phone)) ORDER BY otp_challenge.created_at LIMIT %(param_1)s::INTEGER FOR UPDATE SKIP LOCKED) RETURNING otp_challenge.id`. Its plan in the backlog case, `EXPLAIN (ANALYZE, BUFFERS)` from the same run, abridged to the nodes and their buffers:
 
 ```
-Delete on otp_challenge  (actual time=19.038..29.928 rows=1000)            Buffers: shared hit=4949
+Delete on otp_challenge  (actual time=29.068..50.858 rows=1000)            Buffers: shared hit=4949
   ->  Hash Semi Join  (Hash Cond: otp_challenge.id = "ANY_subquery".id)     Buffers: shared hit=2949
         ->  Seq Scan on otp_challenge  (rows=50000)                         Buffers: shared hit=962
         ->  Hash -> Subquery Scan -> Limit (rows=1000)
@@ -107,8 +113,10 @@ Delete on otp_challenge  (actual time=19.038..29.928 rows=1000)            Buffe
                     ->  Hash Anti Join (Hash Cond: otp_challenge_1.phone = account.phone)  rows=22003
                           ->  Seq Scan on otp_challenge otp_challenge_1 (Filter: created_at <= cut-off; rows=24944, removed 25056)  Buffers: shared hit=962
                           ->  Hash -> Seq Scan on account (rows=2000)       Buffers: shared hit=25
-Planning Time: 0.272 ms    Execution Time: 30.029 ms
+Planning Time: 0.257 ms    Execution Time: 51.007 ms
 ```
+
+Thirty runs a case make each p95 close to its maximum. The first figures for this section, earlier on 3 December, came from a measuring script kept outside the repository (backlog: job 26.7 / 39.0 / 48.5, statement 23.7 / 44.7 / 72.6; near steady: job 21.7 / 28.5 / 32.1, statement 18.3 / 26.0 / 73.8 ms); the numbers above, from the committed phase, replace them, and agree within the noise of a laptop.
 
 A job has no latency budget; at 50,000 codes a run costs tens of milliseconds, every page from the cache. The plan reads the whole table twice (the cut-off by a sequential scan, then the semi join by id), so its cost grows with the table, not with the 1,000 it deletes. No index was added (an index is an approval gate); none is needed at this size. What decides when one is: the codes of numbers an account holds are never deleted by this job, so the table grows with every login, and it is that growth, not the abandoned sign-ups, that would make an index on `created_at` worth proposing.
 

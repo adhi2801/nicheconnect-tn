@@ -2,18 +2,22 @@
 
 Every hour, at a quarter past: offers whose 14 days ran out are marked
 expired, their number and name erased, and offers that ended without a deal
-30 days ago are deleted (`direct_offer_service.expire_and_erase`). An hour
-is the most a number outlives its offer's end, unless more than 1,000
-offers ran out together (below).
+30 days ago are deleted (`direct_offer_service.expire_and_erase`). An
+expired offer's number and name last until the first hourly run that
+completes after its 14 days ran out (up to 1,000 offers a run, below); a
+withdrawn or stopped offer's are erased at once, in the statement that
+ends it.
 
 The same run purges old login codes, and not only offers': up to 1,000
 `otp_challenge` rows older than every cap's 24 hours, oldest first, of
 every number no account holds, abandoned sign-ups included, whether or not
 an offer to the number still waits (D-207, "purge after 24 h", and its
 addendum of 3 December 2026; `auth.service.forget_old_codes_of_unheld_numbers`).
-So a number's login codes are deleted once older than 24 hours, by the next
-hourly run, or by the runs after it when more than 1,000 old codes wait,
-unless an account holds the number. It is scheduled whether direct offers
+So a number's login codes are deleted once older than 24 hours, by the
+first hourly run that completes after that (up to 1,000 a run, oldest
+first), unless an account holds the number: a run skipped because another
+holds the lock (`run_alone`), or one that fails, deletes nothing, and no
+backfill replays it. It is scheduled whether direct offers
 are switched on or off, so the purge runs with the switch off too.
 
 It calls nothing outside the database, so item 118's limits on outside
