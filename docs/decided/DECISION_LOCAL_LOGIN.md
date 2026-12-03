@@ -1,5 +1,7 @@
 # Decision needed: how a developer logs in on a laptop
 
+**Status, 3 December 2026:** built as decided (D-059): `scripts/dev_login.py` (commit `d0132f5`, on `main` since pull request #33, merge `ba96d75`, 1 October 2026), still the command `CLAUDE.md` section 4 gives for a local access token.
+
 **Status: decided (D-059): option A, built.** Written 26 September 2026.
 
 ## The problem

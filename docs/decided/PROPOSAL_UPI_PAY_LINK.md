@@ -1,5 +1,7 @@
 # The UPI pay link (item 32, D-085)
 
+**Status, 3 December 2026:** built as approved (D-085; commit `8dd46e9`, on `main` since pull request #51, merge `7af80c9`, 10 October 2026) and still switched off: adding a UPI ID stays closed while `upi_notice_version` is unset in `app/core/config.py`, waiting on the consent notice. Changed since: a second check and a 24-hour wait for a new UPI ID (D-107), and a login at least a week old to replace one (D-109). The code is `app/modules/payment_status/upi_service.py`.
+
 **Built 10 October 2026, off until the validation pack supplies the consent notice.** Approved by Adhi as item 32 of `docs/BILLION_DOLLAR_GAP.md` ("approve all", 8 October), which named its gate as a founder decision on storing UPI IDs, and confirmed on 10 October ("carry on working next") after the plan to store them was put to him.
 
 ## What it does

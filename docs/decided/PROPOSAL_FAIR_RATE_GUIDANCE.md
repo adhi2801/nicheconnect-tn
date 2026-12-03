@@ -1,5 +1,7 @@
 # Proposal: fair-rate guidance
 
+**Status, 3 December 2026:** step 1 built as approved (D-056; commit `31dcc98`, on `main` since pull request #31, merge `040c6e3`, 28 September 2026), moved to `app/modules/insights/rate_guidance_service.py` on 12 October 2026 (commit `d4c37da`). Step 2 is not built into the guidance: its prerequisite, deliverables as a list, was built (D-127), and agreed fees are counted only by the quarterly city rate report, built and switched off (D-200, D-201). A personal price range is approved and not built (D-167, item 104). Capability C24 is not yet audited.
+
 **Status: step 1 approved and built (D-056), 26 September 2026.** Step 2
 (section 5) is still a proposal. Written on
 `feature/fair-rate-guidance`, which stacks on `feature/rate-card-api` because it

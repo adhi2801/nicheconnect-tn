@@ -1,5 +1,7 @@
 # Telling creators when a brand changes hands (item 13, D-151)
 
+**Status, 3 December 2026:** built as approved (D-151; commit `0f545c6`, on `main` since merge `7b9cb7d`, 4 November 2026). The notice is sent from `app/modules/me/team_service.py` and is listed among the urgent types in `app/modules/notifications/preference_models.py`. Capability C21 (team seats and handing a brand over) is not yet audited.
+
 **Status: Approved by Adhi on 4 November 2026 (D-151): "Yes, as the next build (Recommended)", then "don't ask me, do it yourself". Built the same day on `feature/hand-over-notice`. Not reviewed by Erode Harish (D-051).** Kept as the reasoning behind the build.
 
 ## 1. Why

@@ -1,5 +1,7 @@
 # Decision needed: how a login code reaches a phone
 
+**Status, 3 December 2026:** built as decided (D-058): the WhatsApp sender is `app/modules/auth/msg91_sender.py` (commit `239207f`, on `main` since pull request #33, merge `ba96d75`, 1 October 2026), chosen by the `otp_sender` setting in `app/core/config.py`, which is "fake" by default. Real login codes still wait on the MSG91 account (`docs/BACKEND_COMPLETE.md` section 4). Since D-186 every call to MSG91 has a 15-second whole limit.
+
 **Status: decided (D-058): MSG91, WhatsApp first.** Researched 23 September 2026; prices re-checked 26 September.
 Nothing here is in the code, and no account has been opened anywhere.
 

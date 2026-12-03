@@ -1,5 +1,7 @@
 # Decided: proposals and decision papers whose outcome is built
 
+**Status, 3 December 2026:** checked against `docs/DECISIONS.md` and the git history: the nineteen papers listed below are all here, and each opens with a status line dated today. Eighteen were built in whole or in part. `PROPOSAL_RATE_INTERVALS.md` was approved (D-167) and is not built (item 104 in `docs/BACKEND_COMPLETE.md` waits for 200 published rate cards), so this folder's title, "whose outcome is built", does not hold for it. Of the built ones, results from proof, brief drafts and the UPI pay link are switched off, and MSG91 and hosting wait on their accounts.
+
 Each file here was written to get a decision. The decision is recorded in `docs/DECISIONS.md` and the result is in the code, so these are kept as the reasoning behind it, not as anything to act on. They moved here from `docs/` on 8 October 2026; `docs/DECISIONS.md` is append-only, so its older entries still name them at their old paths (`docs/<name>.md`).
 
 | File | Decided in |

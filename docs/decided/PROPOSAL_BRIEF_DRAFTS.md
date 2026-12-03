@@ -1,5 +1,7 @@
 # A campaign brief from a few sentences (item 40, D-156)
 
+**Status, 3 December 2026:** built as approved (D-156; commit `6e446ff`, on `main` since merge `a596fb0`, 5 November 2026) and still switched off: `brief_drafting_enabled` is false by default in `app/core/config.py` until the validation pack confirms a brand's words may go to a processor outside India (item 40). The code is `app/modules/campaigns/brief_service.py` and `app/modules/campaigns/brief_drafter.py`; since D-186 its call to the Claude API has a whole limit.
+
 **Status: Approved by Adhi on 4 November 2026 (D-156); built the same day on `feature/brief-drafts`, switched off until the validation pack answers. Not reviewed by Erode Harish (D-051).** Kept as the reasoning behind the build.
 
 ## What it does
