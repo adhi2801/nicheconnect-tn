@@ -59,8 +59,9 @@ export function whoFor(memo: Memo, role: Role, byMemo: Map<string, Payment>): Wh
 
 export const paymentsByMemo = (payments: Payment[]): Map<string, Payment> => new Map(payments.map((p) => [p.deal_memo_id, p]));
 
-/** The figure a card shows: what was agreed once there is an agreement, else the fee in the memo. A draft may have neither yet. */
-export const amountOf = (memo: Memo): number | null => memo.agreed_amount_paise ?? memo.fee_amount_paise ?? null;
+/** The figure a card shows: the fee in the memo, which is what the creator accepts (the contract's MemoRead.agreed_amount_paise:
+ * "the creator accepts the memo's fee"). An earlier agreed figure only pre-filled it, so it is never shown in its place. */
+export const amountOf = (memo: Memo): number | null => memo.fee_amount_paise ?? null;
 
 export type PaymentPill = { tone: "ok" | "warn" | "bad" | "neutral"; key: string; vars: Record<string, string | number> };
 

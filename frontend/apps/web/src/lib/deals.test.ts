@@ -53,7 +53,8 @@ test("names: the memo's own win, a payment fills the gap, and nothing is invente
 });
 
 test("the figure is what was agreed once there is an agreement", () => {
-  assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: 450_000 })), 450_000);
+  assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: 450_000 })), 500_000);
+  assert.equal(amountOf(memo("a", { fee_amount_paise: null, agreed_amount_paise: 450_000 })), null);
   assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: null })), 500_000);
 });
 
