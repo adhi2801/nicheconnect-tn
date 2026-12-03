@@ -2700,3 +2700,15 @@ Newest entries at the bottom.
   1. Each override is removed when its parent's own tree resolves a fixed release.
   2. Lighthouse's landing-page blocking time on CI's runner ranged from 42 to 210 ms across five runs of unchanged code on 2 and 3 December (budget 200 ms, median of three); main's run of 89c41a0 failed on it. Not decided here: the cause found is the landing page's 159 KB of JavaScript against its 50 KB target (D-198's ratchet), brought to Adhi as its own proposal.
 
+## D-211: Frontend work is held to the standards before any push, by Claude in every session, Erode Harish's included
+- Date: 2026-12-04
+- Approved by: Adhi, in this session ("let him know when he works on his Claude Code in his system"), after seeing the rules drafted as a note to Erode Harish. Reviewed by Adhi only; no second person.
+- Context: Erode Harish's frontend branch (`feature/website-structure`, 17 commits, pull request #149) was opened as a pull request, against D-204; numbered its own decisions 206 to 212, which clash with `main`'s; and made design choices, including following an outside product's look, without Adhi's approval. The frontend's bar lived only in `docs/standards/frontend.md`, and eight of its CI checks were still owed (approved the same day, being built on `ci/frontend-checks`), so nothing stopped work below it. Adhi asked that the rules reach Harish through his own Claude Code sessions, not a comment or a message.
+- Options considered: A) a section of `CLAUDE.md`, which Claude Code loads at the start of every session in this repository on any machine, telling the person the rules and refusing to push until they hold; B) a comment on pull request #149; C) a message sent by Adhi.
+- Chosen: A.
+- Reason: it reaches every session that touches `frontend/`, whoever runs it, and Claude acts on it before each push; B and C rely on the message being read.
+- Consequences / follow-ups:
+  1. `CLAUDE.md` section 0a. It takes effect in a session once that branch has merged this `main`. A branch that has not, such as `feature/website-structure` today, still runs the older file.
+  2. It holds only inside Claude Code. A push from a plain terminal is caught by CI and by the D-204 review before landing, not before the push.
+  3. Pull request #149 is reviewed against these standards, and what falls short is rebuilt before it lands.
+
