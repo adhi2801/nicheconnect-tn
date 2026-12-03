@@ -2689,3 +2689,14 @@ Newest entries at the bottom.
   1. The entry names version 3.14.10, so any change of Python brings it back into the scan to be judged again; it goes when a release we move to carries the fix.
   2. If tar extraction is ever added, this entry is removed first.
 
+## D-209: The linter's minimatch moved to 11.0.9 and cross-spawn pinned at 7.1.2 in the frontend
+- Date: 2026-12-04
+- Approved by: Adhi, in this session, choosing "upgrade both" after seeing the advisories and who uses the packages. Reviewed by Adhi only; no second person.
+- Context: `pnpm audit` in the `frontend` job (D-198) failed on `main` and every branch from 2 December 2026 on three advisories: GHSA-cf2h-pxjq-68xw (minimatch 11.0.0 to 11.0.6) and GHSA-c859-jr93-m5j4 (minimatch 7.4.0 to 11.0.7), both a crafted glob doing exponential work, and GHSA-ghv9-86vm-4v8m (cross-spawn 7.0.x, fixed in 7.1.0). minimatch is reached only by the linter's TypeScript parser, already pinned at 11.0.1 for GitHub alert 92; cross-spawn only by build and test tools that start other programs. Neither ships to a browser.
+- Options considered: A) raise the existing override to minimatch 11.0.9 and add a cross-spawn 7.1.2 override in `frontend/pnpm-workspace.yaml`; B) list the three as accepted in `auditConfig`; C) leave CI red until the parent packages move.
+- Chosen: A.
+- Reason: fixed releases exist, so accepting the flaws (B) would keep known-bad code for no gain, and C blocks every merge. Both are patch or minor moves within the major version each parent asks for. Measured 4 December 2026: `pnpm audit` found 3 vulnerabilities before and "No known vulnerabilities found" after `pnpm install`.
+- Consequences / follow-ups:
+  1. Each override is removed when its parent's own tree resolves a fixed release.
+  2. Lighthouse's landing-page blocking time on CI's runner ranged from 42 to 210 ms across five runs of unchanged code on 2 and 3 December (budget 200 ms, median of three); main's run of 89c41a0 failed on it. Not decided here: the cause found is the landing page's 159 KB of JavaScript against its 50 KB target (D-198's ratchet), brought to Adhi as its own proposal.
+

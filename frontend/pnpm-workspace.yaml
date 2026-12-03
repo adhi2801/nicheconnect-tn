@@ -4,10 +4,17 @@ packages:
 allowBuilds:
   sharp: false
   unrs-resolver: false
-# minimatch below 11.0.1 can be made to do exponential work by a crafted
-# glob (GitHub alert 92, moderate). Only the linter's TypeScript parser uses
-# it, and its newest release (8.72.1, 2 November 2026) still asks for 10, so
-# it is pinned here for that one package. Remove when it asks for 11.
+# minimatch up to 11.0.7 can be made to do exponential work by a crafted
+# glob (GitHub alert 92; GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, fixed in
+# 11.0.8). Only the linter's TypeScript parser uses it, and its newest
+# release (8.72.1, 2 November 2026) still asks for 10, so it is pinned here
+# for that one package, at 11.0.9 (D-209, 4 December 2026). Remove when it
+# asks for a fixed 11.
+#
+# cross-spawn 7.0.x (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0) is reached only by
+# build and test tools that start other programs, never by the site a
+# browser loads. Pinned at 7.1.2 (D-209). Remove when every tree that asks
+# for 7 resolves a fixed release on its own.
 #
 # Lighthouse CI (test only, D-198) reaches basic-ftp through puppeteer's
 # proxy support: three advisories (GHSA-r4jh-29pc-gfqr high, two moderate),
@@ -15,8 +22,9 @@ allowBuilds:
 # Lighthouse's tree still resolves to 6; both are pinned here. Remove when
 # @lhci/cli's own tree resolves them.
 overrides:
-  "@typescript-eslint/typescript-estree>minimatch": "11.0.1"
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.9"
   "basic-ftp": "6.2.6"
+  "cross-spawn": "7.1.2"
   "proxy-agent": "8.0.3"
 # The dependency audit in CI (D-198) fails on any advisory not listed here.
 # GHSA-fc5q-39xc-vjpf (picomatch, ReDoS through repeated extglobs, high):
