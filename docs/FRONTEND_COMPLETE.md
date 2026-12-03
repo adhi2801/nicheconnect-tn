@@ -2,6 +2,8 @@
 
 **For:** the founders, to see how far the website and both apps are from complete, counted rather than guessed; and whoever builds the frontend, to pick the next item. **Written 31 October 2026** at Adhi's request ("bigger like backend and more"; "smooth as butter and billion times better in all aspects"), as the frontend's counterpart to `docs/BACKEND_COMPLETE.md`. **Counted from the code and branches on 31 October 2026.** Not reviewed by Erode Harish, who owns frontend design research (`CLAUDE.md` section 0).
 
+**Re-counted against main (89c41a0) on 4 December 2026, item by item; 40 statuses changed.** Five items became Built, two left "On a branch" for Started, one Blocked item became Open, and 32 Open items became Started.
+
 **Keeping count:** an item stays in its table when built, marked **Built** with its date and decision, so progress is counted from this file alone, as the backend's finish line does. The numbers in section 2 are generated from the tables.
 
 **The research behind it** (each read before working in its area):
@@ -38,34 +40,34 @@ It does **not** mean:
 
 ## 2. Where we are
 
-**352 items: 0 built on `main` (0.0%), 4 built on a branch and not merged (1.1%), 52 started (14.8%), 282 open, 14 blocked.** Counted from the tables of 31 October, plus section 20a (6 November); the statuses of 31 October have not been re-read against `main` since.
+**352 items: 5 built on `main` (1.4%), 0 built on a branch and not merged, 83 started (23.6%), 251 open, 13 blocked.** Counted from the tables, re-read against `main` on 4 December 2026.
 
 | Section | Items | Built | On a branch | Started | Open | Blocked |
 |---|---|---|---|---|---|---|
-| 4. Decisions that come first | 19 | 0 | 0 | 4 | 15 | 0 |
-| 5. Visual identity | 21 | 0 | 2 | 1 | 17 | 1 |
-| 6. Design system foundations | 15 | 0 | 1 | 5 | 9 | 0 |
+| 4. Decisions that come first | 19 | 0 | 0 | 6 | 13 | 0 |
+| 5. Visual identity | 21 | 1 | 0 | 8 | 11 | 1 |
+| 6. Design system foundations | 15 | 2 | 0 | 9 | 4 | 0 |
 | 7. Components | 68 | 0 | 0 | 19 | 49 | 0 |
 | 8. Experience and research with people | 17 | 0 | 0 | 2 | 15 | 0 |
 | 9. Journeys, end to end | 16 | 0 | 0 | 1 | 15 | 0 |
-| 10. Screens | 69 | 0 | 0 | 8 | 59 | 2 |
-| 11. The landing page and public pages | 15 | 0 | 0 | 0 | 11 | 4 |
-| 12. Motion | 14 | 0 | 0 | 1 | 13 | 0 |
-| 13. Animation, 3D and the signature moments | 16 | 0 | 0 | 3 | 13 | 0 |
-| 14. Accessibility | 10 | 0 | 1 | 1 | 8 | 0 |
-| 15. Performance and smoothness | 11 | 0 | 0 | 0 | 11 | 0 |
-| 16. Engineering and quality | 14 | 0 | 0 | 5 | 9 | 0 |
-| 17. Being found and shared | 6 | 0 | 0 | 0 | 6 | 0 |
+| 10. Screens | 69 | 0 | 0 | 9 | 58 | 2 |
+| 11. The landing page and public pages | 15 | 0 | 0 | 5 | 6 | 4 |
+| 12. Motion | 14 | 0 | 0 | 2 | 12 | 0 |
+| 13. Animation, 3D and the signature moments | 16 | 0 | 0 | 4 | 12 | 0 |
+| 14. Accessibility | 10 | 1 | 0 | 3 | 6 | 0 |
+| 15. Performance and smoothness | 11 | 0 | 0 | 4 | 7 | 0 |
+| 16. Engineering and quality | 14 | 1 | 0 | 6 | 7 | 0 |
+| 17. Being found and shared | 6 | 0 | 0 | 3 | 3 | 0 |
 | 18. The apps | 18 | 0 | 0 | 1 | 16 | 1 |
 | 19. Ahead of everyone | 6 | 0 | 0 | 1 | 4 | 1 |
 | 20. Release and operations | 6 | 0 | 0 | 0 | 6 | 0 |
-| 20a. Found by the research of 6 November | 11 | 0 | 0 | 0 | 6 | 5 |
-| **All** | **352** | **0** | **4** | **52** | **282** | **14** |
+| 20a. Found by the research of 6 November | 11 | 0 | 0 | 0 | 7 | 4 |
+| **All** | **352** | **5** | **0** | **83** | **251** | **13** |
 
 **Read honestly:**
-- **Nothing is built to the bar on `main` yet.** The merged web app (pull request #78) is a first version: its screens and components are counted as *Started*, to be rebuilt, not patched (`frontend.md`, "Gaps, named").
-- **"On a branch"** is the design-foundations work (OKLCH tokens, the contrast gate over 112 pairs, both themes, the token pipeline), on `feature/design-foundations`, not merged.
-- **Started 3D** is the temple and seal renders on `feature/temple-study`, below the bar by their own notes.
+- **Five items are built on `main`**: the colour system, the token pipeline, the generated API client, the contract test and the accessibility check in CI. No screen or component is. The merged web app (pull request #78) is a first version: its screens and components are counted as *Started*, to be rebuilt, not patched (`frontend.md`, "Gaps, named").
+- **"On a branch"** is empty: the design-foundations work is on `main` (3bc70b5, 30 October 2026). Erode Harish's website work is on `origin/feature/website-structure` (pull request #149), not on `main`: his first versions are named in the Open and Started rows it would cover, and none of it is counted.
+- **Started 3D** is the temple and seal renders, merged to `main` with the landing page, below the bar by their own notes.
 - **No item has been tested with people yet.** Section 8 is where that starts, and `docs/research/PEOPLE_RESEARCH_KIT.md` makes each session ready to run.
 - **The research behind every area is checked against primary sources** (31 October 2026): browser support from MDN's browser-compat-data, fonts from their own files, springs from Google's Compose source, studies from their original papers. What only people, the founders or outside parties can settle is an item below with its owner, never an open question.
 
@@ -96,14 +98,14 @@ Each is a founder's choice, recorded in `docs/DECISIONS.md` before the work it s
 | F5 | **The component catalogue**: our own page or Storybook | Decision entry | Dependency | Started |
 | F6 | **The message catalogue library** | Dependency request approved | Dependency | Open |
 | F7 | **The API client generator**: Hey API or Orval, benchmarked on our 200+ operations | Benchmark written; decision entry | Dependency | Started |
-| F8 | **The lint tool**: Biome or Oxlint | Decision entry (`frontend.md` section 2) | Dependency | Open |
+| F8 | **The lint tool**: Biome or Oxlint | Decision entry (`frontend.md` section 2) | Dependency | Started (ESLint runs in CI; no decision entry) |
 | F9 | **Sessions on the web**: httpOnly cookies through the website's own server routes | Security review written; decision entry | Security | Started |
 | F10 | **Scroll**: native everywhere; a smooth-scroll library only after a measured win | Decision entry (`docs/research/FEEL_AND_MOTION_2026.md` section 13) | Decision | Open |
 | F11 | **Scene engine**: GSAP for pinned signature scenes, Motion for the rest | Frame test run; decision entry | Dependency | Open |
 | F12 | **3D stack**: three.js WebGPU renderer with WebGL 2, plain or through React Three Fiber | Decision entry (`FRONTEND_RESEARCH_2026.md` B5) | Dependency | Open |
 | F13 | **The byte budgets**: per frame-sequence scene, per 3D scene, fonts per page | Set by benchmark on the budget Android | Decision | Open |
 | F14 | **The reference phones and laptop**: a Galaxy A07, a Galaxy A17 or A27, a second-hand iPhone 11 or SE (2nd generation), a founder's laptop | Bought, as `docs/research/REFERENCE_DEVICES_2026.md` section 2 recommends | Decision | Open |
-| F15 | **The typefaces**: interface sans, display, mono, Tamil companion | Tests in `docs/research/TYPOGRAPHY_2026.md` section 7 run; decision entry | Decision | Open |
+| F15 | **The typefaces**: interface sans, display, mono, Tamil companion | Tests in `docs/research/TYPOGRAPHY_2026.md` section 7 run; decision entry | Decision | Started (Inter, Plus Jakarta Sans and JetBrains Mono in use; the typography tests and a decision entry are owed) |
 | F16 | **Analytics tool**, privacy-respecting, events tied to success measures | Decision entry (`frontend.md` section 13) | Dependency | Open |
 | F17 | **Which offline actions queue** in the apps | Decision entry (`frontend.md` section 5) | Decision | Open |
 | F18 | **Who judges "better than the reference"** | Decision entry (`docs/research/AESTHETICS_2026.md` section 6) | Decision | Open |
@@ -115,24 +117,24 @@ The look, as a system. Research: `docs/research/AESTHETICS_2026.md`, `COLOUR_PSY
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F20 | **Colour system**: OKLCH tokens, warm neutral base, one accent, state colours, raised gold for sealed things | Contrast gate passes every text-on-surface pair at 7:1 body, both themes | — | On a branch |
-| F21 | **Colour roles** bound to meanings (`COLOUR_PSYCHOLOGY_2026.md` section 3) | Lint: a state token used for decoration fails | — | Open |
+| F20 | **Colour system**: OKLCH tokens, warm neutral base, one accent, state colours, raised gold for sealed things | Contrast gate passes every text-on-surface pair at 7:1 body, both themes | — | Built 30 October 2026 (3bc70b5), gated in CI since 4 November (c3bd65b, D-152): 116 pairs at 7, 4.5 and 3 to 1 in both themes, seen failing with a token made too pale; burgundy stays the default until F1 |
+| F21 | **Colour roles** bound to meanings (`COLOUR_PSYCHOLOGY_2026.md` section 3) | Lint: a state token used for decoration fails | — | Started (state tokens exist; the lint is not written) |
 | F22 | **Colour-vision safety**: state colours checked under deuteranomaly, protanomaly, tritanomaly simulations | CI test fails below the set difference | — | Open |
-| F23 | **Dark theme** (temple dusk), designed not inverted | Screenshots of every component in both themes; contrast gate | — | On a branch |
+| F23 | **Dark theme** (temple dusk), designed not inverted | Screenshots of every component in both themes; contrast gate | — | Started (the dark theme and its contrast gate are on main; no screenshots of every component, dark is opt-in) |
 | F24 | **High contrast and forced colours** (Windows high contrast, `forced-colors`) | Browser test in forced-colours mode | — | Open |
-| F25 | **Type system**: three or four steps, tabular figures, Indian grouping | Type-scale visual test; lint on number components | — | Open |
+| F25 | **Type system**: three or four steps, tabular figures, Indian grouping | Type-scale visual test; lint on number components | — | Started (type-scale tokens, tabular figures, Indian grouping in `format.ts`; no type-scale test) |
 | F26 | **The display face** in the landing opening and signature moments | Founder judges against the references | Judged | Open |
 | F27 | **The mark (logo)**, within the ₹5,000 budget | Waits on the name and domain (backend item 4) | Decision | Blocked |
 | F28 | **Icon set** on a 24 grid, one stroke | Icon-sheet visual test | — | Started |
 | F29 | **Our own glyphs**: memo, proof, seal, UPI, record, stage, payment | Each drawn, named and in the sheet | Judged | Open |
-| F30 | **Spacing scale** (8-point, 4 for tight UI) and the 12-column grid | Lint: no raw spacing | — | Open |
-| F31 | **Radii and nesting rule**; squircle corners as an enhancement | Token rule and visual test | — | Open |
-| F32 | **Elevation**: three levels, layered shadows from the one light | Tokens; visual test both themes | — | Open |
+| F30 | **Spacing scale** (8-point, 4 for tight UI) and the 12-column grid | Lint: no raw spacing | — | Started (a space scale in the tokens; no lint on raw spacing) |
+| F31 | **Radii and nesting rule**; squircle corners as an enhancement | Token rule and visual test | — | Started (radii tokens; no nesting rule test, no squircle) |
+| F32 | **Elevation**: three levels, layered shadows from the one light | Tokens; visual test both themes | — | Started (themed elevation tokens; no visual test) |
 | F33 | **The light**: temple dusk from the front-left, one source per scene | Every scene and highlight checked against it | Judged | Open |
 | F34 | **Materials in 2D**: raised gold, bronze, granite, silk-border recipes in CSS and SVG | Each against its reference photo (private), founder judged | Judged | Open |
 | F35 | **Glass** on navigation only, at most two blurs on screen, solid fallback and a setting | Contrast over the worst background; frame test with and without | — | Open |
 | F36 | **Grain**: one tiled asset, hero and signature moments only | Asset budgeted; visual test | — | Open |
-| F37 | **The kolam generator**: half a kolam at an edge, by kolam rules, at most one per page | Generator tested; count in review | Judged | Open |
+| F37 | **The kolam generator**: half a kolam at an edge, by kolam rules, at most one per page | Generator tested; count in review | Judged | Started (one drawn kolam in `today/kolam.tsx`; not a generator, no test) |
 | F38 | **The thoranam**, once, at the join | Founder judged | Judged | Open |
 | F39 | **Imagery register**: every visual a real screen or a made asset, rights written | Register complete before release (D-142) | — | Open |
 | F40 | **The craft canon** (25 details, `AESTHETICS_2026.md` section 5) as a review checklist | Checklist in every screen review | — | Open |
@@ -143,21 +145,21 @@ One source for every value, and the checks that keep screens from drifting.
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F41 | **Token pipeline**: W3C Design Tokens to CSS variables, Tailwind theme, Dart and JS | Generated in CI; a token diff on every pull request | — | On a branch |
+| F41 | **Token pipeline**: W3C Design Tokens to CSS variables, Tailwind theme, Dart and JS | Generated in CI; a token diff on every pull request | — | Built 30 October 2026 (3bc70b5), checked in CI since 4 November (c3bd65b, D-152): CSS, Tailwind theme, resolved JSON and Dart generated, and CI fails if the committed output differs |
 | F42 | **Token lint**: a raw colour, size, radius or duration in a component fails | Lint rule broken on purpose, seen to fail | — | Open |
-| F43 | **Motion tokens**: springs (duration, bounce) for space, eased durations for effects | Tokens generated; lint bans raw durations | — | Open |
+| F43 | **Motion tokens**: springs (duration, bounce) for space, eased durations for effects | Tokens generated; lint bans raw durations | — | Started (springs, durations and easings in the tokens; no lint on raw durations) |
 | F44 | **Primitives** under every interactive component | Keyboard and screen-reader test per primitive | Dependency | Open |
 | F45 | **The catalogue**: every component and state on one browsable page | Builds in CI; every state present | — | Started |
 | F46 | **Visual regression harness** at 360 px and desktop, light and dark | An unreviewed pixel change fails | Dependency | Open |
-| F47 | **Message catalogue** (ICU), every string out of components | Pseudo-locale build in CI | Dependency | Open |
-| F48 | **Banned-words check** over catalogue and code (constraint 1) | CI check broken on purpose, seen to fail | — | Open |
-| F49 | **Generated API client and types** from `docs/api/openapi.json` | Regenerated in CI; drift fails | — | Started |
+| F47 | **Message catalogue** (ICU), every string out of components | Pseudo-locale build in CI | Dependency | Started (`messages/en.json` and `lib/messages.ts`; no ICU library, no pseudo-locale build) |
+| F48 | **Banned-words check** over catalogue and code (constraint 1) | CI check broken on purpose, seen to fail | — | Started (not verified: `tests/test_banned_terms.py` scans every tracked file, frontend included, but D-198 still lists a banned-words check over the catalogue as owed) |
+| F49 | **Generated API client and types** from `docs/api/openapi.json` | Regenerated in CI; drift fails | — | Built 4 November 2026 (c3bd65b, D-152): CI regenerates the types and fails on drift |
 | F50 | **Forms from the OpenAPI schemas**: same limits as the backend | A field the backend refuses is refused in the form first, tested | — | Open |
-| F51 | **Every error code mapped to a sentence** | A test that every `code` in the contract has a message | — | Open |
+| F51 | **Every error code mapped to a sentence** | A test that every `code` in the contract has a message | — | Started (errors mapped by kind in `lib/errors.ts`, tested; not every contract code has a sentence) |
 | F52 | **The five-state kit**: loading, empty, error, success, offline | Each state a component, screenshot-tested | — | Started |
 | F53 | **Formatting core**: money (₹1,50,000), IST dates, relative time | Unit tests, Intl `en-IN`, 90% coverage | — | Started |
 | F54 | **Query conventions**: TanStack Query keys, cursor pagination, no copied server state | Lint and review rule; contract tests | — | Started |
-| F55 | **Idempotency-Key on every write**, retry rules for 503 and 429 | Test per write (`frontend.md` section 5) | — | Open |
+| F55 | **Idempotency-Key on every write**, retry rules for 503 and 429 | Test per write (`frontend.md` section 5) | — | Started (retry rules for 503 and 429 tested; no Idempotency-Key on writes) |
 
 ## 7. Components
 
@@ -174,8 +176,8 @@ Each is done when it has every state (default, hover, pressed, focused, disabled
 | F62 | **Surface (solid and glass)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F63 | **Grain** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F64 | **Text field** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
-| F65 | **Text area with a counter** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
-| F66 | **Select (native and customizable)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
+| F65 | **Text area with a counter** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F66 | **Select (native and customizable)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F67 | **Combobox (search as you type)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F68 | **Phone field (+91)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F69 | **One-time code field** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
@@ -188,7 +190,7 @@ Each is done when it has every state (default, hover, pressed, focused, disabled
 | F76 | **File upload with progress, resumable** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F77 | **Slider and range (followers, budget)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F78 | **Dialog** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
-| F79 | **Sheet (bottom on phones, side on web)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
+| F79 | **Sheet (bottom on phones, side on web)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F80 | **Popover** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F81 | **Tooltip** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F82 | **Menu** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
@@ -213,7 +215,7 @@ Each is done when it has every state (default, hover, pressed, focused, disabled
 | F101 | **Chart: sparkline and bar (reliability, earnings)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
 | F102 | **Countdown to a real deadline (IST)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
 | F103 | **Timeline** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
-| F104 | **Deal pass (the hub of one deal)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
+| F104 | **Deal pass (the hub of one deal)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F105 | **Stage stepper with whose move it is** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
 | F106 | **Deal board (stages as columns)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Started |
 | F107 | **Memo view** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
@@ -226,7 +228,7 @@ Each is done when it has every state (default, hover, pressed, focused, disabled
 | F114 | **Passport card** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F115 | **Delivery record summary** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F116 | **Brand reliability card** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
-| F117 | **Text-flag warning beside a field** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
+| F117 | **Text-flag warning beside a field** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F118 | **Step-up code sheet** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F119 | **Offer sheet (name a figure, accept, counter)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
 | F120 | **Fair-rate meter (five creators or nothing)** | Every state, both themes, two widths, keyboard and screen reader, screenshot-tested | — | Open |
@@ -246,7 +248,7 @@ Research: `docs/research/INTERFACE_PSYCHOLOGY_2026.md`, `docs/PSYCHOLOGY_AND_TRU
 | F127 | **The colour test** (accent, trust and clarity) | Written result (kit section 5) | — | Open |
 | F128 | **Sessions with people who use assistive technology** | Every blocker fixed (kit section 7) | — | Open |
 | F129 | **Site map as the temple**: gateway, hall, courtyards, sanctum | Tree test with both roles | — | Open |
-| F130 | **Navigation**: web sidebar and ⌘K, phone bottom tabs, depth of three taps at most | Tree test; end-to-end depth check | — | Started |
+| F130 | **Navigation**: web sidebar and ⌘K, phone bottom tabs, depth of three taps at most | Tree test; end-to-end depth check | — | Started (rebuilt on `origin/feature/website-structure` (PR #149), not on main) |
 | F131 | **Onboarding**: a creator's first application in under five minutes | Timed in task tests | — | Open |
 | F132 | **Empty states** on every screen with the next useful step | Five-state review | — | Started |
 | F133 | **Peak and end designed**: deal sealed, payment confirmed, record closed | Pilot debrief: what people remember (`INTERFACE_PSYCHOLOGY_2026.md` section 4) | Judged | Open |
@@ -266,7 +268,7 @@ Each runs in Playwright on the website and Maestro in the apps, on every pull re
 |---|---|---|---|---|
 | F141 | **Sign up, with the adults-only check, both roles** | Passes on web and both apps, slow 4G, failure cases included | — | Started |
 | F142 | **Post a campaign (four steps) and publish it** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
-| F143 | **Discover campaigns and apply, with rate guidance** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
+| F143 | **Discover campaigns and apply, with rate guidance** | Passes on web and both apps, slow 4G, failure cases included | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F144 | **Invite a creator; work together again from a finished deal** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F145 | **Shortlist, accept and reject with a reason** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F146 | **Offers: name a figure, counter, accept** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
@@ -276,7 +278,7 @@ Each runs in Playwright on the website and Maestro in the apps, on every pull re
 | F150 | **Pay by UPI link or mark a payment sent, one or many** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F151 | **Confirm receipt, or open a dispute and add evidence** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F152 | **Barter: ship goods, confirm receipt** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
-| F153 | **Block and report, and see what became of a report** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
+| F153 | **Block and report, and see what became of a report** | Passes on web and both apps, slow 4G, failure cases included | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F154 | **A brand's team: invite, join, act in a role, leave** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F155 | **Delete my account, and cancel it within 30 days** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F156 | **Download my data** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
@@ -289,19 +291,19 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 |---|---|---|---|---|
 | F157 | **S1 Sign in** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F158 | **S2 Enter code** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F159 | **C0 Onboarding, two steps** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F160 | **C1 Today** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F161 | **C2 Discover** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F164 | **C5 My applications** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F159 | **C0 Onboarding, two steps** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F160 | **C1 Today** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started (rebuilt on `origin/feature/website-structure` (PR #149), not on main) |
+| F161 | **C2 Discover** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F164 | **C5 My applications** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F165 | **C6 Deals** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F166 | **C7 Deal pass** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F166 | **C7 Deal pass** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F167 | **C8 Memo, read and answer** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F168 | **C9 Send work** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F169 | **C10 Payment** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F170 | **C11 Dispute** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F171 | **C12 Deal record** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F170 | **C11 Dispute** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F171 | **C12 Deal record** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F172 | **C13 Inbox** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F173 | **C14 Me** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
 | F174 | **C15 Passport** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
@@ -310,23 +312,23 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F177 | **C18 Rate card** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F178 | **C19 Account** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F179 | **B0 Brand setup** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F180 | **B1 Today** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F181 | **B2 Campaigns** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F182 | **B3 New campaign, four steps** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F180 | **B1 Today** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started (rebuilt on `origin/feature/website-structure` (PR #149), not on main) |
+| F181 | **B2 Campaigns** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
+| F182 | **B3 New campaign, four steps** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F183 | **B4 Campaign applicants** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F184 | **B5 Creator profile** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F185 | **B6 Suggested creators** (Brand; Should) | `frontend.md` section 14, on web and both apps | — | Open |
 | F186 | **B7 Write memo** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F187 | **B8 Review and send** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F188 | **B9 Deals** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F189 | **B10 Deal pass** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F189 | **B10 Deal pass** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F190 | **B11 Review work** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F191 | **B12 Pay creators** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |
-| F192 | **B16 Me** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F192 | **B16 Me** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started (the shared Me page: name and sign-out only) |
 | F193 | **Invitation, answer one** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F194 | **Invite a creator** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F195 | **Offer sheet** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F196 | **Report and block** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
+| F196 | **Report and block** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |
 | F197 | **Delete my account** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F198 | **Step-up sheet** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F199 | **Draft review (send a draft; approve or ask for changes)** (Both; Must) | `frontend.md` section 14, on web and both apps | — | Open |
@@ -363,15 +365,15 @@ Eight sections in the temple's order (`docs/PROPOSAL_FRONTEND_ARCHITECTURE.md` s
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F226 | **1. The opening**: one headline, one action, the temple turning in dusk light, a real product glimpse | LCP ≤ 2.0 s on slow 4G; judged better than the prototype | Judged | Open |
+| F226 | **1. The opening**: one headline, one action, the temple turning in dusk light, a real product glimpse | LCP ≤ 2.0 s on slow 4G; judged better than the prototype | Judged | Started (the turning temple, headline and action on `/`, LCP 754 ms measured in CI, D-198; no product glimpse above it, not judged) |
 | F227 | **2. The two fears**: paid late, paid for fake reach, with sourced facts | Sources linked; judged | Judged | Open |
 | F228 | **3. The fold**: one deal, both sides, three chapters | Frame test; ≤ 2.5 screens pinned; judged | Judged | Open |
-| F229 | **4. How a deal works**: an interactive stepper with real screens | Keyboard operable; judged | Judged | Open |
-| F230 | **5. The record and the seal**, and what Colyv never does | Words checked against constraint 1; judged | Judged | Open |
-| F231 | **6. Both sides**: for brands, for creators, the Passport | Judged | Judged | Open |
+| F229 | **4. How a deal works**: an interactive stepper with real screens | Keyboard operable; judged | Judged | Started (five static steps, not an interactive stepper) |
+| F230 | **5. The record and the seal**, and what Colyv never does | Words checked against constraint 1; judged | Judged | Started (the record and the bronze seal as images; not judged) |
+| F231 | **6. Both sides**: for brands, for creators, the Passport | Judged | Judged | Started (a both-sides section; not judged) |
 | F232 | **7. How we compare**: honest and sourced | Every claim sourced (`docs/standards/legal.md` section 1) | Judged | Open |
 | F233 | **8. Questions and joining the pilot**, the thoranam at this threshold | Form works when its endpoint exists (backend item 23) | Judged | Blocked |
-| F234 | **Header and footer**: glass header on scroll, footer with the legal links | Contrast and frame tests | — | Open |
+| F234 | **Header and footer**: glass header on scroll, footer with the legal links | Contrast and frame tests | — | Started (a header with the sign-in link; no footer or legal links; a rebuild is on `origin/feature/website-structure`, PR #149, not on main) |
 | F235 | **Public Passport** (`/c/handle`) with its share card | ≤ 50 KB JavaScript; readable without JavaScript | — | Open |
 | F236 | **City pages** (`/creators/:city/:niche`), five or nothing | Server-rendered; structured data | — | Open |
 | F237 | **Trust page**: how we use data, ASCI, DPDP | Waits on the validation pack's wording | — | Blocked |
@@ -397,7 +399,7 @@ Research: `docs/research/FEEL_AND_MOTION_2026.md`. Every item has a reduced-moti
 | F250 | **Toasts and banners** entering and leaving | Frame test | — | Open |
 | F251 | **Loading choreography**: nothing heavy before the page is readable | Lighthouse: LCP untouched by motion | — | Open |
 | F252 | **Haptics** in the apps where a physical act completes | Device test | — | Open |
-| F253 | **Calm versions of everything** (reduce motion, reduce transparency, Save-Data) | Browser and device tests both ways (WCAG 2.3.3, AAA) | — | Open |
+| F253 | **Calm versions of everything** (reduce motion, reduce transparency, Save-Data) | Browser and device tests both ways (WCAG 2.3.3, AAA) | — | Started (reduced motion in `globals.css` and tested; no reduced-transparency or Save-Data version) |
 | F254 | **The frame test in CI**, broken on purpose and seen to fail | Deliberately bad fixture fails the gate | — | Open |
 
 ## 13. Animation, 3D and the signature moments
@@ -408,7 +410,7 @@ Made, never photographed (D-142). Research: `TAMIL_DESIGN_ROOTS.md` sections 9 a
 |---|---|---|---|---|
 | F255 | **The temple, modelled**: the Thanjavur vimana from a primary source for its proportions | Primary source cited; founder judged | Judged | Started |
 | F256 | **Temple faults closed**: granite reading as plaster, the hidden lamp, no people, palms, base mouldings, pavilion variety at 4K | Each fault closed in the render notes; judged | Judged | Started |
-| F257 | **The temple scroll sequence**: path-traced frames, AVIF, progressive, on a canvas | Within its byte budget; frame test; poster first | — | Open |
+| F257 | **The temple scroll sequence**: path-traced frames, AVIF, progressive, on a canvas | Within its byte budget; frame test; poster first | — | Started (WebP frames turned on a canvas, D-155; not AVIF, no frame test) |
 | F258 | **The seal**: a guilloché generated from the record's hash, raised gold | Unit test: one hash, one seal; judged | Judged | Started |
 | F259 | **The seal closing**: drawn from both halves, meeting at the crease | Frame test; reduced version | Judged | Open |
 | F260 | **The fold sequence**: three chapters as pre-rendered frames | ≤ 2.5 screens pinned; frame test; judged | Judged | Open |
@@ -429,14 +431,14 @@ WCAG 2.2 AA is the floor; above it as `frontend.md` section 6 sets, and AAA for 
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F271 | **axe in CI** on every page and component, failing the build | Broken on purpose, seen to fail | — | Started |
+| F271 | **axe in CI** on every page and component, failing the build | Broken on purpose, seen to fail | — | Built 18 November 2026 (75a4b89, D-198; every page walked since 94f1600, 19 November): WCAG 2.2 AA plus 7:1, light and dark, seen failing on three faults it found |
 | F272 | **Keyboard**: every action reachable, a visible focus ring that belongs to the design | Keyboard test per journey | — | Open |
 | F273 | **Screen readers**: TalkBack, VoiceOver, NVDA pass on the core journeys | Manual pass before each release | — | Open |
 | F274 | **Text at 200%** with nothing cut off | Browser test | — | Open |
 | F275 | **Targets** 48 dp and 44 pt with spacing | Lint on component sizes; device check | — | Open |
-| F276 | **Body text 7:1**, components 4.5:1, both themes, glass included | Contrast gate | — | On a branch |
-| F277 | **Reduced motion and transparency** everywhere | Tests with each setting on | — | Open |
-| F278 | **Forms**: visible labels, errors announced and tied to fields | axe and screen-reader test | — | Open |
+| F276 | **Body text 7:1**, components 4.5:1, both themes, glass included | Contrast gate | — | Started (the contrast gate and axe at 7:1 in both themes are in CI; glass not tested on its own) |
+| F277 | **Reduced motion and transparency** everywhere | Tests with each setting on | — | Started (reduced motion in `globals.css` and the accessibility run with motion on and off; no reduced-transparency) |
+| F278 | **Forms**: visible labels, errors announced and tied to fields | axe and screen-reader test | — | Started (visible labels, axe passes on every page; no screen-reader test) |
 | F279 | **3D and scenes say everything in text too** | Screen reader hears the text, not the scene | — | Open |
 | F280 | **Accessibility statement** published | Reviewed; duties confirmed by the validation pack (constraint 6) | — | Open |
 
@@ -446,12 +448,12 @@ Budgets in `frontend.md` section 4, measured on the reference devices and networ
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F281 | **Lighthouse CI**: Performance 95, Accessibility, Best practices and SEO 100 | Gate fails the build | — | Open |
-| F282 | **LCP ≤ 2.0 s, INP ≤ 150 ms, CLS ≤ 0.05** at the 75th percentile | Lab in CI; field each release | — | Open |
-| F283 | **JavaScript per route** ≤ 150 KB, public pages ≤ 50 KB | Bundle check fails the build | — | Open |
+| F281 | **Lighthouse CI**: Performance 95, Accessibility, Best practices and SEO 100 | Gate fails the build | — | Started (the Lighthouse gate runs in CI, D-198; sign-in's Best practices 96 and both pages' JavaScript are ratcheted below the budget) |
+| F282 | **LCP ≤ 2.0 s, INP ≤ 150 ms, CLS ≤ 0.05** at the 75th percentile | Lab in CI; field each release | — | Started (LCP and CLS judged in CI; no INP, no field data) |
+| F283 | **JavaScript per route** ≤ 150 KB, public pages ≤ 50 KB | Bundle check fails the build | — | Started (checked in CI, but the ratchet holds the landing page near 160 KB against its 50 KB) |
 | F284 | **The frame test**: ≤ 1% dropped, no frame over 50 ms | Playwright and CDP trace in CI (`FEEL_AND_MOTION_2026.md` section 10) | — | Open |
 | F285 | **Real-user monitoring**: Core Web Vitals with Long Animation Frame attribution | Dashboard reviewed each release | Dependency | Open |
-| F286 | **Fonts**: subset, self-hosted, preloaded, metric-matched fallbacks | No font layout shift | — | Open |
+| F286 | **Fonts**: subset, self-hosted, preloaded, metric-matched fallbacks | No font layout shift | — | Started (next/font self-hosts and size-matches the faces, CLS 0.000 measured; Latin only) |
 | F287 | **Images**: AVIF or WebP at display size, fixed dimensions, lazy below the fold | Lighthouse image audits pass | — | Open |
 | F288 | **Instant navigation**: prefetch, and Speculation Rules on public pages | Measured navigation time on the reference phone | — | Open |
 | F289 | **Skeleton within 100 ms**; no loader under about 300 ms | Browser test with delayed responses | — | Open |
@@ -468,16 +470,16 @@ Budgets in `frontend.md` section 4, measured on the reference devices and networ
 | F293 | **TypeScript at its strictest**, casts commented | Type check and lint in CI | — | Started |
 | F294 | **Shared core** with 90% coverage | Coverage gate | — | Open |
 | F295 | **Unit and component tests** for every rule and state | In CI | — | Started |
-| F296 | **Contract test**: the generated client against `docs/api/openapi.json` | Drift fails CI | — | Started |
+| F296 | **Contract test**: the generated client against `docs/api/openapi.json` | Drift fails CI | — | Built 4 November 2026 (c3bd65b, D-152): the attention test reads every kind from the contract, and the types drift check fails CI |
 | F297 | **Content Security Policy** with nonces and Trusted Types | Security test | Security | Open |
 | F298 | **Sessions**: tokens in httpOnly cookies or memory, never localStorage | Security test | Security | Started |
 | F299 | **Deep links validated**; a link opens, never acts | Test per link type | Security | Open |
 | F300 | **No personal data** in logs, analytics or crash reports | Scrubbing tests | Security | Open |
 | F301 | **Sentry** for the website and apps, scrubbed | An error traced to its backend request | Dependency | Open |
-| F302 | **Dependency audit and licence check** in CI | Gate fails on a finding | — | Open |
+| F302 | **Dependency audit and licence check** in CI | Gate fails on a finding | — | Started (`pnpm audit` blocks CI; no licence check) |
 | F303 | **Preview deployment per pull request** | Link on every pull request | Decision | Open |
 | F304 | **Feature flags**, reading which backend features are on | Reads `GET /api/v1/me/features` (request R6, on `main` since D-153 and D-160; unblocked 6 November) | — | Open |
-| F305 | **Frontend CI workflow** running every gate above | All gates green on a pull request | — | Open |
+| F305 | **Frontend CI workflow** running every gate above | All gates green on a pull request | — | Started (the `frontend` job runs ten gates; D-198 lists what is still owed) |
 
 ## 17. Being found and shared
 
@@ -485,12 +487,12 @@ Budgets in `frontend.md` section 4, measured on the reference devices and networ
 
 | # | Item | Done when (the proof) | Gate | Status |
 |---|---|---|---|---|
-| F306 | **Every public page server-rendered**, complete without JavaScript | The no-JavaScript test in CI | — | Open |
-| F307 | **Titles, descriptions and canonical links** per page | SEO 100 in Lighthouse | — | Open |
+| F306 | **Every public page server-rendered**, complete without JavaScript | The no-JavaScript test in CI | — | Started (the landing page is proven readable without JavaScript, D-157; no other public page exists yet) |
+| F307 | **Titles, descriptions and canonical links** per page | SEO 100 in Lighthouse | — | Started (the landing page scores SEO 100; titles set, no canonical links) |
 | F308 | **Generated share cards** for Passports, city pages and the landing page | Snapshot test of each card | — | Open |
 | F309 | **Structured data** where it applies | Validator in CI | — | Open |
 | F310 | **Sitemap and robots**, Passports included only when published | Test against publish state | — | Open |
-| F311 | **Readable by AI search**: every public page's text in the HTML | No-JavaScript test | — | Open |
+| F311 | **Readable by AI search**: every public page's text in the HTML | No-JavaScript test | — | Started (the landing page only, D-157) |
 
 ## 18. The apps
 
@@ -555,7 +557,7 @@ From `docs/research/FRONTEND_PLATFORM_AND_FLOWS_2026.md` (our code against today
 | F345 | **Every rating shown with its count**, an honest "new on Colyv" where there is no history, never a bare top score | Snapshot tests of each state; the trust-cue evidence in the research, section 4 | — | Open |
 | F346 | **The reveal rule shown while feedback is written** (D-136: hidden until both answer or the window closes) | Task test: people say what the other side will see, and when | — | Open |
 | F347 | **API calls per screen counted in CI**, at most two (`ux.md`) | The client counts calls per screen in the browser tests; a third call fails | — | Open |
-| F348 | **The deal check shown to both sides**, as facts, before a deal is agreed | Waits on backend item 133 | Decision | Blocked |
+| F348 | **The deal check shown to both sides**, as facts, before a deal is agreed | Waits on backend item 133 | Decision | Open (unblocked: backend item 133 built 11 November 2026, D-182) |
 | F349 | **Plans**: the price page, upgrading, limits shown before they are hit, receipts | Waits on backend items 135 to 137 | Decision | Blocked |
 | F350 | **The agency workspace**: switching brands, views across brands | Waits on backend item 139 | Decision | Blocked |
 | F351 | **Creator Pro**, its mark meaning only a fact, never a rank | Waits on backend item 140 | Decision | Blocked |
