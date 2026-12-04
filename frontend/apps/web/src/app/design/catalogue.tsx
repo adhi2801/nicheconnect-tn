@@ -14,8 +14,26 @@ import { SelectField } from "@/components/ui/select-field";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
+import { MissionTracker } from "@/components/deal/mission-tracker";
+import { DealColumns, DealLine } from "@/components/deals/deal-line";
+import { PipelineBar } from "@/components/deals/pipeline-bar";
+import type { Memo } from "@/lib/deals";
+import type { DealRecord } from "@/lib/deal";
+import type { Step } from "@/lib/deal-list";
 
 const swatches = ["ground", "surface", "surface-sunk", "ink", "ink-muted", "line-strong", "accent", "hero-from", "hero-to", "highlight", "highlight-deep", "highlight-soft", "gauge-deep", "gauge-mid", "ok", "ok-soft", "warn", "warn-soft", "bad", "bad-soft"];
+
+// Sample deals for the Deals components, in each state a row can be in: the reader's move, the other side's (with a dispute), finished,
+// barter, ended, and with no names from the API.
+const sampleMemo = (id: string, over: Partial<Memo>): Memo => ({ id, stage: "in_progress", status: "accepted", waiting_on: "creator", counterparty_name: "Madurai Masala Co.", campaign_title: "Spice box unboxing", fee_amount_paise: 650_000, agreed_amount_paise: null, sent_at: "2026-11-01T00:00:00Z", accepted_at: "2026-11-02T00:00:00Z", work_due_on: null, content_due_on: null, draft_review: false, has_open_dispute: false, updated_at: "2026-11-02T00:00:00Z", ...over }) as Memo;
+const SAMPLE_ROWS: Memo[] = [
+  sampleMemo("s-1", {}),
+  sampleMemo("s-2", { stage: "payment", waiting_on: "brand", counterparty_name: "Trichy Tiffins", campaign_title: "Combo meal reels", has_open_dispute: true }),
+  sampleMemo("s-3", { stage: "memo_sent", status: "sent", counterparty_name: "Kovai Organics", campaign_title: "Millet snacks launch", fee_amount_paise: null, accepted_at: null }),
+  sampleMemo("s-4", { stage: "finished", waiting_on: null, counterparty_name: "Anbu Sweets", campaign_title: "Mithai box reel" }),
+  sampleMemo("s-5", { stage: "declined", waiting_on: null, counterparty_name: "Kaveri Silks", campaign_title: "Saree drape reel", accepted_at: null }),
+  { ...sampleMemo("s-6", {}), counterparty_name: null, campaign_title: null } as unknown as Memo, // an older response with no names
+];
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -30,6 +48,7 @@ export function Catalogue() {
   // A sample registration ten days old, worked out once, so the "registered recently" state always shows here.
   const [tenDaysAgo] = useState(() => new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10));
   const [pitch, setPitch] = useState("I make Madurai street-food reels every week.");
+  const [step, setStep] = useState<Step | null>(null);
   return (
     <main className="mx-auto grid w-full max-w-5xl gap-12 px-5 py-12">
       <header className="grid gap-2">
@@ -104,7 +123,7 @@ export function Catalogue() {
         </div>
       </Block>
 
-      <Block title="Sheet: from the bottom on a phone, in the middle on a laptop">
+      <Block title="Sheet: from the bottom on a phone, in the middle on a laptop (or, as the Deals drawer, from the right)">
         <Button variant="secondary" className="justify-self-start" onClick={() => setSheet(true)}>Open a sheet</Button>
         <Sheet open={sheet} onClose={() => setSheet(false)} title="Withdraw this application?">
           <p className="text-[15px] leading-6 text-muted">The brand will no longer consider it. This is final.</p>
@@ -125,6 +144,30 @@ export function Catalogue() {
 
       <Block title="Notice">
         <div className="grid gap-3"><Notice>Information that is not urgent.</Notice><Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm">Try again</Button>}>Colyv is busy right now. Nothing was changed.</Notice></div>
+      </Block>
+
+      <Block title="Deals: the summary and pipeline (a stage pressed fades the others' bars, never their words)">
+        <PipelineBar
+          counts={[{ step: "memo_sent", count: 2, yours: 1 }, { step: "agreed", count: 0, yours: 0 }, { step: "in_progress", count: 4, yours: 2 }, { step: "payment", count: 1, yours: 0 }, { step: "finished", count: 3, yours: 0 }]}
+          selected={step}
+          onSelect={setStep}
+          figures={[{ label: "Need you", value: "3", mark: true }, { label: "Waiting on others", value: "4", mark: false }, { label: "Open deal value", value: "₹41,500", mark: false }]}
+        />
+      </Block>
+
+      <Block title="Deals: a row in each state, on one grid with its headings">
+        <div className="overflow-hidden rounded-[2rem] bg-surface pt-5 shadow-card">
+          <DealColumns />
+          <ul>{SAMPLE_ROWS.map((m) => <li key={m.id} className="border-b border-line last:border-b-0"><DealLine memo={m} role="creator" onOpen={() => undefined} /></li>)}</ul>
+        </div>
+      </Block>
+
+      <Block title="Mission: under way, barter finished and sealed, and finished with the record still being read">
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          <MissionTracker memo={SAMPLE_ROWS[0]!} role="creator" />
+          <MissionTracker memo={sampleMemo("s-7", { stage: "finished", waiting_on: null, fee_amount_paise: null })} role="creator" record={{ intact: true } as DealRecord} />
+          <MissionTracker memo={SAMPLE_ROWS[3]!} role="creator" />
+        </div>
       </Block>
 
       <Block title="Card and skeleton">

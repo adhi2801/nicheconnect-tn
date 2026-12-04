@@ -117,8 +117,8 @@ function memosFor(role) {
 function paymentsList() {
   const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
   return [
-    pay("p-1", "m-1", 700_000, "paid", "2026-10-21", 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
-    pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
+    pay("p-1", "m-1", 700_000, "paid", ahead(-1), 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
+    pay("p-2", "m-11", 650_000, "late", ahead(-3), 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
     pay("p-3", "m-6", 800_000, "confirmed", "2026-10-09", 0, "Anbu Sweets", "Arun Tastes", "arun", "Mithai box reel"),
     pay("p-4", "m-20", 450_000, "due", "2026-11-05", 0, "Kovai Organics", "Karthik Bites", "karthik", "Millet snacks launch"),
   ];
@@ -284,9 +284,15 @@ createServer((req, res) => {
       }
       const proofMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof$/);
       if (proofMatch) {
+        // Work exists only on a deal whose work has started (the backend refuses proof before a memo is agreed).
+        const ofMemo = memosFor(role).find((m) => m.id === proofMatch[1]);
+        if (ofMemo && !["in_progress", "payment", "finished"].includes(ofMemo.stage)) return send(res, 200, []);
         if (scenario.evidence === "error") return fail(res, 500, "unexpected_error");
         // m-3 also has an older submission the brand sent back: its reading must never be shown beside approved work.
         const sentBack = proofMatch[1] === "m-3" ? [{ id: "pf-old-m-3", deal_memo_id: "m-3", status: "revision_requested", format: "reel", note: null, revision_note: "Please add the disclosure.", content_url: null, disclosure_confirmed: false, auto_approved: false, approved_at: null, content_removed_on: null, created_at: "2026-11-17T10:00:00Z", updated_at: "2026-11-18T10:00:00Z", files: [], text_flags: [] }] : [];
+        // Work in progress that waits on the creator has nothing new sent yet. (m-3's approved proof, on a deal still in progress, stays:
+        // the campaign's post numbers rest on it, and it also proves the mission never runs past the deal's stage.)
+        if (ofMemo?.stage === "in_progress" && ofMemo.waiting_on === "creator") return send(res, 200, sentBack);
         return send(res, 200, [...sentBack, { id: `pf-${proofMatch[1]}`, deal_memo_id: proofMatch[1], status: "approved", format: "reel", note: null, revision_note: null, content_url: null, disclosure_confirmed: true, auto_approved: false, approved_at: "2026-11-20T10:00:00Z", content_removed_on: null, created_at: "2026-11-19T10:00:00Z", updated_at: "2026-11-20T10:00:00Z", files: [], text_flags: [] }]);
       }
       const filesMatch = path.match(/^\/api\/v1\/deal-memos\/([^/]+)\/proof\/([^/]+)\/files$/);

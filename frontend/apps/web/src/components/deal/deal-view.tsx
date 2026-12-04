@@ -11,13 +11,13 @@ import { AlertIcon, CheckIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { Pill, type Tone } from "@/components/ui/pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { flagsFor } from "@/lib/campaigns";
-import { feeOf, journeyOf, moveFor, nextKey, shortSeal, type DealMemo, type DealPayment, type DealProof, type DealRecord } from "@/lib/deal";
+import { feeOf, journeyOf, moveFor, shortSeal, type DealMemo, type DealPayment, type DealProof, type DealRecord } from "@/lib/deal";
 import { formatDate, formatPaise, indiaDay } from "@/lib/format";
 import { formatLabel, platformLabel } from "@/lib/labels";
 import { t, type MessageKey } from "@/lib/app-messages";
 import { useDealDispute, usePayments } from "@/lib/queries";
 import type { Role } from "@/lib/session";
-import { JourneyStrip } from "./journey";
+import { MissionTracker } from "./mission-tracker";
 
 const PAY_TONE: Record<string, Tone> = { due: "neutral", late: "bad", unpaid: "bad", paid: "warn", unconfirmed: "warn", confirmed: "ok" };
 const PROOF_TONE: Record<string, Tone> = { submitted: "warn", approved: "ok", revision_requested: "bad" };
@@ -215,16 +215,7 @@ export function DealView({ memo, role, payment, proof, record }: { memo: DealMem
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="grid gap-4">
-          <Panel title={t("deal.journey.title")}>
-            <JourneyStrip journey={journey} />
-            {journey.notSent && <p className="text-[15px] text-muted">{t("deal.journey.notSent")}</p>}
-            {memo.stage === "draft_review" && <p className="text-[15px] text-muted">{t("deal.journey.draftReview")}</p>}
-            {journey.ended && <p className="text-[15px] font-semibold text-bad">{t(`deal.journey.ended.${journey.ended}`)}</p>}
-          </Panel>
-          <Panel title={t("deal.next.title")} tone="dark">
-            <p className="text-[19px] leading-7">{t(nextKey(memo, role) as MessageKey, { name, date: due ? formatDate(due) : t("deal.next.noDate") })}</p>
-            {move === "yours" && <p className="text-[13px] text-on-accent/75">{t("deal.next.soon")}</p>}
-          </Panel>
+          <MissionTracker memo={memo} role={role} proofs={proof.data} payment={payment.data} record={record.data} recordFailed={record.isError} />
           <Terms memo={memo} />
           <Work proof={proof} />
         </div>

@@ -630,7 +630,6 @@
   "deal": {
     "back": "All deals",
     "error": "This deal could not be loaded.",
-    "retry": "Try again",
     "notFound": {
       "title": "We could not find this deal",
       "body": "It may have been removed, or the link may be wrong. All your deals are on one page."
@@ -645,25 +644,9 @@
       "fee": "Fee",
       "barter": "Barter",
       "workDue": "Work due",
-      "paymentDue": "Payment due",
       "notSet": "Not set"
     },
-    "journey": {
-      "title": "Where it stands",
-      "label": "The deal's journey",
-      "done": "done",
-      "current": "now",
-      "ahead": "to come",
-      "notSent": "Not sent yet",
-      "draftReview": "A draft is under review.",
-      "ended": {
-        "declined": "Declined: the deal ended here.",
-        "cancelled": "Cancelled: the deal ended here."
-      }
-    },
     "next": {
-      "title": "What happens next",
-      "soon": "Acting on this step from here is the next part to be built.",
       "noDate": "the agreed date",
       "draft": "Finish the memo and send it to {name}.",
       "changeRequested": {
@@ -758,7 +741,6 @@
     "payment": {
       "title": "Payment",
       "none": "No payment yet. It opens once the work is approved.",
-      "amount": "Amount",
       "due": "Due {date}",
       "marked": "Marked as paid {date}",
       "method": {
@@ -792,5 +774,139 @@
       "seal": "Latest seal {seal}",
       "explain": "Every step is sealed to the one before it, so a changed or missing step shows. Both sides read the same record."
     }
+  },
+  "mission": {
+    "title": "Mission",
+    "progress": "{done} of {of} checkpoints",
+    "progressLabel": "Mission progress",
+    "checkpoints": {
+      "memoSent": "Memo sent",
+      "agreed": "Terms agreed",
+      "submitted": "Draft submitted",
+      "approved": "Approved & live",
+      "paid": "Payment confirmed",
+      "sealed": "Sealed & finished"
+    },
+    "state": {
+      "done": "done",
+      "current": "now",
+      "ahead": "to come"
+    },
+    "objective": "Current objective",
+    "waiting": "Waiting on {name}",
+    "complete": "Mission complete. Both sides hold the same sealed record.",
+    "ended": {
+      "declined": "This deal ended: the memo was declined.",
+      "cancelled": "This deal ended: it was cancelled."
+    },
+    "action": {
+      "sendMemo": "Send the memo",
+      "sendAgain": "Send the memo again",
+      "reviewAgree": "Review & agree",
+      "sendWork": "Send your work",
+      "sendDraft": "Send your draft",
+      "reviewWork": "Review the work",
+      "reviewDraft": "Review the draft",
+      "markPaid": "Mark as paid",
+      "confirmPaid": "Confirm payment"
+    },
+    "comingNext": "Coming next",
+    "due": {
+      "days": "Due in {days} days",
+      "today": "Due today",
+      "tomorrow": "Due tomorrow",
+      "late": "{days} days late",
+      "lateOne": "1 day late"
+    },
+    "dispute": "A dispute is open on this deal. It stays on the record until it is closed.",
+    "openFull": "Open the full deal",
+    "record": {
+      "checking": "Checking the sealed record…",
+      "failed": "The sealed record could not be checked just now. Open the full deal to try again.",
+      "broken": "The record does not hold together. Open the full deal to see where."
+    },
+    "barter": "A barter deal: there is no payment step."
+  },
+  "dealsPage": {
+    "subtitle": "Where every deal stands, and what needs you first.",
+    "tabs": {
+      "label": "Deals or payments",
+      "deals": "Deals",
+      "payments": "Payments"
+    },
+    "none": "Nothing to show for this filter.",
+    "closed": {
+      "label": "Closed deals",
+      "summary": "{count} declined or cancelled"
+    },
+    "campaigns": {
+      "label": "Campaigns",
+      "all": "All campaigns",
+      "progress": "{done} of {of} deals finished",
+      "noProgress": "No deal finished yet"
+    },
+    "row": {
+      "barter": "Barter"
+    },
+    "pipeline": {
+      "label": "Deals by stage",
+      "title": "Pipeline",
+      "showAll": "Show every stage",
+      "done": "Done",
+      "yours": "{count} yours"
+    },
+    "groups": {
+      "yours": "Needs you",
+      "theirs": "Waiting on others",
+      "finished": "Finished"
+    },
+    "status": {
+      "memo_sent": {
+        "brand": "Waiting for the creator's answer",
+        "creator": "Waiting for the brand"
+      },
+      "agreed": {
+        "brand": "Creator starting the work",
+        "creator": "Waiting for the brand"
+      },
+      "draft_review": {
+        "brand": "Creator changing the draft",
+        "creator": "Brand reviewing your draft"
+      },
+      "in_progress": {
+        "brand": "Creator making the work",
+        "creator": "Brand reviewing your work"
+      },
+      "payment": {
+        "brand": "Waiting for the creator to confirm",
+        "creator": "Waiting for the brand to pay"
+      },
+      "finished": "Finished, on the record",
+      "ended": "Ended",
+      "draft": "Not sent yet"
+    },
+    "progress": "{done} of 5 steps",
+    "figures": {
+      "yours": "Need you",
+      "theirs": "Waiting on others",
+      "inMotion": "Open deal value",
+      "barterOnly": "Barter only"
+    },
+    "columns": {
+      "deal": "Deal",
+      "progress": "Progress",
+      "status": "Status",
+      "due": "Due",
+      "fee": "Fee"
+    },
+    "due": {
+      "none": "—",
+      "days": "In {days} days",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "late": "{days} days late",
+      "lateOne": "1 day late"
+    },
+    "noneOpen": "No open deals right now."
   }
 }

@@ -13,7 +13,6 @@ test("the journey marks steps done, current and ahead from the API's stage", () 
   assert.equal(states("payment"), "dddca");
   assert.equal(states("finished"), "ddddd", "a finished deal has every step done, none current");
   assert.equal(states("draft"), "aaaaa");
-  assert.equal(journeyOf(memo("draft")).notSent, true);
 });
 
 test("an ended deal stops where it ended, and says how", () => {

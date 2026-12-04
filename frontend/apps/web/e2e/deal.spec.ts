@@ -17,19 +17,23 @@ async function signIn(page: Page, role: "Creator" | "Brand") {
 
 const panel = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
 
-test("a creator opens a deal from Today and sees where it stands, what to do next, the terms, the payment and the record", async ({ page }) => {
+test("a creator opens a deal from Today and sees the mission, the objective, the terms, the payment and the record", async ({ page }) => {
   await signIn(page, "Creator");
   await panel(page, "Coming up").locator("ul a").first().click();
   await expect(page).toHaveURL(/\/app\/deals\/m-2$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spice box unboxing");
   await expect(page.getByText("With Madurai Masala Co.")).toBeVisible();
   await expect(page.getByText("Your move").first()).toBeVisible();
-  // The journey: two steps done, In progress now, two to come, said in words as well as drawn.
-  const journey = page.getByRole("list", { name: "The deal's journey" });
-  await expect(journey.locator('li[aria-current="step"]')).toContainText("In progress");
-  await expect(journey.locator("li").first()).toContainText("done");
-  await expect(journey.locator("li").last()).toContainText("to come");
-  await expect(panel(page, "What happens next")).toContainText("Send your work by");
+  // The mission (D-213): two checkpoints done, the draft next, three to come, said in words as well as drawn; the work is not sent yet,
+  // so nothing past "Terms agreed" is ticked.
+  const mission = panel(page, "Mission");
+  await expect(mission).toContainText("2 of 6 checkpoints");
+  await expect(mission.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "33");
+  await expect(mission.locator('li[aria-current="step"]')).toContainText("Draft submitted");
+  await expect(mission.locator("li").first()).toContainText("done");
+  await expect(mission.locator("li").last()).toContainText("to come");
+  await expect(panel(page, "Current objective")).toContainText("Send your work by");
+  await expect(panel(page, "Current objective").getByRole("button", { name: "Send your work" })).toBeDisabled();
   // The terms: the deliverables as a list, the brand's note as text, and a warning beside a phone number in the other terms.
   const terms = panel(page, "The terms");
   await expect(terms).toContainText("2 × reel on Instagram");
@@ -47,7 +51,8 @@ test("a creator opens a deal from Today and sees where it stands, what to do nex
 test("a creator whose payment was marked sees how and when, and can report or block the brand", async ({ page }) => {
   await signIn(page, "Creator");
   await page.goto("/app/deals/m-1");
-  await expect(panel(page, "What happens next")).toContainText("Confirm you received the payment");
+  await expect(panel(page, "Current objective")).toContainText("Confirm you received the payment");
+  await expect(panel(page, "Mission").locator('li[aria-current="step"]')).toContainText("Payment confirmed"); // marked paid is not confirmed
   const payment = panel(page, "Payment");
   await expect(payment).toContainText("₹7,000");
   await expect(payment).toContainText("Marked as paid");
@@ -62,21 +67,34 @@ test("a brand sees its own move on a late payment, and the open dispute", async 
   await signIn(page, "Brand");
   await page.goto("/app/deals/m-11");
   await expect(page.getByText("With Suresh Snaps")).toBeVisible();
-  await expect(panel(page, "What happens next")).toContainText("Pay Suresh Snaps directly, then mark it as paid.");
+  await expect(panel(page, "Current objective")).toContainText("Pay Suresh Snaps directly, then mark it as paid.");
+  await expect(page.getByText("A dispute is open on this deal.")).toBeVisible();
   await expect(panel(page, "Payment")).toContainText("Late");
   await expect(panel(page, "Dispute")).toContainText("A dispute is open. Opened by the creator");
   await expect(page.getByRole("button", { name: "Report or block" })).toHaveCount(0); // a brand cannot yet report the creator from here (R14)
 });
 
-test("a finished deal has every step done; an ended one says how it ended", async ({ page }) => {
+test("a finished deal has every checkpoint done; an ended one says how it ended, with no step current", async ({ page }) => {
   await signIn(page, "Creator");
   await page.goto("/app/deals/m-6");
   await expect(page.locator('li[aria-current="step"]')).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "The deal's journey" }).locator("li").last()).toContainText("done");
-  await expect(panel(page, "What happens next")).toContainText("Finished. Both sides have the same sealed record.");
+  await expect(panel(page, "Mission")).toContainText("6 of 6 checkpoints");
+  await expect(panel(page, "Mission").locator("li").last()).toContainText("done");
+  await expect(panel(page, "Current objective")).toContainText("Mission complete. Both sides hold the same sealed record.");
   await page.goto("/app/deals/m-7");
-  await expect(panel(page, "Where it stands")).toContainText("Declined: the deal ended here.");
+  await expect(panel(page, "Current objective")).toContainText("This deal ended: the memo was declined.");
+  await expect(panel(page, "Mission").locator('li[aria-current="step"]')).toHaveCount(0);
   await expect(page.getByText("Closed").first()).toBeVisible();
+});
+
+test("a finished deal whose record does not hold together is never shown as sealed or complete", async ({ page }) => {
+  await scenario({ record: "broken" });
+  await signIn(page, "Creator");
+  await page.goto("/app/deals/m-6");
+  await expect(panel(page, "Mission")).toContainText("5 of 6 checkpoints");
+  await expect(panel(page, "Mission").locator('li[aria-current="step"]')).toContainText("Sealed & finished");
+  await expect(panel(page, "Current objective")).toContainText("The record does not hold together.");
+  await expect(panel(page, "Current objective")).not.toContainText("Mission complete");
 });
 
 test("a record that no longer holds together says so, and where", async ({ page }) => {

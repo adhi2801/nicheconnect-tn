@@ -92,3 +92,37 @@ A fault-finder read the whole change (`5e32ee9..155527e`) and tried to break it:
 - **M9** the stand-in did not match the contract: report rows now carry every required field and the contract's `source` value; a sent-back proof is in the sample; deal stages the sample lacked are a scenario. Images in the stand-in are still `data:` URLs (the contract's are signed https links).
 - **M10** process: Home stopped linking to pages that do not exist and stopped showing empty design boxes (tests for both); the "New campaign" buttons still lead to the kind "being built" page; Home in the new look is still not approved by Harish; the ranking question is put to both founders in D-211.
 - **Low:** percentages never show an unfinished step as 100% or a started one as 0%, and never draw past the end; the funnel's last segment no longer matches its track; the cache is cleared when the account changes (defensive: today a new account can only arrive after a sign-out, which already clears); unused words removed; this file and `docs/FRONTEND_COMPLETE.md` brought up to date. Not changed: the engagement average mixes posts measured over views and over reach (it says which base it uses); the footer's year is set at build.
+
+## 9. The independent review of 3 December 2026 (the Deals redesign, D-213), and what was done
+
+A separate reviewer, told to find faults, read the whole change: 3 High, 10 Medium and 16 Low findings. It also mutated the mission rules 13 times, and 10 of those mutations survived the tests. It is not the other founder's review; Adhi has not reviewed this change.
+
+- **H1** a finished barter deal ticked "Payment confirmed" with no payment: fixed. A barter deal has no payment checkpoint (five checkpoints, said in words), with a test.
+- **H2** "Sealed & finished" and "Mission complete" showed while the record was still loading or had failed to load: fixed. Sealed means the record was read and holds together. Until then the objective says "Checking the sealed record…", "could not be checked", or "does not hold together". Unit and browser tests cover each.
+- **H3** the drawer called a payment late after the brand had marked it paid: fixed. One rule (`dueFor` with `OWED`) now serves the list and the drawer, with a test per payment state.
+- **M4** the work countdown ran on after the work was with the brand: fixed. Only the creator's own work has a deadline here.
+- **M5** the checkpoint words: "Draft submitted" and "Approved & live" are Harish's words from his brief (HD-011). The reviewer points out that the checkpoint is the creator's proof of work, not only a draft, and that no field says the post is live. **Answered: asked of Harish, not changed without his yes.** The draft-review deal and the sent-back case are now handled correctly (below).
+- **M6** a draft cancelled before it was sent showed "Memo sent": fixed. Sent means a sent date, or a stage only a sent memo reaches.
+- **M7** the objective and the action disagreed: fixed. Work sent back counts as not submitted, and an agreed deal with a draft review asks for the draft.
+- **M8** closed deals ignored the chosen campaign: fixed, with a browser test.
+- **M9** the open value counted a brand's unsent drafts, and "Need you" did not add up to the pipeline: fixed. The value uses the shared `isOpenDeal` rule; a brand's drafts are their own pipeline stage, so the "yours" badges add up to "Need you". There is a unit test for each.
+- **M10** the due date was hidden on phones: fixed. It follows the status at 360 px, with a browser test.
+- **M11** the lime "your move" pill was 3.3:1 in the dark theme: fixed. It is solid lime with its own ink colour in both themes.
+- **M12** pressing a stage faded the other stages' words to 2:1: fixed. Only the bars fade now, with a browser test.
+- **M13** 10 of 13 mutations survived: fixed. 19 mutations now, all caught. The page's own rules (grouping, order, figures, pipeline, campaigns) moved into `lib/deal-list.ts` with unit tests.
+- **L14** the whole row was one button named by everything in it: fixed. A first fix (a short label) broke WCAG 2.5.3, which the accessibility scan caught. The row now has a button holding exactly the name and campaign it shows, stretched over the row; the progress, move, date and fee are its description.
+- **L15** missing names read "With " and "Waiting on undefined": fixed, with fallbacks. The no-names case is in the catalogue.
+- **L16** the order was unstable and Finished was not sorted: fixed. Order is nearest date, then newest, then id; Finished is newest first.
+- **L17** the row shows five stages and the drawer six checkpoints: **answered, kept.** The row is the deal's place on the pipeline; the drawer is the finer mission. The screen reader hears "steps" for one and "checkpoints" for the other.
+- **L18** payments read only the first 100: **answered, not fixed.** This is pilot scale; beyond 100 payments a row's date shows "—", never a wrong date. Follow-up: page through them, or ask Adhi for the payment's due date on the memo list.
+- **L19** countdowns use the device clock: **answered, not fixed in this change.** Every screen does this today. Follow-up: payment rows use the API's `days_overdue`, and work dates use a server date.
+- **L20** dead code: removed. That covers the old board helpers and their tests, `notSent`, the fold style, 23 unused words, and the stale comment.
+- **L21** a cast around the message-key check: replaced with typed tables.
+- **L22** the preview build folder was not ignored: now ignored, and the generated tsconfig change is not committed.
+- **L23** duplicate labels: removed. The summary is named by its "Pipeline" heading, and the campaign wrapper is plain. The Deals/Payments switch stays a toggle group (its label does not call it tabs).
+- **L24** a comment disagreed with the code: fixed.
+- **L25** "₹0" for barter-only, and a filter message with no filter: fixed. It now says "Barter only" and "No open deals right now.", with unit tests.
+- **L26** the payment stage allowed "paid": fixed (its ceiling is approval). The stand-in's tidy-up is done. The approved proof on a deal still in progress is kept on purpose and explained in the stand-in.
+- **L27** the components were missing from the catalogue: added. That covers the pipeline, rows in every state (including no names), three missions, and the right-hand drawer.
+- **L28** the drawer re-read the memo the list already had: fixed (seeded from the list). The drawer now makes 3 calls: payment, proof, record.
+- **Nit** fixed ids: now unique per instance.

@@ -185,10 +185,12 @@ export const usePostEvidence = (memoId: string | null) =>
 
 /** Everything one deal's page shows, read together: the memo (its stage and whose move it is), the payment (none until the work is
  *  approved: a 404 is that state, not an error), the work sent, and the sealed record. Four reads in parallel, never a chain. */
-export const useDealPage = (id: string) =>
+/** A deal's four reads. Opened from a list that already holds the memo (the Deals drawer), the memo is seeded from it and not read again
+ *  for half a minute, so the drawer makes three calls, not four. */
+export const useDealPage = (id: string, listed?: Memo) =>
   useQueries({
     queries: [
-      { queryKey: ["deal", id], queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}", { params: { path: { memo_id: id } } })) },
+      { queryKey: ["deal", id], queryFn: () => unwrap(api.GET("/api/v1/deal-memos/{memo_id}", { params: { path: { memo_id: id } } })), ...(listed ? { initialData: listed, staleTime: 30_000 } : {}) },
       {
         queryKey: ["deal-payment", id],
         queryFn: async () => {

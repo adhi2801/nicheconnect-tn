@@ -295,7 +295,7 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F162 | **C3 Campaign** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F163 | **C4 Apply** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
 | F164 | **C5 My applications** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Started 25 November 2026 on the website, on `feature/creator-apply-journey` (D-206); not in the apps, not judged, not on a real phone |
-| F165 | **C6 Deals** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started |
+| F165 | **C6 Deals** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Started. Rebuilt 3 December 2026 on the website (D-213, HD-011): the pipeline over one list in order of urgency, the mission drawer, payments in their own tab; the actions are not wired yet (each says "Coming next"); not in the apps |
 | F166 | **C7 Deal pass** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F167 | **C8 Memo, read and answer** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F168 | **C9 Send work** (Creator; Must) | `frontend.md` section 14, on web and both apps | — | Open |
@@ -318,7 +318,7 @@ Every screen in `frontend/design/screen-plan.md` (Harish's plan, with his IDs) a
 | F185 | **B6 Suggested creators** (Brand; Should) | `frontend.md` section 14, on web and both apps | — | Open |
 | F186 | **B7 Write memo** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F187 | **B8 Review and send** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
-| F188 | **B9 Deals** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |
+| F188 | **B9 Deals** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started. Rebuilt 3 December 2026 on the website (D-213, HD-011): the pipeline over one list in order of urgency, the mission drawer, payments in their own tab; the actions are not wired yet (each says "Coming next"); not in the apps |
 | F189 | **B10 Deal pass** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F190 | **B11 Review work** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Open |
 | F191 | **B12 Pay creators** (Brand; Must) | `frontend.md` section 14, on web and both apps | — | Started |

@@ -18,8 +18,6 @@ export type Journey = {
   steps: { step: JourneyStep; state: StepState }[];
   /** The deal ended without finishing, at this step. */
   ended: "declined" | "cancelled" | null;
-  /** The brand's own memo, not sent yet: nothing on the journey has happened. */
-  notSent: boolean;
 };
 
 const indexOf = (memo: Pick<DealMemo, "stage" | "accepted_at">): number => {
@@ -43,7 +41,6 @@ export function journeyOf(memo: Pick<DealMemo, "stage" | "accepted_at">): Journe
   return {
     steps: JOURNEY.map((step, i) => ({ step, state: finished || i < at ? "done" : i === at ? "current" : "ahead" })),
     ended: memo.stage === "declined" || memo.stage === "cancelled" ? memo.stage : null,
-    notSent: memo.stage === "draft",
   };
 }
 

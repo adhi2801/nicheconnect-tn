@@ -231,3 +231,12 @@ body {
 /* A bar that grows into place when it first appears (a ranked post, a progress capsule). Reduced motion makes it instant (above). */
 @keyframes bar-grow { from { transform: scaleX(0); } }
 .bar-grow { transform-origin: left center; animation: bar-grow var(--m-section) var(--ease-decelerate) both; }
+
+/* The mission drawer slides in from the right on a laptop and rises from the bottom on a phone (D-213). Reduced motion: instant (above). */
+@keyframes drawer-in-right { from { transform: translateX(100%); } }
+@keyframes drawer-in-up { from { transform: translateY(100%); } }
+dialog.drawer[open] { animation: drawer-in-up var(--m-overlay) var(--ease-decelerate); }
+@media (min-width: 40rem) { dialog.drawer[open] { animation-name: drawer-in-right; } }
+/* A checkpoint reached settles into place once, as it first shows (never loops). */
+@keyframes check-in { from { transform: scale(0.6); opacity: 0; } }
+.check-in { animation: check-in var(--m-state) var(--ease-decelerate) both; }

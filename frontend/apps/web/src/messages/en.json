@@ -297,13 +297,6 @@
   },
   "deals": {
     "title": "Deals",
-    "subtitle": "Every deal, from the memo to the record. Where it is your move, the card is dark.",
-    "filter": {
-      "label": "Show",
-      "all": "All",
-      "mine": "Needs you",
-      "theirs": "Waiting on others"
-    },
     "stage": {
       "draft": {
         "label": "Draft",
@@ -342,27 +335,10 @@
         "hint": "The deal was cancelled"
       }
     },
-    "count": {
-      "one": "1 deal",
-      "other": "{count} deals"
-    },
-    "columnEmpty": "Nothing here",
-    "yourMove": "Your move",
-    "waitingOn": {
-      "brand": "Waiting on the brand",
-      "creator": "Waiting on the creator"
-    },
-    "ended": "Ended",
     "dispute": "Dispute open",
     "card": {
       "untitled": "Deal memo",
-      "someone": "Awaiting details",
-      "due": "Due {date}"
-    },
-    "closed": {
-      "label": "Closed deals",
-      "declined": "{count} declined",
-      "cancelled": "{count} cancelled"
+      "someone": "Awaiting details"
     },
     "empty": {
       "title": "No deals yet",
@@ -395,14 +371,6 @@
         "unconfirmed": "Marked paid, not confirmed",
         "confirmed": "Confirmed received"
       }
-    },
-    "summary": {
-      "needYou": "{count} need you",
-      "none": "None need you right now"
-    },
-    "scroll": {
-      "previous": "Earlier stages",
-      "next": "Later stages"
     }
   },
   "site": {
