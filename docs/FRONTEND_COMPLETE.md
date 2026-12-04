@@ -410,7 +410,7 @@ Made, never photographed (D-142). Research: `TAMIL_DESIGN_ROOTS.md` sections 9 a
 |---|---|---|---|---|
 | F255 | **The temple, modelled**: the Thanjavur vimana from a primary source for its proportions | Primary source cited; founder judged | Judged | Started |
 | F256 | **Temple faults closed**: granite reading as plaster, the hidden lamp, no people, palms, base mouldings, pavilion variety at 4K | Each fault closed in the render notes; judged | Judged | Started |
-| F257 | **The temple scroll sequence**: path-traced frames, AVIF, progressive, on a canvas | Within its byte budget; frame test; poster first | — | Started (WebP frames turned on a canvas, D-155; not AVIF, no frame test) |
+| F257 | **The temple scroll sequence**: path-traced frames, AVIF, progressive, on a canvas | Within its byte budget; frame test; poster first | — | Started (WebP frames turned on a canvas, D-155. Since 5 December 2026 the canvas does nothing while the reader is at the top, where the still is the first frame, so the page's load has no hero work in it; it stops and shows the still whenever motion is reduced, even mid-visit; `frontend/apps/web/e2e/landing.spec.ts` checks both at 360 and 1280 px. Not AVIF; no byte budget yet) |
 | F258 | **The seal**: a guilloché generated from the record's hash, raised gold | Unit test: one hash, one seal; judged | Judged | Started |
 | F259 | **The seal closing**: drawn from both halves, meeting at the crease | Frame test; reduced version | Judged | Open |
 | F260 | **The fold sequence**: three chapters as pre-rendered frames | ≤ 2.5 screens pinned; frame test; judged | Judged | Open |
