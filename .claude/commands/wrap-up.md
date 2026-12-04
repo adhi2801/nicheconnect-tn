@@ -56,9 +56,8 @@ Run `pytest`.
 - **All pass:** continue.
 - **Failures:** **STOP.** Show a summary of the failing tests and their likely cause. Ask:
   - A) fix now
-  - B) commit to the branch marked work-in-progress, push, and note the failures prominently in the report
-  - C) don't commit
-- **Can't run** (for example, Docker is off): say so, ask whether to continue, and mark tests "Not run" in the report.
+  - B) don't commit: the work stays uncommitted, and the report says so and names the failures (`CLAUDE.md` section 0b rule 4: no work-in-progress commits)
+- **Can't run** (for example, Docker is off): don't commit; say so, and mark tests "Not run" in the report.
 
 Never report tests as passing unless they ran in this phase or earlier in this session.
 
