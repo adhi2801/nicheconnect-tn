@@ -39,12 +39,16 @@ const layout = (page: Page) =>
 // screenshots of the same page with nothing changed at all (measured 27 November 2026: one pixel at a button's rounded edge, 9 of 255,
 // flipping on every screenshot). So a pixel may move by at most EDGE levels, and only on a handful of pixels; anything a design could
 // draw outside its box (the unruly one paints whole areas in pure magenta, green, red and blue) changes pixels by up to 255.
+// A change of at most UNSEEN levels is below what an eye can tell apart, so it is not counted at all. Seen on CI (Linux Chrome, run
+// 47481815434, 5 December 2026): opening the test's popover and dialog re-composites the page, and the translucent logo pill blended
+// over the page's gradient came out 1 or 2 levels different on 82 pixels; nothing was painted outside a slot. macOS shows none.
 const EDGE = 12;
+const UNSEEN = 2;
 const MAX_EDGE_PIXELS = 50;
 async function pixelChange(browser: Browser, before: Buffer, after: Buffer) {
   const page = await browser.newPage();
   try {
-    return await page.evaluate(async ([a, b]) => {
+    return await page.evaluate(async ([a, b, unseen]) => {
       const load = (src: string) => new Promise<HTMLImageElement>((done) => { const img = new Image(); img.onload = () => done(img); img.src = `data:image/png;base64,${src}`; });
       const pixels = (img: HTMLImageElement) => {
         const canvas = document.createElement("canvas");
@@ -61,14 +65,14 @@ async function pixelChange(browser: Browser, before: Buffer, after: Buffer) {
       const where: number[][] = []; // a sample of where pixels changed (x, y in page pixels), so a failure says where to look
       for (let i = 0; i < p.length; i += 4) {
         const d = Math.max(Math.abs(p[i]! - q[i]!), Math.abs(p[i + 1]! - q[i + 1]!), Math.abs(p[i + 2]! - q[i + 2]!)); // in bounds: i < length
-        if (d > 0) {
+        if (d > Number(unseen)) {
           changed += 1;
           if (where.length < 12 && changed % 7 === 1) where.push([(i / 4) % x.width, Math.floor(i / 4 / x.width), d]);
         }
         largest = Math.max(largest, d);
       }
       return { sameSize: true, largest, changed, where };
-    }, [before.toString("base64"), after.toString("base64")]);
+    }, [before.toString("base64"), after.toString("base64"), String(UNSEEN)]);
   } finally {
     await page.close();
   }
@@ -152,7 +156,7 @@ for (const { path, role } of PAGES) {
         const el = [...document.elementsFromPoint(x, y - window.scrollY)].find((e) => !e.closest("[data-unruly]") && !e.matches("[data-unruly], dialog, [popover]"));
         return `${Math.round(x)},${Math.round(y)} (${d}): ${el ? `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 4).join(".")} "${(el.textContent ?? "").trim().slice(0, 30)}"` : "nothing"}`;
       }), { points: change.where, ratio: scale }) : [];
-      expect(change.changed, `only a handful of edge pixels may differ at all; changed at:\n${at.join("\n")}`).toBeLessThanOrEqual(MAX_EDGE_PIXELS);
+      expect(change.changed, `only a handful of edge pixels may differ visibly (more than ${UNSEEN} levels); changed at:\n${at.join("\n")}`).toBeLessThanOrEqual(MAX_EDGE_PIXELS);
     });
   }
 }
