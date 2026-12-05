@@ -2765,6 +2765,7 @@ Newest entries at the bottom.
   4. It binds a session once the branch that session works on contains this commit of `main`. It holds only inside Claude Code: a push from a plain terminal is caught only by CI, after the push, and on `main` after it has landed.
   5. The work on pull request #149 is rebuilt to the standards in step C-ii, what depends on the look last; nothing from it lands as it is (section 0a rule 6). That branch numbers its own decisions 206 to 213, which clash with `main`'s; `main`'s numbers stand.
   6. This entry changes `CLAUDE.md` and the order of work, which rule 2 makes shared, and was approved by Adhi alone, before the rule bound anyone. Erode Harish's yes is owed and is asked at the start of his first session under it; until then it binds as Adhi's decision, the one exception to section 0b rule 3.
+  7. **Erode Harish's yes, given in his own session on 5 December 2026** ("I accept D-212"), after being shown what this entry and `CLAUDE.md` sections 0a and 0b say about pull request #149: that nothing from it lands as it is, that it is rebuilt to the standards in step C-ii, that work reaches `main` under D-204 with no pull requests and no decision numbers of one's own, and that his yes was owed. D-212 is now both founders' decision. His branch `feature/website-structure` is kept as it is for C-ii, not merged; its own numbers 206 to 213 are superseded by `main`'s.
 
 ## D-213: Best in the sector, the revenue options and Meta Partnership Ads carried into the foundations
 - Date: 2026-12-05
