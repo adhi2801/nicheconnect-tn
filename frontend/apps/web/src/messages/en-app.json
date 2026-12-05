@@ -782,8 +782,8 @@
     "checkpoints": {
       "memoSent": "Memo sent",
       "agreed": "Terms agreed",
-      "submitted": "Draft submitted",
-      "approved": "Approved & live",
+      "submitted": "Work submitted",
+      "approved": "Work approved",
       "paid": "Payment confirmed",
       "sealed": "Sealed & finished"
     },

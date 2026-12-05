@@ -101,7 +101,7 @@ test("a row opens the deal's mission in a drawer: where it is, the objective, an
   await expect(drawer).toContainText("With Madurai Masala Co. · ₹6,500");
   const mission = drawer.getByRole("region", { name: "Mission" });
   await expect(mission).toContainText("2 of 6 checkpoints");
-  await expect(mission.locator('li[aria-current="step"]')).toContainText("Draft submitted");
+  await expect(mission.locator('li[aria-current="step"]')).toContainText("Work submitted");
   const objective = drawer.getByRole("region", { name: "Current objective" });
   await expect(objective).toContainText("Send your work by");
   await expect(objective.getByRole("button", { name: "Send your work" })).toBeDisabled(); // wired in the next step, and labelled so
@@ -126,7 +126,7 @@ test("a deal waiting on the other side says so in the drawer, with no button to 
   // This deal's work reads as approved while the API still has it in progress: the stage wins, so the mission stops at approval.
   const mission = page.getByRole("dialog").getByRole("region", { name: "Mission" });
   await expect(mission).toContainText("3 of 6 checkpoints");
-  await expect(mission.locator('li[aria-current="step"]')).toContainText("Approved & live");
+  await expect(mission.locator('li[aria-current="step"]')).toContainText("Work approved");
   const objective = page.getByRole("dialog").getByRole("region", { name: "Current objective" });
   await expect(objective).toContainText("Waiting on Tanjore Coffee");
   await expect(objective.getByRole("button")).toHaveCount(0);

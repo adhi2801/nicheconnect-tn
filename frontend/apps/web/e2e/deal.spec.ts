@@ -29,7 +29,7 @@ test("a creator opens a deal from Today and sees the mission, the objective, the
   const mission = panel(page, "Mission");
   await expect(mission).toContainText("2 of 6 checkpoints");
   await expect(mission.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "33");
-  await expect(mission.locator('li[aria-current="step"]')).toContainText("Draft submitted");
+  await expect(mission.locator('li[aria-current="step"]')).toContainText("Work submitted");
   await expect(mission.locator("li").first()).toContainText("done");
   await expect(mission.locator("li").last()).toContainText("to come");
   await expect(panel(page, "Current objective")).toContainText("Send your work by");

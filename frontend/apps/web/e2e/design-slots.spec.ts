@@ -55,15 +55,19 @@ async function pixelChange(browser: Browser, before: Buffer, after: Buffer) {
         return context.getImageData(0, 0, img.width, img.height).data;
       };
       const [x, y] = await Promise.all([load(a), load(b)]);
-      if (x.width !== y.width || x.height !== y.height) return { sameSize: false, largest: 255, changed: Infinity };
+      if (x.width !== y.width || x.height !== y.height) return { sameSize: false, largest: 255, changed: Infinity, where: [] as number[][] };
       const p = pixels(x), q = pixels(y);
       let largest = 0, changed = 0;
+      const where: number[][] = []; // a sample of where pixels changed (x, y in page pixels), so a failure says where to look
       for (let i = 0; i < p.length; i += 4) {
         const d = Math.max(Math.abs(p[i]! - q[i]!), Math.abs(p[i + 1]! - q[i + 1]!), Math.abs(p[i + 2]! - q[i + 2]!)); // in bounds: i < length
-        if (d > 0) changed += 1;
+        if (d > 0) {
+          changed += 1;
+          if (where.length < 12 && changed % 7 === 1) where.push([(i / 4) % x.width, Math.floor(i / 4 / x.width), d]);
+        }
         largest = Math.max(largest, d);
       }
-      return { sameSize: true, largest, changed };
+      return { sameSize: true, largest, changed, where };
     }, [before.toString("base64"), after.toString("base64")]);
   } finally {
     await page.close();
@@ -140,7 +144,15 @@ for (const { path, role } of PAGES) {
       const change = await pixelChange(browser, before.image, await shot());
       expect(change.sameSize, "the page is the same size").toBe(true);
       expect(change.largest, "no pixel outside the slots changed beyond edge smoothing").toBeLessThanOrEqual(EDGE);
-      expect(change.changed, "only a handful of edge pixels may differ at all").toBeLessThanOrEqual(MAX_EDGE_PIXELS);
+      // Where the changed pixels are, and what sits there, said in the failure (CI keeps no screenshots).
+      const scale = await page.evaluate(() => window.devicePixelRatio);
+      const at = change.changed > MAX_EDGE_PIXELS ? await page.evaluate(({ points, ratio }) => points.map(([px, py, d]) => {
+        const x = px! / ratio, y = py! / ratio;
+        window.scrollTo(0, Math.max(0, y - 200));
+        const el = [...document.elementsFromPoint(x, y - window.scrollY)].find((e) => !e.closest("[data-unruly]") && !e.matches("[data-unruly], dialog, [popover]"));
+        return `${Math.round(x)},${Math.round(y)} (${d}): ${el ? `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 4).join(".")} "${(el.textContent ?? "").trim().slice(0, 30)}"` : "nothing"}`;
+      }), { points: change.where, ratio: scale }) : [];
+      expect(change.changed, `only a handful of edge pixels may differ at all; changed at:\n${at.join("\n")}`).toBeLessThanOrEqual(MAX_EDGE_PIXELS);
     });
   }
 }
