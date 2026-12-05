@@ -6,6 +6,9 @@ const port = Number(process.env.PORT ?? 8098);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, GET, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "Retry-After, X-Request-ID, WWW-Authenticate" };
 
 let n, valid, used, reuseDetected, refreshCalls, lastForwardedFor, refreshDelayMs, tokens, scenario, calls, writes, created, lastQuery, sentApps, withdrawn, reports, blocked;
+/** A test's chosen delay, as a whole number of milliseconds between 0 and 10 seconds: a scenario can slow a reply, never hang the
+ *  stand-in (CodeQL js/resource-exhaustion, alerts 16 and 17). */
+const pause = (ms) => new Promise((done) => setTimeout(done, Math.min(Math.max(Math.trunc(Number(ms)) || 0, 0), 10_000)));
 const defaults = () => ({ attention: "items", profile: "found", totals: "money", unread: 3, busyOnce: false, deals: "full", names: true, createProfile: "ok", discover: "items", apply: "ok", applications: "some", campaigns: "some", reports: "some", evidence: "ok", extraStages: false, withdraw: "ok", applicationsDelayMs: 0, campaignDelayMs: 0 });
 const reset = () => { n = 0; valid = new Map(); used = new Set(); tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; refreshDelayMs = 0; scenario = defaults(); calls = {}; writes = []; created = false; lastQuery = null; sentApps = []; withdrawn = new Set(); reports = new Map(); blocked = new Set(); };
 
@@ -181,7 +184,7 @@ createServer((req, res) => {
       const campaignMatch = path.match(/^\/api\/v1\/campaigns\/([^/]+)$/);
       if (campaignMatch && req.method === "GET") {
         const id = campaignMatch[1];
-        if (scenario.campaignDelayMs) await new Promise((r) => setTimeout(r, scenario.campaignDelayMs));
+        if (scenario.campaignDelayMs) await pause(scenario.campaignDelayMs);
         if (id === "c-gone") return fail(res, 404, "campaign_not_found");
         if (id === "c-withheld") return fail(res, 451, "content_withheld");
         if (role === "brand" && BRAND_CAMPAIGNS.some((c) => c.id === id)) return send(res, 200, BRAND_CAMPAIGNS.find((c) => c.id === id));
@@ -221,7 +224,7 @@ createServer((req, res) => {
         return send(res, 201, { id: `bl-${blocked.size}`, brand_id: body.brand_id, creator_id: null, name: "Kovai Organics", created_at: "2026-11-26T00:00:00Z" });
       }
       if (path === "/api/v1/applications/me") {
-        if (scenario.applicationsDelayMs) await new Promise((r) => setTimeout(r, scenario.applicationsDelayMs));
+        if (scenario.applicationsDelayMs) await pause(scenario.applicationsDelayMs);
         if (scenario.applications === "error") return fail(res, 500, "unexpected_error");
         if (scenario.applications === "noProfile") return fail(res, 409, "creator_profile_required");
         return send(res, 200, { items: myApplications(), next_cursor: null });
@@ -358,7 +361,7 @@ createServer((req, res) => {
     if (req.url === "/api/v1/auth/refresh") {
       refreshCalls += 1;
       if (scenario.refreshBusy) return fail(res, 503, "service_busy", { "Retry-After": "1" }); // the backend unreachable or busy; the login still valid
-      if (refreshDelayMs) await new Promise((r) => setTimeout(r, refreshDelayMs));
+      if (refreshDelayMs) await pause(refreshDelayMs);
       const token = body.refresh_token;
       if (used.has(token)) { reuseDetected = true; valid.clear(); return fail(res, 401, "refresh_reused"); }
       const role = valid.get(token);
