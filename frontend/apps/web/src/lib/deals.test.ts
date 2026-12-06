@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountOf, applyFilter, boardStages, closedCounts, groupByStage, moveOf, paymentPill, paymentsByMemo, whoFor, type Memo, type Payment } from "./deals.ts";
+import { amountOf, applyFilter, counterNote, boardStages, closedCounts, groupByStage, moveOf, paymentPill, paymentsByMemo, whoFor, type Memo, type Payment } from "./deals.ts";
 
 const memo = (id: string, extra: Partial<Memo> = {}): Memo => ({ id, stage: "in_progress", waiting_on: "creator", content_due_on: "2026-11-10", updated_at: "2026-10-20T10:00:00Z", fee_amount_paise: 500_000, agreed_amount_paise: null, has_open_dispute: false, ...extra } as Memo);
 
@@ -52,9 +52,22 @@ test("names: the memo's own win, a payment fills the gap, and nothing is invente
   assert.deepEqual(whoFor(memo("m2"), "creator", by), { title: null, name: null });
 });
 
-test("the figure is what was agreed once there is an agreement", () => {
-  assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: 450_000 })), 450_000);
+test("the figure is the memo's fee, the one the creator accepts, never the earlier agreed one", () => {
+  assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: 450_000 })), 500_000);
   assert.equal(amountOf(memo("a", { fee_amount_paise: 500_000, agreed_amount_paise: null })), 500_000);
+  assert.equal(amountOf(memo("a", { fee_amount_paise: null, agreed_amount_paise: 450_000 })), null);
+});
+
+test("the counter-offer's figure is said only when it differs from the fee, and which way", () => {
+  const note = (fee: number | null, agreed: number | null) => counterNote(memo("a", { fee_amount_paise: fee, agreed_amount_paise: agreed }));
+  assert.deepEqual(note(500_000, 450_000), { key: "deals.card.counterHigher", amount: 450_000 });
+  assert.deepEqual(note(450_000, 500_000), { key: "deals.card.counterLower", amount: 500_000 });
+  assert.deepEqual(note(0, 450_000), { key: "deals.card.counterLower", amount: 450_000 });
+  assert.equal(note(500_000, 500_000), null);
+  assert.equal(note(500_000, null), null);
+  assert.equal(note(null, null), null);
+  // a commission memo with no fee whose counter-offer agreed one: the fee was taken out, and that is said
+  assert.deepEqual(note(null, 450_000), { key: "deals.card.counterNoFee", amount: 450_000 });
 });
 
 test("each payment state says who did what, in the right colour", () => {

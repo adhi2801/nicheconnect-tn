@@ -104,6 +104,8 @@ test("until the API sends names, a card says so plainly, and a payment fills the
   await expect(memoSent).toContainText("Awaiting details");
   await expect(memoSent).toContainText("Deal memo");
   await expect(memoSent).toContainText("₹5,000");
+  // its counter-offer agreed ₹4,500 and the memo asks ₹5,000: the fee leads, the change is said beside it
+  await expect(memoSent).toHaveAccessibleName(/₹5,000.*Above the ₹4,500 you both agreed in the counter-offer/);
   // m-1 has a payment, which knows the brand and the campaign
   const payment = column(page, "Payment, 2 deals").getByRole("link", { name: /Diwali sweets reel/ });
   await expect(payment).toContainText("Chennai Bakes");
@@ -151,3 +153,19 @@ test("when the stages do not all fit, buttons bring the later ones into view", a
   await expect(previous).toBeEnabled();
   await expect(finished).toBeInViewport({ ratio: 0.9 });
 });
+
+for (const role of ["Creator", "Brand"] as const) {
+  test(`a fee below the counter-offer is said plainly, to the ${role.toLowerCase()}`, async ({ page }) => {
+    await scenario({});
+    await signInToDeals(page, role);
+    // m-5: the counter-offer agreed ₹4,500 and the memo's fee is ₹4,200
+    await expect(page.getByRole("link", { name: /Kolu set styling/ })).toHaveAccessibleName(/₹4,200.*Below the ₹4,500 you both agreed in the counter-offer/);
+  });
+
+  test(`a fee taken out after a counter-offer is said plainly, to the ${role.toLowerCase()}`, async ({ page }) => {
+    await scenario({ noFeeCounter: true });
+    await signInToDeals(page, role);
+    // m-3 became a commission memo with no fee; its counter-offer had agreed ₹5,500
+    await expect(page.getByRole("link", { name: /Filter coffee tasting/ })).toHaveAccessibleName(/No fee in this memo\. You both agreed ₹5,500 in the counter-offer\./);
+  });
+}

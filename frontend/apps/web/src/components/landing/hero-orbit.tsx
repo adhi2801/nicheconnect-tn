@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { ORBIT_FRAMES, frameAt, frameSrc, progressThrough, widthFor } from "@/lib/orbit";
+import { frameAt, frameSrc, nearestArrived, progressThrough, stillSuffices, widthFor, ORBIT_FRAMES } from "@/lib/orbit";
 
 // The temple turns as the reader scrolls (frontend.md 8b). The first frame is a plain image the server sends, so the
 // page paints and reads without any script; only after it has painted, and only for people who have not asked for
@@ -14,70 +14,26 @@ export function HeroOrbit({ alt, children }: { alt: string; children: ReactNode 
   useEffect(() => {
     const node = stage.current;
     const paint = canvas.current;
-    if (!node || !paint || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const context = paint.getContext("2d");
-    if (!context) return;
-
-    const width = widthFor(window.innerWidth, window.devicePixelRatio);
-    const frames: (HTMLImageElement | undefined)[] = new Array(ORBIT_FRAMES);
-    let shown = -1;
-    let queued = 0;
-    let stopped = false;
-
-    const draw = () => {
-      queued = 0;
-      const box = node.getBoundingClientRect();
-      const wanted = frameAt(progressThrough(box.top, box.height, window.innerHeight));
-      // The nearest frame that has arrived, so a slow connection shows the turn coarsely rather than not at all.
-      let index = wanted;
-      for (let step = 0; step < ORBIT_FRAMES && !frames[index]; step += 1) index = (wanted + (step % 2 ? step : -step) + ORBIT_FRAMES) % ORBIT_FRAMES;
-      const image = frames[index];
-      if (!image || index === shown) return;
-      shown = index;
-      const ratio = Math.max(paint.width / image.naturalWidth, paint.height / image.naturalHeight);
-      const w = image.naturalWidth * ratio;
-      const h = image.naturalHeight * ratio;
-      context.drawImage(image, (paint.width - w) / 2, (paint.height - h) / 2, w, h);
-      paint.dataset.ready = "true";
-    };
-    const request = () => {
-      if (!queued) queued = requestAnimationFrame(draw);
-    };
-    const size = () => {
-      const density = Math.min(2, window.devicePixelRatio || 1);
-      paint.width = Math.round(paint.clientWidth * density);
-      paint.height = Math.round(paint.clientHeight * density);
-      shown = -1;
-      request();
-    };
-
-    const load = () => {
-      // Nearest the start first: the reader meets those frames first.
-      for (let index = 0; index < ORBIT_FRAMES; index += 1) {
-        const image = new Image();
-        image.decoding = "async";
-        image.onload = () => {
-          if (stopped) return;
-          frames[index] = image;
-          request();
-        };
-        image.src = frameSrc(index, width);
+    const context = paint?.getContext("2d");
+    if (!node || !paint || !context) return;
+    // Motion can be reduced at any time, not only before the page opened: the turn stops at once and the still
+    // shows, and it starts again if motion is allowed again (frontend.md 8b and section 6).
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let end: (() => void) | undefined;
+    const follow = () => {
+      if (motion.matches) {
+        end?.();
+        end = undefined;
+        delete paint.dataset.ready;
+      } else if (!end) {
+        end = turn(node, paint, context);
       }
     };
-    const idle = (window as Window & { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback;
-    const start = () => (idle ? idle(load) : window.setTimeout(load, 200));
-    if (document.readyState === "complete") start();
-    else window.addEventListener("load", start, { once: true });
-
-    size();
-    window.addEventListener("scroll", request, { passive: true });
-    window.addEventListener("resize", size);
+    follow();
+    motion.addEventListener("change", follow);
     return () => {
-      stopped = true;
-      cancelAnimationFrame(queued);
-      window.removeEventListener("scroll", request);
-      window.removeEventListener("resize", size);
-      window.removeEventListener("load", start);
+      motion.removeEventListener("change", follow);
+      end?.();
     };
   }, []);
 
@@ -103,4 +59,81 @@ export function HeroOrbit({ alt, children }: { alt: string; children: ReactNode 
       </div>
     </section>
   );
+}
+
+/** Turns the temple on the canvas as the reader scrolls, until the returned function is called. */
+function turn(node: HTMLElement, paint: HTMLCanvasElement, context: CanvasRenderingContext2D): () => void {
+  const width = widthFor(window.innerWidth, window.devicePixelRatio);
+  const frames: (HTMLImageElement | undefined)[] = new Array(ORBIT_FRAMES);
+  let shown = -1;
+  let queued = 0;
+  let stopped = false;
+
+  const draw = () => {
+    queued = 0;
+    const box = node.getBoundingClientRect();
+    const wanted = frameAt(progressThrough(box.top, box.height, window.innerHeight));
+    if (stillSuffices(wanted, shown)) return;
+    // The nearest frame that has arrived, so a slow connection shows the turn coarsely rather than not at all.
+    const index = nearestArrived(wanted, (frame) => frames[frame] !== undefined);
+    const image = index < 0 ? undefined : frames[index];
+    if (!image || index === shown) return;
+    shown = index;
+    const ratio = Math.max(paint.width / image.naturalWidth, paint.height / image.naturalHeight);
+    const w = image.naturalWidth * ratio;
+    const h = image.naturalHeight * ratio;
+    context.drawImage(image, (paint.width - w) / 2, (paint.height - h) / 2, w, h);
+    paint.dataset.ready = "true";
+  };
+  const request = () => {
+    if (!queued) queued = requestAnimationFrame(draw);
+  };
+  const size = () => {
+    const density = Math.min(2, window.devicePixelRatio || 1);
+    paint.width = Math.round(paint.clientWidth * density);
+    paint.height = Math.round(paint.clientHeight * density);
+    shown = -1;
+    request();
+  };
+
+  const load = () => {
+    // Nearest the start first: the reader meets those frames first.
+    for (let index = 0; index < ORBIT_FRAMES; index += 1) {
+      // A frame is decoded when it is first drawn, so only frames the reader scrolls through are ever held decoded.
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (stopped) return;
+        frames[index] = image;
+        request();
+      };
+      image.src = frameSrc(index, width);
+    }
+  };
+  // Older Safari has no requestIdleCallback, so both are optional here; the cast only says so to the type checker.
+  const scope = window as Window & { requestIdleCallback?: (fn: () => void) => number; cancelIdleCallback?: (handle: number) => void };
+  let pending: (() => void) | undefined;
+  const start = () => {
+    if (scope.requestIdleCallback) {
+      const handle = scope.requestIdleCallback(load);
+      pending = () => scope.cancelIdleCallback?.(handle);
+    } else {
+      const handle = window.setTimeout(load, 200);
+      pending = () => window.clearTimeout(handle);
+    }
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
+
+  size();
+  window.addEventListener("scroll", request, { passive: true });
+  window.addEventListener("resize", size);
+  return () => {
+    stopped = true;
+    pending?.();
+    cancelAnimationFrame(queued);
+    window.removeEventListener("scroll", request);
+    window.removeEventListener("resize", size);
+    window.removeEventListener("load", start);
+  };
 }

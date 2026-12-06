@@ -1,6 +1,6 @@
 # CLAUDE.md — NicheConnect TN Backend
 
-This file is the operating manual for Claude Code in this repository. It is loaded at the start of every session. **Last checked against the code: 28 October 2026.** Rules here override any conflicting instruction except an explicit, in-the-moment instruction from a founder that does not break a **Non-negotiable constraint**.
+This file is the operating manual for Claude Code in this repository. It is loaded at the start of every session. **Last checked against the code: 28 October 2026.** Rules here override any conflicting instruction except an explicit, in-the-moment instruction from a founder that does not break a **Non-negotiable constraint** or sections 0a and 0b, which are set aside only by both founders' recorded decision.
 
 ---
 
@@ -23,9 +23,13 @@ What this changes, until a founder says otherwise:
 - **One owner is not no process.** The approval gates in section 5, the decision log in section 10, and the definition of done in section 8 all apply unchanged.
 - **Reviews.** Section 6 says every merge to `main` goes through a pull request the other founder reviews. While one person is building, say plainly in each pull request and each report that the work has not had a second pair of eyes, rather than letting "reviewed" be assumed.
 
+Recorded as D-051 and D-053.
+
+The closed notice of 21 to 23 September is kept as a record in `docs/reports/2026-09-23-closed-notice.md`.
+
 ### 0a. Frontend work: the bar before any push (D-211, Adhi, 4 December 2026)
 
-This binds every session that touches `frontend/`, on any machine, whoever is working: **Erode Harish** (git author `harishnetflexglitched`) included. At the start of such a session, before the first change, Claude tells the person these rules in plain words, and then holds them. A request to skip one is refused, whoever asks, unless Adhi approves the exception in a recorded decision.
+This binds every session that touches `frontend/`, on any machine, whoever is working: **Erode Harish** (git author `harishnetflexglitched`) included. At the start of such a session, before the first change, Claude tells the person these rules in plain words, and then holds them. A request to skip one is refused, whoever asks, unless both founders approve the exception in a recorded decision.
 
 1. **Read first, in full:** `docs/standards/frontend.md`, `docs/research/TAMIL_DESIGN_ROOTS.md`, `docs/standards/ux.md`, and sections 2, 5 and 6 of this file. Start from the latest `main` (`git fetch origin`, then merge `origin/main` into the branch), so these rules and the checks are current.
 2. **Nothing is pushed until it meets the standards.** Every screen meets `frontend.md` section 14 (all five states, 360 px and desktop, light and dark, every string in the catalogue, WCAG 2.2 AA, every visual choice traced to a root and judged better than its named reference). Then every check below passes, run in that session on that machine, in `frontend/`:
@@ -41,13 +45,43 @@ This binds every session that touches `frontend/`, on any machine, whoever is wo
    ```
    If any fails, Claude does not push. It fixes the fault or stops and says which check failed and why. A check that CI adds later joins this list.
 3. **Every field a screen uses exists in `docs/api/openapi.json`.** A missing field is a backend request to Adhi, never worked around.
-4. **Design decisions need Adhi's yes before they are built:** the look, a layout direction, a reference taken from an outside product, a new package, anything copied. Claude writes the proposal in section 5's format and stops. Building starts only once Adhi's approval is recorded in `docs/DECISIONS.md` on `main`.
-5. **No pull requests and no decision numbers of one's own.** Work reaches `main` only under D-204, after review. A proposal is labelled "D-pending"; the number is given when Adhi approves it.
+4. **Design decisions need the other founder's yes before they are built:** the look, a layout direction, a reference taken from an outside product, a new package, anything copied. Claude writes the proposal in section 5's format and stops. Building starts only once that approval is recorded in `docs/DECISIONS.md` on `main`.
+5. **No pull requests and no decision numbers of one's own.** Work reaches `main` only under D-204, after review. A proposal is labelled "D-pending"; the number is given when the other founder approves it (section 0b rule 3).
 6. **Below the bar is rebuilt, not landed** (Adhi, 3 December 2026). Claude says plainly when work falls short of a standard, to whoever is working.
 
-Recorded as D-051 and D-053.
+### 0b. Both founders, one order of work (D-212, Adhi, 5 December 2026)
 
-The closed notice of 21 to 23 September is kept as a record in `docs/reports/2026-09-23-closed-notice.md`.
+This binds every session of either founder, Adhi (git author `Adhiswauran V`) and Erode Harish (git author `harishnetflexglitched`), on any machine, in any part of this repository. At the start of each session, before the first change, Claude tells the person these rules in plain words, says where the order stands (below), and then holds them. A request to skip one is refused, whoever asks, unless both founders approve the exception in a recorded decision.
+
+1. **One order of work, for both founders,** fixed on 4 December 2026 and set by lead time on 5 December 2026: what blocks everything comes first, and what takes longest to arrive starts earliest. One step after another:
+   - **A. Fix what is broken.**
+     - A1. `main`'s CI green.
+     - A2. Item 90, the monthly restore test, finished and landed.
+     - A3. The wrong fee on `main`'s deal card (`frontend/apps/web/src/lib/deals.ts`).
+     - A4. The faults the review of pull request #149 found that are also on `main` (the "On its way" figure, requests with no time limit); those only on that branch go with C-ii.
+   - **B. Foundations, as the best product companies do them,** in this order:
+     - B1. The product on one page: a press release and its questions and answers, written as if the product (working name Colyv, not yet agreed: `docs/standards/legal.md` section 2) had launched, saying who it is for, the problem, why now, what it will not do, how it makes money (D-213), and what is new in it against the strongest competitor in the sector (section 7.0, `docs/COMPETITIVE_LANDSCAPE.md`).
+     - B2. Discovery, started straight after B1 because people take weeks to reach: the interview kit (`docs/research/PEOPLE_RESEARCH_KIT.md`), then 8 creators and 5 brands interviewed by the founders, and five-second tests on the look (a person sees a design for five seconds, then says what it is and whether they would trust it) with the numbers `docs/standards/ux.md` section 2 sets, 10 brand owners and 10 creators per direction; the interviews also test what each side would pay for (the options of D-213) and whether what is new matters to them; the findings ranked by evidence.
+     - B6, while the interviews run. The technical foundation: `docs/standards/testing.md` and `docs/standards/frontend.md` raised to the bar; the eight frontend CI checks Adhi approved on 4 December 2026 (those `frontend.md` section 12 lists as owed, not the commands of section 0a rule 2); the four open stack decisions; a design document for each major feature; performance measured on a real budget Android phone; a threat model; a design document and a plan for Meta's app review for the Meta integration of D-213.
+     - B7, while the interviews run. The delivery plan: a roadmap (now, next, later), milestones with their exit tests, who owns what, a register of risks (the validation pack's law and tax questions among them), a launch-readiness checklist, and a weekly plan, demo and retrospective.
+     - B3. The measures of success: one number for the business, and for each core journey the HEART measures (happiness, engagement, adoption, retention, task success, as `docs/standards/ux.md` section 9 cites).
+     - B4. One requirements document per core journey: the problem, the evidence, the scope, what is left out, its measure, its edge cases.
+     - B5. The design foundation: the look and the brand chosen by both founders from coded prototypes tested with people; every component in every state; each journey's flow.
+     - B8. Going to market: positioning, the pilot plan, and the pricing and revenue model (D-213) tested in the interviews.
+
+     Each is done when both founders approve it. Every method is checked against current, dated sources when it is written, and the sources go in the document.
+   - **C. Rebuild and build to the standards.**
+     - C-i. The capability audits not yet done (`docs/BACKEND_COMPLETE.md` section 2a: C14, C16 and C17 first), rebuilding what falls short.
+     - C-ii. The work on pull request #149 rebuilt to the standards, what depends on the look last.
+     - C-iii. New product features (the unbuilt product items of `docs/BACKEND_COMPLETE.md`, item 73 the pitch helper next), in the order B's evidence ranks them; the frontend one journey at a time, end to end.
+
+   Steps A, B and C are not the phases A to E of `docs/PRODUCT_BACKLOG.md`. Two jobs run at a time. Every session also moves one capability audit, with every document it touches raised to the bar and marked in `docs/DOCS_STATUS.md`, and one build outside the product (operations, security, reliability; item 148 next). Work out of this order needs both founders' yes.
+
+   **Where the order stands** (changed in the commit that closes each part; checked 7 December 2026): A open: A1 done (main green, 5 December 2026), A3 done (7 December 2026), A2 in progress, A4 not started; B and C not started; the audit C14 and item 148 next beside them.
+2. **Nothing that belongs to both founders is decided by one.** The look, the landing page, the product plan (B's documents), the order of work, this file and the standards belong to both. A change to any of them is proposed in section 5's format and built only after the other founder's yes. Inside a founder's own area (the backend is Adhi's, section 0 and D-051) and inside a task both have agreed, one founder's yes is enough, as sections 1 and 5 say. A yes counts once it is written in the decision's entry: given by that founder in their own session, or relayed by the other founder and marked "relayed", as D-069 does.
+3. **One decision log.** A decision on anything rule 2 lists gets its number on `main` only once the other founder's yes is recorded; until then it is labelled "D-pending". A decision inside one founder's own area is numbered when that founder approves it (section 10).
+4. **No commit, no push and no pull request until the work meets every standard**, whoever's work it is, Claude's included: for work in `frontend/`, every check in section 0a rule 2; the tests `docs/standards/testing.md` section 1 requires for what changed, and every gate of its section 9 that runs on a developer's machine, each run in that session and passing; every rule broken on purpose and seen to fail; and the independent review's findings fixed. The gates only CI runs are read on the pushed commit, and a red one is fixed before anything else (section 6). No work-in-progress commits.
+
 
 ---
 

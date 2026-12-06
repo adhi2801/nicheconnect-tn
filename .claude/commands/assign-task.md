@@ -52,6 +52,7 @@ Pick exactly **one main task per founder**, plus at most one small stretch task 
 
 Rules for choosing:
 
+0. **The order of work comes first.** Tasks come from the open step of `CLAUDE.md` section 0b rule 1, plus that section's one capability audit and one build outside the product. A task out of that order needs both founders' yes.
 1. **Right size.** A task should take one focused session, roughly 2–4 hours, and end with something merged.
 2. **Unblocks the next step.** Prefer work the other phase depends on. Say what it unblocks.
 3. **Respects the tracks.** API work goes to Adhi, data work to the other founder (CLAUDE.md section 1).

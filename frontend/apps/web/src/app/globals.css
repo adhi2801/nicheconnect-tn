@@ -95,10 +95,10 @@ body {
   color: var(--stage-ink);
 }
 
-/* The canvas fades in over the still only once its first frame is drawn, so the swap is never seen. */
+/* The canvas shows only once it has drawn a frame. No fade: it first draws a frame on from the still (once the reader
+   scrolls, or at once on a page opened part-way down), so a fade would show two frames over each other in motion. */
 .landing-orbit {
   opacity: 0;
-  transition: opacity var(--m-base) var(--m-ease);
 }
 .landing-orbit[data-ready="true"] {
   opacity: 1;

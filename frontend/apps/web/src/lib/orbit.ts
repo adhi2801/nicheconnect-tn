@@ -28,6 +28,33 @@ export function widthFor(cssWidth: number, density: number): OrbitWidth {
   return ORBIT_WIDTHS.find((width) => width >= shown) ?? ORBIT_WIDTHS[ORBIT_WIDTHS.length - 1];
 }
 
+/**
+ * Whether the server's still already shows what the reader should see, so the canvas has nothing to add: the reader
+ * wants the first frame (the still is that frame) and the canvas shows nothing yet (`shown` is -1). Painting then
+ * would only decode and draw a picture already on screen, on the main thread, while the page is loading (frontend.md
+ * section 8b: no 3D work until the page is readable). Once the canvas has painted, it covers the still, so it paints
+ * every frame after; a resize clears it, and the still shows through until the next frame is wanted.
+ */
+export function stillSuffices(wanted: number, shown: number): boolean {
+  return shown < 0 && wanted === 0;
+}
+
+/**
+ * The arrived frame nearest the wanted one: the wanted frame itself if it has arrived, else one step either side
+ * (the earlier first), then two, and so on, never past either end (the camera travels; it does not circle back).
+ * -1 when no frame has arrived yet. A wanted frame outside the set is taken as the nearest end of it.
+ */
+export function nearestArrived(wanted: number, arrived: (frame: number) => boolean, count: number = ORBIT_FRAMES): number {
+  if (count <= 0) return -1;
+  wanted = clamp(Math.round(wanted), 0, count - 1);
+  for (let distance = 0; distance < count; distance += 1) {
+    for (const frame of distance === 0 ? [wanted] : [wanted - distance, wanted + distance]) {
+      if (frame >= 0 && frame < count && arrived(frame)) return frame;
+    }
+  }
+  return -1;
+}
+
 export function frameSrc(index: number, width: OrbitWidth): string {
   return `/landing/orbit/${width}/f${String(index).padStart(2, "0")}.webp`;
 }

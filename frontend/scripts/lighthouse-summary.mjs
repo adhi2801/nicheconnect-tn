@@ -38,4 +38,16 @@ for (const run of representative) {
       `script ${script?.transferSize ?? "?"} bytes`,
     ].join(" | "),
   );
+  // What blocked the main thread, so a blocking-time figure can be traced to its cause from CI's log alone.
+  const tasks = report.audits["long-tasks"]?.details?.items;
+  if (!Array.isArray(tasks)) {
+    console.log("  long tasks: not measured");
+    continue;
+  }
+  const longest = [...tasks].sort((a, b) => b.duration - a.duration).slice(0, 5);
+  const named = longest.map((task) => {
+    const url = task.url ?? "unattributed";
+    return `${String(url).split("/").pop() || url} ${Math.round(task.duration)} ms at ${Math.round(task.startTime)} ms`;
+  });
+  console.log(`  long tasks: ${named.length > 0 ? named.join("; ") : "none"}`);
 }
