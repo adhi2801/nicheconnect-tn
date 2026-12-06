@@ -1,5 +1,7 @@
 # Proposal: rate card, channels and media kit on the Creator Passport
 
+**Status, 3 December 2026:** built: the schema (D-055, commit `6b3d43c`), the rate card API and the media kit (commit `e97beb4`), on `main` since pull request #31 (merge `040c6e3`, 28 September 2026); Erode Harish's approval of D-055 was relayed as D-069. The code is `app/modules/profiles/rate_card_service.py` and `app/modules/passport/media_kit_service.py`. Changed since: Passports offered to search engines, switched off (D-121), and a block closes the media kit (D-175). Capabilities C7 and C8 were audited on 7 and 8 November 2026, their gaps fixed.
+
 **Outcome, checked 6 November 2026:** the schema was approved and the Passport and rate cards built (D-055); the media kit followed. The status below is as written on 21 September.
 
 **Status: Decisions 2–4 approved (D-042). Decision 1, the schema, still needs both founders.** Nothing here is built. Written 21 September 2026 by Adhi's session. Decision 3 changed after research; section 3 says why. The schema half is **Erode Harish's to own and implement**; the API half is Adhi's. The work is sequenced so no file is edited by both of you (section 6).

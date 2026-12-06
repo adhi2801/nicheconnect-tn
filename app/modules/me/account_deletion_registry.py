@@ -11,7 +11,13 @@ quietly forgets:
 - HELD: kept, because a law may require it, under a retention kind whose
   period is a setting left unset until the validation pack gives it
   (constraint 6). Unset means kept, as the law may require; deleting each
-  kind once its period ends is a later item;
+  kind once its period ends is a later item. Four kinds (the deal record,
+  disputes, takedowns, the admin log) hold tables the monthly restore test
+  counts on nobody deleting from (D-206 D1: the sealed tables and
+  `takedown`, `app/db/copy_checks.py`'s NEVER_DELETED), so a purge of them
+  must change D1 in the same change; tests/test_restore_check.py fails
+  while one of their settings is read outside config, this file and the
+  deletion page's router;
 - NOT_PERSONAL: holds nothing about a person who uses the product. One
   table names one of our staff: `city_rate_report` keeps the account id of
   the admin who published each report, kept for ever with the published
@@ -111,6 +117,9 @@ KEPT: tuple[KeptKind, ...] = (
                 # sides keep a record of.
                 "quote_offer",
                 "deal_memo",
+                # Direct offers that became deals (D-189), their number and
+                # name already erased; those that never did are erased.
+                "direct_offer",
                 "deliverable_proof",
                 "deal_record_entry",
             }
@@ -118,7 +127,8 @@ KEPT: tuple[KeptKind, ...] = (
         setting="retention_deal_record_days",
         what=(
             "Your deals as the other side agreed them: campaigns, "
-            "applications and the offers on them, memos, proof links and the "
+            "applications and the offers on them, direct offers that became "
+            "deals, memos, proof links and the "
             "sealed record of each. "
             "The other side keeps their own record of the deal, with you "
             "shown as someone who left."

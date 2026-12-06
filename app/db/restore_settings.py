@@ -48,6 +48,7 @@ class RestoreCheckSettings(BaseSettings):
     log_format: Literal["text", "json"] = "text"
 
     @field_validator(
+        "database_url",
         "sentry_dsn",
         "app_release",
         "restore_check_source_db",
@@ -57,5 +58,7 @@ class RestoreCheckSettings(BaseSettings):
     )
     @classmethod
     def empty_is_unset(cls, value: object) -> object:
-        # `SENTRY_DSN=` means "none", as in the app's own settings.
+        # `SENTRY_DSN=` means "none", as in the app's own settings; so does
+        # `DATABASE_URL=`, so an empty one is refused as missing, before
+        # anything is made, never tried as a URL.
         return None if value == "" else value

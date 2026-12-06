@@ -28,6 +28,7 @@ from app.modules.campaigns import alert_jobs, brief_jobs
 from app.modules.deal_memo import (
     anchor_jobs,
     anchor_service,
+    direct_offer_jobs,
     proof_cleaning_jobs,
     proof_reading_jobs,
 )
@@ -51,6 +52,8 @@ pytestmark = pytest.mark.owner
 TEST_SCHEMA = "dbos_test"
 # 18:40 UTC on 1 January 2020 is 00:10 on 2 January in Tamil Nadu.
 SCHEDULED = datetime(2020, 1, 1, 18, 40, tzinfo=UTC)
+# Before every row any test makes, so a direct-offer run then finds nothing due.
+NOTHING_DUE = datetime(1900, 1, 1, tzinfo=UTC)
 CHECKPOINT_DAY_START = anchor_service.covers_until(date(2020, 1, 2))
 
 
@@ -444,6 +447,39 @@ def test_a_refresh_run_while_switched_off_reads_nothing(launched):
     assert run.read == run.expired == run.unavailable == 0
 
 
+def test_direct_offers_are_expired_and_erased_hourly_with_no_backfill(launched):
+    """D-189, D-207: hourly, and no backfill: an hour skipped or failed is
+    left to the next run that completes, so an expired offer's number and a
+    login code older than 24 hours last until that run."""
+    schedule = DBOS.get_schedule(direct_offer_jobs.SCHEDULE_NAME)
+
+    assert schedule is not None
+    assert schedule["schedule"] == direct_offer_jobs.HOURLY_CRON == "15 * * * *"
+    assert schedule["automatic_backfill"] is False
+
+
+def test_the_direct_offer_workflow_runs_through_dbos(launched, monkeypatch):
+    runs = []
+    monkeypatch.setattr(
+        direct_offer_jobs, "run", lambda scheduled_at: runs.append(scheduled_at)
+    )
+
+    direct_offer_jobs.hourly(SCHEDULED, None)
+
+    assert runs == [SCHEDULED]
+
+
+def test_a_direct_offer_run_with_nothing_due_changes_nothing(launched):
+    """Run at a time before anything a test makes (every far-past year the
+    purge tests use is after 1950), so no offer has run out or ended 30 days
+    before it and no code is 24 hours older than it. The purge is global, so
+    a later time could reach other tests' rows (item 149 review 2, finding
+    2)."""
+    run = direct_offer_jobs.run(NOTHING_DUE)
+
+    assert run.expired == run.deleted == run.codes_deleted == 0
+
+
 def test_the_rate_report_is_built_each_morning_with_no_backfill(launched):
     """Item 84, D-200: 06:00 in Tamil Nadu; a missed day is the next day's work."""
     schedule = DBOS.get_schedule(rate_report_jobs.SCHEDULE_NAME)
@@ -514,6 +550,7 @@ JOBS = [
     (anchor_jobs, "run_checkpoint", "daily_checkpoint", LONG_BUDGET_SECONDS),
     (connection_jobs, "run_refresh", "refresh_connections", LONG_BUDGET_SECONDS),
     (rate_report_jobs, "run_build", "build_rate_report", None),
+    (direct_offer_jobs, "run", "hourly", None),
     (report_clock_jobs, "run_warnings", "warn_about_report_deadlines", None),
     (alert_jobs, "run_sending", "send_campaign_alerts", None),
     (passkey_jobs, "run_resets", "settle_passkey_resets", None),
@@ -544,7 +581,7 @@ def test_every_schedule_is_bounded_here():
         for schedule in module.schedules()
     }
 
-    assert len(scheduled) == 13
+    assert len(scheduled) == 14
     assert scheduled == set(JOB_IDS)
 
 

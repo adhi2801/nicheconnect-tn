@@ -46,8 +46,26 @@ class Collect(Transport):
         return [event for event in found if event is not None]
 
 
+def stop_tracking() -> None:
+    """Back to no client at all, and the scopes emptied, as before any test began.
+
+    `sentry_sdk.init(dsn=None)` is not that: it binds a client with no
+    transport that still counts as active, so every later log line in the
+    process became a breadcrumb on the isolation scope, and once more than
+    100 had been dropped a later check-in carried `breadcrumbs` and `_meta`
+    (found by the whole suite run serially, 5 December 2026). Each fixture
+    that starts Sentry calls this before it starts and after it ends.
+    """
+    client = sentry_sdk.get_client()
+    sentry_sdk.get_global_scope().set_client(None)
+    for scope in (sentry_sdk.get_isolation_scope(), sentry_sdk.get_current_scope()):
+        scope.clear()
+    client.close()
+
+
 @pytest.fixture
 def sent() -> Iterator[Collect]:
+    stop_tracking()
     transport = Collect()
     assert init_error_tracking(
         load(sentry_dsn=DSN, app_release="abc1234", environment="staging"),
@@ -56,8 +74,8 @@ def sent() -> Iterator[Collect]:
     try:
         yield transport
     finally:
-        # Back to no client, so no other test reports anything.
-        sentry_sdk.init(dsn=None)
+        # Back to no client, so no other test reports or remembers anything.
+        stop_tracking()
 
 
 def make_app() -> FastAPI:
@@ -99,6 +117,25 @@ def text_of(event: dict[str, Any]) -> str:
 
 def test_off_without_a_dsn():
     assert init_error_tracking(load()) is False
+
+
+def test_once_stopped_nothing_is_kept_for_the_tests_after():
+    """A test's Sentry must not outlive it: no active client, no breadcrumbs."""
+    stop_tracking()
+    assert init_error_tracking(
+        load(sentry_dsn=DSN, app_release="abc1234", environment="staging"),
+        transport=Collect(),
+    )
+    logging.getLogger("app.test").warning("while tracking")
+
+    stop_tracking()
+    for line in range(150):
+        logging.getLogger("app.test").warning("after the stop %d", line)
+
+    assert not sentry_sdk.get_client().is_active()
+    for scope in (sentry_sdk.get_isolation_scope(), sentry_sdk.get_current_scope()):
+        # Scope keeps its breadcrumbs privately; nothing public reads them.
+        assert (list(scope._breadcrumbs), scope._n_breadcrumbs_truncated) == ([], 0)
 
 
 def test_an_empty_dsn_means_off():
@@ -149,6 +186,29 @@ def test_a_crash_report_carries_no_personal_data(sent):
     assert "query_string" not in request
     assert "cookies" not in request
     assert "user" not in sent.events[0]
+
+
+def test_a_direct_offer_link_token_never_reaches_a_report(sent):
+    """The link's token is the whole credential for an offer (D-189); Sentry's
+    own list matches whole header names, so `Offer-Token` must be on ours."""
+    link_token = "ab12" * 16
+    TestClient(make_app(), raise_server_exceptions=False).post(
+        "/crash", headers={"Offer-Token": link_token}
+    )
+
+    assert link_token not in text_of(sent.events[0])
+
+
+def test_a_step_up_code_never_reaches_a_report(sent):
+    """The extra confirmation's code proves the person just signed in again;
+    Sentry's own list matches whole header names, so `Step-Up-Code` must be
+    on ours."""
+    step_up_code = "481926"
+    TestClient(make_app(), raise_server_exceptions=False).post(
+        "/crash", headers={"Step-Up-Code": step_up_code}
+    )
+
+    assert step_up_code not in text_of(sent.events[0])
 
 
 def test_a_crash_report_still_says_what_went_wrong(sent):

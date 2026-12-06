@@ -1,5 +1,7 @@
 # Daily Engineering Report: 2026-09-23
 
+**Status, 3 December 2026:** its eight branches reached `main`: `docs/notice-erode-baseline` in pull request #15 (merge `91836ab`, 24 September 2026), the other seven inside pull request #27's merge (`66ff744`, 25 September 2026). Valkey (D-048), PostgreSQL 18 (D-049) and Squawk (D-050) are still in use; uv and Python 3.14, still waiting here, were built as D-072; the rename to Colyv is still owed (item 4 in `docs/BACKEND_COMPLETE.md`).
+
 **Status, checked 6 November 2026:** a record of that day, kept as written. The branch it reports reached `main`, and the work has been built on since; what is true today is `docs/BACKEND_COMPLETE.md` (and section 2a for every built capability). Numbers, names and plans below are as they stood then.
 
 **Branches:** eight, all pushed  ·  **Author:** Adhi  ·  **Pushed:** Yes  ·  **PRs:** none opened

@@ -1,5 +1,7 @@
 # Proposal: a fair price for this creator, with honest uncertainty
 
+**Status, 3 December 2026:** approved (D-167) and not built: no code computes a personal range, and item 104 in `docs/BACKEND_COMPLETE.md` waits for a platform to pass 200 published rate cards, the training pipeline first. Guidance still answers for a group (`app/modules/insights/rate_guidance_service.py`).
+
 **Status: approved as written, 6 November 2026 (D-167).** It extends fair-rate guidance step 1 (D-056, `docs/decided/PROPOSAL_FAIR_RATE_GUIDANCE.md`), shares learned matching's dependency, and changes a public contract additively.
 
 ## 1. What it answers

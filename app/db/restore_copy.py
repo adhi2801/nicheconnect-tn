@@ -35,12 +35,14 @@ by name and tag, by the
 sweep-only run a few hours later, and each leftover is deleted, or reported
 by its identifier, on its own, so one that cannot be deleted never stops the
 others or the test; a copy still being made (RDS gives it no moment of
-making yet) is never swept, only named.
+making yet) is never swept, only named, and is itself a problem once the
+minute its name holds is older than any run may last; and a copy-named
+database without the tag is never deleted, only named as a problem.
 """
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -48,6 +50,8 @@ from botocore.exceptions import ClientError
 from app.core.deadline import Deadline
 
 MARK = "-restore-check-"
+# The minute a copy was asked for, as its name holds it (UTC).
+NAME_MINUTE = "%Y%m%d-%H%M"
 # Polling the copy's state: RDS takes minutes, so once every 30 seconds.
 POLL_SECONDS = 30.0
 # Trying a refused delete again (decision A): after 30 seconds, then twice as
@@ -125,6 +129,12 @@ class Swept:
     unknown: dict[str, str] = field(default_factory=dict)
     # Tagged copies with no moment of making yet: still being made, never swept.
     making: list[str] = field(default_factory=list)
+    # Tagged copies still being made long after they were asked for, or
+    # whose name holds no time, each with why: never swept, but a problem.
+    stalled: dict[str, str] = field(default_factory=dict)
+    # Named like a copy but not tagged as one: never deleted (the role could
+    # not, and should not), but a problem, to be checked by hand.
+    untagged: list[str] = field(default_factory=list)
 
     @property
     def found(self) -> int:
@@ -163,7 +173,15 @@ class RestoreCopies:
 
     def name(self, at: datetime, suffix: str) -> str:
         """The copy's identifier for a run started at `at` (UTC), `suffix` its random ending."""
-        return f"{self.prefix}{at:%Y%m%d-%H%M}-{suffix}"
+        return f"{self.prefix}{at.strftime(NAME_MINUTE)}-{suffix}"
+
+    def requested(self, identifier: str) -> datetime | None:
+        """The minute a copy was asked for, read from its name; None if it holds none."""
+        stamp = identifier.removeprefix(self.prefix)[: len("20261201-0230")]
+        try:
+            return datetime.strptime(stamp, NAME_MINUTE).replace(tzinfo=UTC)
+        except ValueError:
+            return None
 
     def window(self) -> tuple[datetime, datetime]:
         """The earliest and the latest moment the source can be restored to.
@@ -180,12 +198,20 @@ class RestoreCopies:
         return min(earliest + WINDOW_MARGIN, latest), latest
 
     def start(self, identifier: str, restore_time: datetime) -> None:
-        """Ask RDS for the copy, restored to exactly `restore_time`, and tagged as it is made."""
+        """Ask RDS for the copy, restored to exactly `restore_time`, and tagged as it is made.
+
+        Its cost is bounded by what is asked, never left to RDS's defaults:
+        one instance (no standby in a second zone) of exactly the source's
+        class, read from the source as it is now, so a copy never costs more
+        an hour than the database it proves.
+        """
         self._own(identifier)
+        instance_class = self._describe(self.source)["DBInstanceClass"]
         self._rds.restore_db_instance_to_point_in_time(
             SourceDBInstanceIdentifier=self.source,
             TargetDBInstanceIdentifier=identifier,
             RestoreTime=restore_time,
+            DBInstanceClass=instance_class,
             DBSubnetGroupName=self._subnet_group,
             VpcSecurityGroupIds=[self._security_group],
             PubliclyAccessible=False,
@@ -205,23 +231,30 @@ class RestoreCopies:
         """The copy once RDS says it is available.
 
         Raises CopyFailed on a state RDS never leaves, and CopyNotReady once
-        the deadline passes.
+        the deadline passes. A read refused in a way that passes on its own
+        (throttling, a 5xx) is read as "not ready yet" and tried again at the
+        next poll; any other refusal is raised at once.
         """
         while True:
-            instance = self._describe(identifier)
-            state = instance["DBInstanceStatus"]
-            if state == "available":
-                return Copy(
-                    identifier=identifier,
-                    host=instance["Endpoint"]["Address"],
-                    port=int(instance["Endpoint"]["Port"]),
-                    public=bool(instance["PubliclyAccessible"]),
-                    encrypted=bool(instance["StorageEncrypted"]),
-                    deletion_protection=bool(instance["DeletionProtection"]),
-                    backups_kept_days=int(instance["BackupRetentionPeriod"]),
-                )
-            if state in DEAD_STATES:
-                raise CopyFailed(state)
+            try:
+                instance = self._describe(identifier)
+            except ClientError as error:
+                if not passing(error):
+                    raise
+            else:
+                state = instance["DBInstanceStatus"]
+                if state == "available":
+                    return Copy(
+                        identifier=identifier,
+                        host=instance["Endpoint"]["Address"],
+                        port=int(instance["Endpoint"]["Port"]),
+                        public=bool(instance["PubliclyAccessible"]),
+                        encrypted=bool(instance["StorageEncrypted"]),
+                        deletion_protection=bool(instance["DeletionProtection"]),
+                        backups_kept_days=int(instance["BackupRetentionPeriod"]),
+                    )
+                if state in DEAD_STATES:
+                    raise CopyFailed(state)
             if deadline.expired():
                 raise CopyNotReady(identifier)
             sleep(deadline.capped(POLL_SECONDS))
@@ -310,27 +343,40 @@ class RestoreCopies:
         `made_before`: a run still going (its copy younger than any run may
         last) is left alone, so running twice at once is safe. One already
         being deleted is left to RDS. One with no moment of making is still
-        being made (RDS sets it once the copy exists), so its age is unknown:
-        it is named in `making`, never deleted. A leftover that cannot be
-        deleted is kept in `left` with why, by its identifier, and the
-        others are still tried.
+        being made (RDS sets it once the copy exists), so it is never
+        deleted: it is named in `making` while the minute its name holds is
+        after `made_before` (a run may still be making it), and in `stalled`
+        once that minute is before it, or the name holds none, since no run
+        lasts that long. One named like a copy but not tagged is never
+        deleted, and named in `untagged`. A leftover that cannot be deleted
+        is kept in `left` with why, by its identifier, and the others are
+        still tried.
         """
         old = []
-        making = []
+        swept = Swept()
         for instance in self._instances():
             identifier = instance["DBInstanceIdentifier"]
             if not identifier.startswith(self.prefix):
                 continue
-            if TAG not in instance.get("TagList", []):
-                continue
             if instance["DBInstanceStatus"] == "deleting":
                 continue
+            if TAG not in instance.get("TagList", []):
+                swept.untagged.append(identifier)
+                continue
             made = instance.get("InstanceCreateTime")
-            if made is None:
-                making.append(identifier)
-            elif made < made_before:
-                old.append(identifier)
-        swept = Swept(making=making)
+            if made is not None:
+                if made < made_before:
+                    old.append(identifier)
+                continue
+            requested = self.requested(identifier)
+            if requested is None:
+                swept.stalled[identifier] = "still being made, its name holds no time"
+            elif requested < made_before:
+                swept.stalled[identifier] = (
+                    f"still being made, asked for at {requested:%Y-%m-%d %H:%M} UTC"
+                )
+            else:
+                swept.making.append(identifier)
         for identifier in old:
             try:
                 self.delete(identifier)

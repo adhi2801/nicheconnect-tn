@@ -53,17 +53,17 @@ dependencies = [
     # The Mozilla root certificate list, which the timestamp checks trust.
     # Pinned directly: it once arrived only through a developer tool, and the
     # app could not start without it.
-    "certifi==2026.10.23",
+    "certifi==2026.11.20",
     # Proof files in S3 (D-065): signs the upload and view links and checks
     # the objects. Signing requests by hand is security code we should not own.
-    "boto3==1.44.6",
+    "boto3==1.44.9",
     # Re-encodes every uploaded image so no GPS location or hidden data
     # reaches a brand (D-065). Security releases are frequent: the dependency
     # audit fails CI until it is upgraded, which is the point.
     "pillow==13.0.0",
     # Reads the numbers on cleaned proof screenshots, in a background job only
     # (D-070). Built on httpx2 2.x, the same client the app pins above.
-    "anthropic==2.10.0",
+    "anthropic==2.12.0",
     # Error tracking (D-074): every unexpected error and every error log line
     # reaches a founder with its stack trace, scrubbed of personal data first
     # (app/core/error_tracking.py). Off unless SENTRY_DSN is set.
@@ -81,7 +81,7 @@ dependencies = [
     # from the Public Suffix List it bundles, with no network call. Released
     # as the list changes; Dependabot proposes each one. MPL-2.0, used
     # unchanged (legal.md section 3.15).
-    "publicsuffixlist==1.1.2.20261118",
+    "publicsuffixlist==1.1.2.20261122",
     "fido2==2.2.1",
 ]
 
@@ -96,16 +96,16 @@ dev = [
     "pytest-cov==7.1.0",
     # Pinned although pytest-cov pulls it in: unpinned, local and CI runs
     # could count branches differently (D-047).
-    "coverage==7.17.3",
+    "coverage==7.17.4",
     # API fuzz testing (D-047). Reads docs/api/openapi.json, generates
     # thousands of requests from it and checks every answer.
-    "schemathesis==4.33.4",
+    "schemathesis==4.34.0",
     # Imitates S3 in tests, so the storage code is tested without AWS (D-065).
     "moto==5.2.5",
     # Property-based tests (D-090): one test states a rule, Hypothesis tries
     # hundreds of generated inputs and shrinks any failure to the smallest.
     # Schemathesis pulls it in too; pinned here because tests import it.
-    "hypothesis==6.170.15",
+    "hypothesis==6.170.17",
     "import-linter==2.17",
 ]
 load = [
@@ -250,14 +250,21 @@ only_mutate = [
     # (audit C11, D-180).
     "app/core/clock.py",
     "app/modules/campaigns/applying.py",
+    # A direct offer's link token and keyed hashes, its expiry, its due
+    # date's bounds and its two ceilings' arithmetic (D-189).
+    "app/modules/deal_memo/direct_offer_rules.py",
     # A call's whole limit and the retry loop inside it (item 118, D-186):
     # a limit that silently never fires is a worker held for ever.
     "app/core/deadline.py",
     "app/core/retrying.py",
     # The quarterly rate report's floors, rounding and quarters, and its
     # build, archive and publishing (item 84, D-200): a floor that silently
-    # lets one person's price through is the harm. 485 mutants, all killed
-    # (20 November 2026, Linux container, Tamil Nadu zone).
+    # lets one person's price through is the harm. "All killed" was claimed
+    # for these two on 20 and 26 November; the nightly of 27 November found
+    # 15 survivors in the service. Measured over this whole list on 28
+    # November 2026 (Linux container, Tamil Nadu zone), after D-205 removed
+    # rebuild's unreachable version half and quarter filter: 1,792 mutants,
+    # 14 survive, exactly the 14 accepted (D-091, D-194).
     "app/modules/insights/rate_report_rules.py",
     "app/modules/insights/rate_report_service.py",
 ]
@@ -281,6 +288,7 @@ pytest_add_cli_args_test_selection = [
     "tests/modules/payment_status/test_reference_properties.py",
     "tests/core/test_text_flags.py",
     "tests/core/test_text_flags_properties.py",
+    "tests/core/test_pagination.py",
     "tests/core/test_pagination_properties.py",
     "tests/modules/campaigns/test_campaign_report_csv.py",
     "tests/modules/campaigns/test_campaign_templates_api.py",
@@ -290,6 +298,7 @@ pytest_add_cli_args_test_selection = [
     "tests/core/test_clock_properties.py",
     "tests/modules/campaigns/test_applying_rules.py",
     "tests/modules/campaigns/test_applying_sql.py",
+    "tests/modules/deal_memo/test_direct_offer_rules.py",
     "tests/core/test_deadline.py",
     "tests/core/test_deadline_properties.py",
     "tests/core/test_retrying.py",

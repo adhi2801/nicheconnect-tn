@@ -115,6 +115,14 @@ def test_an_empty_value_means_unset_as_in_the_app(field):
     assert getattr(found, field) is None
 
 
+def test_an_empty_database_url_is_missing_never_a_url_to_try(monkeypatch):
+    """`DATABASE_URL=` reads as absent, so the restore refuses it before anything is made."""
+    monkeypatch.setenv("DATABASE_URL", "")
+    found = RestoreCheckSettings(_env_file=None)  # type: ignore[call-arg]
+
+    assert found.database_url is None
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

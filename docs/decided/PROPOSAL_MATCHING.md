@@ -1,5 +1,7 @@
 # Proposal: Phase D, matching
 
+**Status, 3 December 2026:** built as Phase D (D-052; first commit `66804e5`, on `main` since pull request #27, merge `66ff744`, 25 September 2026) in `app/modules/matching/`, embedding with Qwen3-Embedding-0.6B (`app/modules/matching/embedder.py`); ranking fused with exact words since D-167 and D-173. Capabilities C12 and C31 are not yet audited.
+
 **Outcome, checked 6 November 2026:** approved and built as Phase D (D-052): embeddings in pgvector, the structural filter first, reasons with every match; ranking since fused with exact words (D-167, D-173). The status below is as written on 23 September.
 
 **Status: proposed. Nothing here is in the code.** Written 23 September 2026.

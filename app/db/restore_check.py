@@ -21,23 +21,31 @@ app.db.restore_check`, which:
    lost (the request to the latest restorable moment) against D-168's
    targets, 1 hour and 5 minutes; the 5 minutes is reported, not failed on,
    until three runs have measured it (D3);
-5. deletes the copy, with no final snapshot, whatever happened (a stop signal
-   from ECS included), reads back that it is going, and, while RDS refuses
+5. asks RDS to delete the copy, with no final snapshot, on every path the
+   process lives through (a failed or crashed check, and ECS's stop signal
+   within its grace, included; a SIGKILL or a lost container is not one,
+   and leaves the copy to the sweep-only run below), reads back that it is
+   going, names it in the line when it is not, and, while RDS refuses
    because the copy is still being made, tries again, after 30 seconds and
    then twice as long each time up to 4 minutes, until AWS allows it, within
    the time SWEEP_AFTER leaves (decision A); cuts every
    wait and every statement to the 90 minutes the checks may take;
 6. writes one result line on every path, a crash included, and checks in
    with Sentry's cron monitor, so a failure, a missed target or a run that
-   never happened is an alert. In staging and production a missing Sentry
-   address stops the task at its start with exit 1 (decision B), before
-   anything is made: the alert would reach nobody.
+   never happened is an alert, once Sentry's alert rules are set
+   (`infra/README.md` step 10 sets who is emailed, for both monitors). In staging and
+   production a missing Sentry address stops the task at its start with
+   exit 1 (decision B), before anything is made: the alert would reach
+   nobody.
 
 Four hours later the same container runs again with `--sweep-only`
-(decision A): it deletes any copy still standing, by its name and tag only,
-logging each by its identifier, with its own result line and its own cron
-monitor. It runs under a role of its own, which may only describe databases
-and delete a tagged copy, and is given no database login at all (Adhi, 3
+(decision A): it deletes any tagged copy still standing that is older than
+any run may last, by its name and tag only, and fails, naming each by its
+identifier, on every copy it found, on one it could not delete, on one still
+being made longer than any run lasts, and on a copy-named database without
+the tag (never deleted), with its own result line and its own cron monitor.
+It runs under a role of its own, which may only describe databases and
+delete a tagged copy, and is given no database login at all (Adhi, 3
 December 2026): it never connects to one.
 
 The task loads only its own settings (`app/db/restore_settings.py`, decision
@@ -249,7 +257,10 @@ def leftover_problems(
 
     A failure to list them is a problem too, never a crash: the test goes on.
     A copy still being made is never swept (its age is unknown, and it may
-    be a run's still going); it is noted by its identifier, so it is seen.
+    be a run's still going); it is noted by its identifier, so it is seen,
+    and is a problem once its name says it was asked for longer ago than
+    any run lasts. A copy-named database without the tag is never deleted
+    and always a problem, so a sweep-only run cannot pass while one stands.
     """
     try:
         swept = copies.sweep(made_before=made_before)
@@ -257,7 +268,7 @@ def leftover_problems(
         return None, [f"copy: leftovers not listed ({type(error).__name__})"], []
     for identifier in swept.deleted:
         logger.info("restore_check.swept copy=%s", identifier)
-    for identifier in [*swept.left, *swept.unknown]:
+    for identifier in [*swept.left, *swept.unknown, *swept.stalled, *swept.untagged]:
         logger.info("restore_check.left copy=%s", identifier)
     problems = (
         [
@@ -271,6 +282,14 @@ def leftover_problems(
         + [
             f"copy: {identifier} left by an earlier run, {why}; check it is gone"
             for identifier, why in swept.unknown.items()
+        ]
+        + [
+            f"copy: {identifier} {why}, longer than any run lasts; check it by hand"
+            for identifier, why in swept.stalled.items()
+        ]
+        + [
+            f"copy: {identifier} named like a copy, not tagged; check it by hand"
+            for identifier in swept.untagged
         ]
     )
     noted = [
@@ -491,14 +510,21 @@ def _outcome(config: RestoreCheckSettings, mode: Mode) -> Outcome:
 
     Only the restore reads DATABASE_URL: the sweep-only run is given none,
     so the restore refuses to start without it, before anything is made.
+    Then the pre-flight: production must answer, read-only, before a copy
+    is asked for, so a URL that does not parse or a database out of reach
+    costs no copy (nothing is swept either: the sweep-only run follows).
     """
     try:
         if mode == "sweep":
             return sweep_only(copies_from(config), now=utc_now)
         if config.database_url is None:
             raise NotConfigured("DATABASE_URL")
+        copies = copies_from(config)
+        unreached = copy_checks.production_problem(config.database_url)
+        if unreached is not None:
+            return Outcome(problems=[unreached])
         return run(
-            copies_from(config),
+            copies,
             production_url=config.database_url,
             heads=image_heads(),
             revisions=image_revisions(),

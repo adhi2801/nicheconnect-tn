@@ -1,5 +1,7 @@
 # Proposal: matching that learns from deals that worked
 
+**Status, 3 December 2026:** step 1 built (D-167; commit `e4045f2`, on `main` since pull request #99, merge `10c35ea`, 6 November 2026), its words stored with each row by D-173 (merge `916189d`); the fusion is `app/modules/matching/fusion.py`. Steps 2 and 3 are not built: no impressions table, and LightGBM is in neither the code nor `pyproject.toml` (item 103). Capabilities C12 and C31 are not yet audited.
+
 **Outcome, checked 6 November 2026:** step 1 built and on `main`: reciprocal rank fusion of meaning and exact words (D-167), its words counted once each and stored per row after an independent review (D-173). Steps 2 and 3 open (`docs/BACKEND_COMPLETE.md` item 103).
 
 **Status: approved as written, 6 November 2026 (D-167)**, with option A for the dependency (LightGBM in the API image, its size measured first) and the thresholds as proposed. Built step by step: step 1 first.

@@ -7,7 +7,7 @@
 ## How a row is read
 
 - **Kind.** *living*: kept true, held to all nine points of the bar. *record*: the decision log, dated reports, papers in `docs/decided/` and assignments; they keep what was true when written and need only a status line saying what became of them. *generated*: a tool's output, exempt, with the reason.
-- **Status.** *passed* only after the file was read against the code by the independent review (D-139, D-193) and every finding fixed; the evidence names the commit and the review. *not yet* is every other file: the bar was raised in passes (D-098, D-139, the world-bar pass of 6 November), but until 18 November 2026 no file was recorded here as checked, point by point, against the code. The six standards of batch 1 have been checked since; `trust-and-safety.md` passed its independent re-review on 20 November 2026, and the other five on 22 November 2026.
+- **Status.** *passed* only after the file was read against the code by the independent review (D-139, D-193) and every finding fixed; the evidence names the commit and the review. *not yet* is every other file: the bar was raised in passes (D-098, D-139, the world-bar pass of 6 November), but until 18 November 2026 no file was recorded here as checked, point by point, against the code. The six standards of batch 1 have been checked since; `trust-and-safety.md` passed its independent re-review on 20 November 2026, and the other five on 22 November 2026. The 34 records of batch 5 each gained a status line dated 3 December 2026, checked against the decisions and the merges their rows name; they stay *not yet* until the independent review has read them.
 - **What the machine found on 15 November 2026:** of the 65 living documents besides this one (on 15 November; `docs/RATE_REPORT_METHOD.md` added 20 November makes 66), 5 say "Checked against the code on <date>" in their first lines; 60 do not, so point 1 of the bar fails for them before anything is read.
 
 ## The order of the batches
@@ -40,7 +40,7 @@
 | `docs/BILLION_DOLLAR_GAP.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/COMPETITIVE_LANDSCAPE.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/DEAL_RECORD_VERIFY.md` | living | not yet | | not yet read against the code |
-| `docs/DECISIONS.md` | record | not yet | | status line saying what became of it: not yet checked |
+| `docs/DECISIONS.md` | record | not yet | 3 December 2026 | status line added at `6f25855` and checked against the entries on `main` counted (197, D-001 to D-205), their order, and `git log --all --grep` for the numbers with no entry; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
 | `docs/DESIGN_DIRECTION.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/DOCS_STATUS.md` | living | not yet | | not yet read against the code |
 | `docs/FRONTEND_BLUEPRINT_MAPPING.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
@@ -62,39 +62,39 @@
 | `docs/REVENUE_RESEARCH.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/REVIEW_FINDINGS.md` | living | not yet | | not yet read against the code |
 | `docs/SURVIVAL_PLAYBOOK.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
-| `docs/assignments/2026-09-19.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/DECISION_HOSTING.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/DECISION_LOCAL_LOGIN.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/DECISION_NOTIFICATION_PROVIDER.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_ADMIN.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_BRIEF_DRAFTS.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_DEAL_RECORD.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_FAIR_RATE_GUIDANCE.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_HAND_OVER_NOTICE.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_LEARNED_MATCHING.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_MATCHING.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_NOTIFICATION_PREFERENCES_AND_ATTRIBUTION.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_PASSPORT_RATE_CARD.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_PROOF_FILES.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_PROOF_RESULTS.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_RATE_INTERVALS.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_RECORD_ANCHORING.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_SEARCH_WORDS.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_TEAM_SEATS.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/PROPOSAL_UPI_PAY_LINK.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/decided/README.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-16-feature-brand-model.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-17-feature-brand-model.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-17-feature-creator-model.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-17-feature-otp-login.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-18-feature-campaigns.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-19-feature-phase-b-and-hardening.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-20-feature-creator-passport.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-21-feature-creator-passport.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-22-chore-cors-and-docs.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-22-feature-attention.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-23-chore-tech-baseline.md` | record | not yet | | status line saying what became of it: not yet checked |
-| `docs/reports/2026-09-23-closed-notice.md` | record | not yet | | status line saying what became of it: not yet checked |
+| `docs/assignments/2026-09-19.md` | record | not yet | 3 December 2026 | status line added at `6f25855` and checked against D-031, D-032, D-060, D-062, D-065, D-148 and the merge `871dbf8`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/DECISION_HOSTING.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-062, D-063, D-065, commit `d83ffef`, merge `ba96d75`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/DECISION_LOCAL_LOGIN.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-059, commit `d0132f5`, merge `ba96d75`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/DECISION_NOTIFICATION_PROVIDER.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-058, D-186, commit `239207f`, merge `ba96d75`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_ADMIN.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-061, D-087, D-099, D-103 to D-105, D-119, D-201, commit `750444a`, merge `ba96d75`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_BRIEF_DRAFTS.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-156, D-186, commit `6e446ff`, merge `a596fb0`, the setting's default; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_DEAL_RECORD.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-057, D-060, D-184, commit `8a084c9`, merge `040c6e3`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_FAIR_RATE_GUIDANCE.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-056, D-127, D-167, D-200, D-201, commits `31dcc98` and `d4c37da`, merge `040c6e3`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_HAND_OVER_NOTICE.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-151, commit `0f545c6`, merge `7b9cb7d`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_LEARNED_MATCHING.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-167, D-173, commit `e4045f2`, merges `10c35ea` and `916189d`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_MATCHING.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-052, D-167, D-173, commit `66804e5`, merge `66ff744`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_NOTIFICATION_PREFERENCES_AND_ATTRIBUTION.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-079, D-080, commits `3d2f955` and `7474a3d`, merge `3b6fa5e`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_PASSPORT_RATE_CARD.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-055, D-069, D-121, D-175, commits `6b3d43c` and `e97beb4`, merge `040c6e3`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_PROOF_FILES.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-065 to D-067, D-144, commit `67037a7`, merge `50899f6`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_PROOF_RESULTS.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-070, commit `f19d9b7`, merge `d3a5829`, the setting's default; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_RATE_INTERVALS.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-167, item 104, and no such code in `app/`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_RECORD_ANCHORING.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-060, D-186, commit `b721430`, merge `040c6e3`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_SEARCH_WORDS.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-158, commit `58b4c57`, merge `16f371e`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_TEAM_SEATS.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-148, D-150, D-151, merges `abd39f6` and `7b9cb7d`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/PROPOSAL_UPI_PAY_LINK.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against D-085, D-107, D-109, commit `8dd46e9`, merge `7af80c9`, the setting's default; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/decided/README.md` | record | not yet | 3 December 2026 | status line added at `fc7bcc4` and checked against the nineteen papers' own lines and item 104; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-16-feature-brand-model.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-003, D-048, merge `c0791de`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-17-feature-brand-model.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-004, D-049, D-072, D-073, D-141, merge `c0791de`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-17-feature-creator-model.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against merges `6da8cf0` and `198ee45`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-17-feature-otp-login.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-058, D-113, D-174, merge `0b17a1e`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-18-feature-campaigns.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-016, D-126, merge `21683fc`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-19-feature-phase-b-and-hardening.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-048, D-057, D-146, merge `6270a2a`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-20-feature-creator-passport.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-036, D-111, merge `871dbf8`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-21-feature-creator-passport.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-039, D-051, merge `871dbf8`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-22-chore-cors-and-docs.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-044, D-051, merge `871dbf8`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-22-feature-attention.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-099, commit `9275be3`, merge `871dbf8`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-23-chore-tech-baseline.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-048 to D-050, D-072, merges `91836ab` and `66ff744`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
+| `docs/reports/2026-09-23-closed-notice.md` | record | not yet | 3 December 2026 | status line added at `4d6b904` and checked against D-054, D-055, D-069, D-072, merges `871dbf8` and `66ff744`; independent review pending, so not yet passed (passed needs it, 'How a row is read') |
 | `docs/research/AESTHETICS_2026.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/research/BACKEND_RESEARCH_2026.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/research/COLOUR_PSYCHOLOGY_2026.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
@@ -113,7 +113,7 @@
 | `docs/research/TYPOGRAPHY_2026.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/research/UI_STYLES_2026.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/standards/backend.md` | living | passed | 20 November 2026 | checked against the code 20 November 2026 at `4a87b6c`, the whole file; the re-review of 20 November found faults, fixed on `docs/standards-batch1-check`; independent re-review at `9030609`, 22 November 2026: passed |
-| `docs/standards/database.md` | living | passed | 20 November 2026 | checked against the code 20 November 2026 at `4a87b6c`, the whole file and a freshly migrated catalogue; the re-review of 20 November found faults, fixed on `docs/standards-batch1-check`; independent re-review at `9030609`, 22 November 2026: passed |
+| `docs/standards/database.md` | living | passed | 20 November 2026 | checked against the code 20 November 2026 at `4a87b6c`, the whole file and a freshly migrated catalogue; the re-review of 20 November found faults, fixed on `docs/standards-batch1-check`; independent re-review at `9030609`, 22 November 2026: passed. Four lines (section 0's two restore rows, section 8's restore rule and gap 1) changed by item 90 (D-206), checked against `app/db/restore_check.py` by item 90's fifth independent review, 7 December 2026 |
 | `docs/standards/frontend.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/standards/legal.md` | living | passed | 22 November 2026 | checked against the code whole on 22 November 2026 at `c1a8774`; the earlier check was 19 November 2026, with section 3.15 and its gap row corrected 20 November; findings fixed, independent re-review at `9030609`, 22 November 2026: passed |
 | `docs/standards/security.md` | living | passed | 20 November 2026 | checked against the code 20 November 2026 at `4a87b6c`, the whole file; the re-review of 20 November found faults, fixed on `docs/standards-batch1-check`; independent re-review at `9030609`, 22 November 2026: passed |

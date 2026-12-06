@@ -1,5 +1,7 @@
 # Team seats for brands (item 13): the approved design and the build plan
 
+**Status, 3 December 2026:** built as approved (D-148): piece 1 on `main` since merge `abd39f6`, piece 2 with the hand-over (D-150, D-151) since merge `7b9cb7d`, both 4 November 2026. The access check is `app/modules/auth/brand_access.py`, the team API `app/modules/me/team_service.py`. Capability C21 is not yet audited.
+
 **Status: Approved by Adhi on 30 October 2026 (D-148); built on branch `feature/team-seats` in two pieces, piece 1 on 31 October to 4 November and piece 2 on 4 November 2026. Not reviewed by Erode Harish (D-051).** Kept here as the reasoning behind the build; section 5 says what was built and where it differs from the plan.
 
 ## 1. Why

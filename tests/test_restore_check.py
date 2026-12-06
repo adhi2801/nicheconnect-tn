@@ -18,6 +18,7 @@ classified for the 1% rule (D1). Every statement is cut to the run's time.
 The pure rules beside them are tested at their edges.
 """
 
+import ast
 import os
 import secrets
 import subprocess
@@ -49,6 +50,7 @@ from app.db.restore_check import setting_problems, target_problems
 from app.db.restore_copy import Copy
 from app.db.roles import ensure_app_login
 from app.modules.admin.models.admin_action import AdminAction
+from app.modules.me import account_deletion_registry as deletion_registry
 from app.modules.safety.takedown_models import Takedown
 from tests.factories import create_account
 from tests.modules.test_app_role import KEPT, SEALED
@@ -109,6 +111,7 @@ CLASSES = {
         "deal_memo",
         "deliverable_proof",
         "device_token",
+        "direct_offer",
         "dispute",
         "invite_code",
         "memo_deliverable",
@@ -645,6 +648,50 @@ def test_a_copy_that_cannot_be_reached_otherwise_says_so(production, login):
     ]
 
 
+def test_a_production_that_cannot_be_reached_says_so_by_name(production, copy, login):
+    """Review 4, finding 14: never the bare "database: OperationalError"."""
+    assert problems("restore_check_no_such_production", copy, login) == [
+        "database: could not connect to production (OperationalError)"
+    ]
+
+
+# --- the pre-flight, before any copy is made (review 4, finding 5) ------------------------------
+
+
+def test_the_pre_flight_passes_on_a_production_the_login_can_read(production, login):
+    assert copy_checks.production_problem(as_login(login, production)) is None
+
+
+def test_the_pre_flight_opens_production_read_only_within_ten_seconds(
+    production, login, monkeypatch
+):
+    opened: list[dict[str, object]] = []
+    real = copy_checks.create_engine
+
+    def watched(url, **kwargs):
+        opened.append(kwargs["connect_args"])
+        return real(url, **kwargs)
+
+    monkeypatch.setattr(copy_checks, "create_engine", watched)
+
+    assert copy_checks.production_problem(as_login(login, production)) is None
+    assert opened == [connect_options(10_000, read_only=True)]
+
+
+def test_the_pre_flight_names_a_production_it_cannot_reach(login):
+    found = copy_checks.production_problem(
+        as_login(login, "restore_check_no_such_production")
+    )
+
+    assert found == "database: could not connect to production (OperationalError)"
+
+
+def test_the_pre_flight_names_a_url_that_is_not_one_without_quoting_it():
+    found = copy_checks.production_problem("secret-password-not-a-url")
+
+    assert found == "database: DATABASE_URL is not a database URL (ArgumentError)"
+
+
 # --- the run's time limit, statement by statement ---------------------------------------------
 
 
@@ -782,6 +829,75 @@ def test_every_table_is_classified_for_the_one_percent_rule(production):
             deletes = expected_rights(table)[3]
             assert deletes is (kind == "deletes"), table
             assert (table not in copy_checks.NEVER_DELETED) is (kind == "deletes"), table
+
+
+def test_the_tables_classified_are_61_by_kind():
+    """What D-206 point 2 and database.md say: 7 sealed, 2 kept, 52 that delete."""
+    assert {kind: len(names) for kind, names in CLASSES.items()} == {
+        "sealed": 7,
+        "kept": 2,
+        "deletes": 52,
+    }
+
+
+def never_deleted_settings() -> set[str]:
+    """The retention settings whose kind holds a table D1 says nothing deletes from."""
+    return {
+        kind.setting
+        for kind in deletion_registry.KEPT
+        if kind.tables & copy_checks.NEVER_DELETED
+    }
+
+
+def test_no_retention_purge_reads_a_setting_over_a_never_deleted_table():
+    """D1 against the deletion registry (review 4, finding 6).
+
+    The 1% upper bound holds only while nothing deletes from the sealed and
+    kept tables. The registry declares how long each kind is kept after an
+    account goes, and four kinds hold such a table; a purge reading one of
+    those periods would delete from them. So the four settings, and
+    `kept_for_days`, which reads any of them, may be read only where they
+    are declared (the settings, the registry) and shown (the deletion page's
+    router); a purge built elsewhere fails here until D1 is decided again.
+    The scan reads the code's structure, not its text, so a field merely
+    named `kept_for_days` (the deletion page's response model) reads nothing,
+    while every reach for the period does: `kind.kept_for_days`, called or
+    passed on; `getattr(kind, "kept_for_days")`; and `kind.setting`, the
+    name of the period's setting (review 5, finding 5). The database grant
+    is the lock behind it: the app's login cannot delete from these tables
+    (`tests/modules/test_app_role.py`).
+    """
+    guarded = never_deleted_settings()
+    assert guarded == {
+        "retention_deal_record_days",
+        "retention_dispute_days",
+        "retention_takedown_days",
+        "retention_admin_log_days",
+    }
+    allowed = {
+        "app/core/config.py",
+        "app/modules/me/account_deletion_registry.py",
+        "app/modules/me/account_deletion_router.py",
+    }
+    readers: dict[str, set[str]] = {}
+    for path in (ROOT / "app").rglob("*.py"):
+        name = path.relative_to(ROOT).as_posix()
+        source = path.read_text(encoding="utf-8")
+        found = {word for word in guarded if word in source}
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Attribute) and node.attr in {
+                "kept_for_days",
+                "setting",
+            }:
+                found.add(node.attr)
+            elif isinstance(node, ast.Constant) and node.value == "kept_for_days":
+                found.add("kept_for_days")
+        if found:
+            readers[name] = found
+    assert set(readers) <= allowed, {k: v for k, v in readers.items() if k not in allowed}
+    # The scan finds what it is looking for, so an empty pass proves something.
+    assert readers["app/core/config.py"] >= guarded
+    assert "kept_for_days" in readers["app/modules/me/account_deletion_router.py"]
 
 
 # --- the pure rules -------------------------------------------------------------------------

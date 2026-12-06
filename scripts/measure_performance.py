@@ -10,12 +10,17 @@ record cannot be deleted once written (D-057).
 
     python scripts/measure_performance.py
     python scripts/measure_performance.py --runs 100 --explain
+    python scripts/measure_performance.py --purge-only --explain
+
+The hourly job's purge of old login codes is measured last, on made-up codes
+inside a transaction rolled back the same way (`measure_code_purge`).
 """
 
 import argparse
 import hashlib
 import io
 import pathlib
+import random
 import statistics
 import sys
 import time
@@ -31,7 +36,8 @@ from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import select, text
+from sqlalchemy import event, insert, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -49,7 +55,7 @@ from app.modules.auth.models.account_phone_change import (
 )
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
-from app.modules.auth.models.otp_challenge import OtpChallenge
+from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
 from app.modules.auth.models.totp_factor import TotpFactor
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
 from app.modules.auth.tokens import (
@@ -1021,6 +1027,7 @@ def measure_writes(
                     {"budget_max_paise": 1_500_000 + round_number},
                     method="PATCH",
                 )
+            measure_direct_offers(db, write, sender, deals, now)
         finally:
             login.OTP_SEND_LIMITS = caps
             settings.upi_notice_version = notice
@@ -1039,6 +1046,271 @@ def measure_writes(
     return [summarise(name, values, budget(name)) for name, values in timings.items()]
 
 
+def measure_direct_offers(
+    db: Session, write, sender: FakeOtpSender, deals: int, now: datetime
+) -> None:
+    """Direct offers (D-189), `deals` rounds, rolled back with the rest.
+
+    Each round: a seeded creator sends three offers to new numbers and reads
+    its list and one offer; the first link is opened, its code asked for and
+    the offer accepted, making a brand and a deal in one transaction; the
+    second is withdrawn, the third stopped at its link. Then the hourly job,
+    once. The switch is turned on, the link page's placeholder replaced by
+    marked measuring text and a measuring name given for the code's template
+    (the fake sender sends nothing), for this run only: nothing here is
+    notice wording.
+    """
+    from app.modules.deal_memo import direct_offer_notices as notices
+    from app.modules.deal_memo import direct_offer_service
+
+    saved = (
+        settings.direct_offers_enabled,
+        notices.LINK_PAGE_NOTICE,
+        settings.msg91_direct_offer_template,
+    )
+    settings.direct_offers_enabled = True
+    notices.LINK_PAGE_NOTICE = "Measuring text, not a notice."
+    settings.msg91_direct_offer_template = "measuring_only"
+    try:
+        # Ten offers a Tamil Nadu day per creator: three a round, so a
+        # seeded creator for each three rounds.
+        creators = list(db.scalars(select(Creator.account_id).limit(deals // 3 + 1)))
+        offers = "/api/v1/direct-offers"
+        link = "/api/v1/direct-offer-link"
+        due_on = (now + timedelta(days=30)).date().isoformat()
+        for round_number in range(deals):
+            token, _ = create_access_token(creators[round_number // 3], "creator", now)
+            headers = {"Authorization": f"Bearer {token}"}
+            sent = []
+            for _ in range(3):
+                phone = f"+9193{uuid.uuid4().int % 10**8:08d}"
+                body = write(
+                    "POST /direct-offers",
+                    offers,
+                    headers,
+                    {
+                        "brand_name": "Measured Sweets",
+                        "brand_phone": phone,
+                        "deliverables": "2 Instagram reels, measured then rolled back",
+                        "deliverable_items": [
+                            {"platform": "instagram", "format": "reel", "quantity": 2}
+                        ],
+                        "fee_amount_paise": 900_000,
+                        "content_due_on": due_on,
+                    },
+                )
+                sent.append((body, phone))
+            write("GET /direct-offers", offers, headers, method="GET")
+            write(
+                "GET /direct-offers/{id}",
+                f"{offers}/{sent[0][0]['id']}",
+                headers,
+                method="GET",
+            )
+            (first, phone), (second, _), (third, _) = sent
+            held = {"Offer-Token": first["link_token"]}
+            write("GET /direct-offer-link", link, held, method="GET")
+            write(
+                "POST /auth/direct-offer-link/code",
+                "/api/v1/auth/direct-offer-link/code",
+                held,
+            )
+            write(
+                "POST /auth/direct-offer-link/accept",
+                "/api/v1/auth/direct-offer-link/accept",
+                held,
+                {
+                    "brand_name": "Measured Sweets",
+                    "email": f"measured-{uuid.uuid4().hex[:12]}@example.com",
+                    "date_of_birth": "1990-04-14",
+                    "code": sender.last_code_for(phone) or "",
+                    "terms_sha256": first["terms_sha256"],
+                },
+            )
+            write(
+                "POST /direct-offers/{id}/withdraw",
+                f"{offers}/{second['id']}/withdraw",
+                headers,
+            )
+            write(
+                "POST /direct-offer-link/stop",
+                f"{link}/stop",
+                {"Offer-Token": third["link_token"]},
+            )
+        started = time.perf_counter()
+        direct_offer_service.expire_and_erase(db, now + timedelta(days=45))
+        write_timing = (time.perf_counter() - started) * 1000
+        print(f"  job: direct offers expired and erased, one run: {write_timing:.1f} ms")
+    finally:
+        (
+            settings.direct_offers_enabled,
+            notices.LINK_PAGE_NOTICE,
+            settings.msg91_direct_offer_template,
+        ) = saved
+
+
+# The hourly job's purge of old login codes (D-207, "purge after 24 h"): it
+# reads the whole `otp_challenge` table, which grows with every login, so it
+# is measured at a size of its own, not on the seed's few codes.
+PURGE_CODES = 50_000
+# Numbers made up for the run with an account each, three codes apiece, aged
+# 0 to 48 hours: the job never deletes them, but it reads past them.
+HELD_NUMBERS = 2_000
+HELD_CODES_PER_NUMBER = 3
+UNHELD_CODES_PER_NUMBER = 4
+
+
+def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> list[dict]:
+    """The hourly direct-offer job's purge of old login codes (D-207), on
+    `codes` made-up `otp_challenge` rows, timed, then rolled back.
+
+    All inside one transaction rolled back at the end, so the database keeps
+    no row it did not have. `HELD_NUMBERS` made-up numbers get an account
+    each (a brand's, made for the run) and three codes apiece, aged 0 to 48
+    hours, which the job never deletes; the rest of the codes go to new
+    numbers no account holds, four each. Two cases, each inside a savepoint
+    of its own: those unheld codes aged 0 to 48 hours (a backlog) or 0 to 25
+    hours (near steady); then `ANALYZE`. Each of `runs` runs is timed with
+    `time.perf_counter` inside a savepoint rolled back after it, so every
+    run meets the same rows: the whole job (`expire_and_erase`), then the
+    purge statement alone. The job's commit is a savepoint's release here,
+    not a real commit. With `explain`, the purge statement's plan in the
+    backlog case, `EXPLAIN (ANALYZE, BUFFERS)`, rolled back too.
+    """
+    from app.modules.deal_memo import direct_offer_service
+
+    rng = random.Random(149)  # noqa: S311 - repeatable made-up ages, not security
+    timings: dict[str, list[float]] = defaultdict(list)
+    connection = engine.connect()
+    outer = connection.begin()
+    db = Session(bind=connection, join_transaction_mode="create_savepoint")
+    try:
+        held = [f"+9165{n:08d}" for n in range(HELD_NUMBERS)]
+        connection.execute(
+            pg_insert(Account).on_conflict_do_nothing(),
+            [{"phone": phone, "role": "brand"} for phone in held],
+        )
+        held_codes = min(codes, HELD_NUMBERS * HELD_CODES_PER_NUMBER)
+        unheld_numbers = (codes - held_codes) // UNHELD_CODES_PER_NUMBER
+
+        def code(phone: str, max_age: timedelta) -> dict:
+            made = now - max_age * rng.random()
+            return {
+                "phone": phone,
+                "code_hash": "0" * 64,
+                "expires_at": made + OTP_TTL,
+                "created_at": made,
+                "updated_at": made,
+            }
+
+        for case, unheld_age in (("backlog", 48), ("near steady", 25)):
+            made = connection.begin_nested()
+            rows = [
+                code(held[n // HELD_CODES_PER_NUMBER], timedelta(hours=48))
+                for n in range(held_codes)
+            ]
+            rows += [
+                code(f"+9196{n:08d}", timedelta(hours=unheld_age))
+                for n in range(unheld_numbers)
+                for _ in range(UNHELD_CODES_PER_NUMBER)
+            ]
+            connection.execute(insert(OtpChallenge), rows)
+            connection.execute(text("ANALYZE otp_challenge"))
+            past = connection.execute(
+                text(
+                    "SELECT count(*) FROM otp_challenge o WHERE o.created_at <= :cut"
+                    " AND NOT EXISTS (SELECT 1 FROM account a WHERE a.phone = o.phone)"
+                ),
+                {"cut": now - login.CODES_COUNTED_FOR},
+            ).scalar_one()
+            total = connection.execute(
+                text("SELECT count(*) FROM otp_challenge")
+            ).scalar_one()
+            expected = min(past, direct_offer_service.JOB_BATCH)
+            print(
+                f"  code purge, {case}: {total} codes, {past} past 24 hours on numbers "
+                f"no account holds, {expected} deleted a run"
+            )
+            for _ in range(runs):
+                run = connection.begin_nested()
+                started = time.perf_counter()
+                done = direct_offer_service.expire_and_erase(db, now)
+                timings[f"JOB code purge, {case}: whole job"].append(
+                    (time.perf_counter() - started) * 1000
+                )
+                run.rollback()
+                if done.codes_deleted != expected:
+                    raise SystemExit(
+                        f"code purge: {done.codes_deleted} deleted, not {expected}"
+                    )
+                run = connection.begin_nested()
+                started = time.perf_counter()
+                deleted = login.forget_old_codes_of_unheld_numbers(
+                    db, now, limit=direct_offer_service.JOB_BATCH
+                )
+                timings[f"JOB code purge, {case}: statement"].append(
+                    (time.perf_counter() - started) * 1000
+                )
+                db.rollback()
+                run.rollback()
+                if deleted != expected:
+                    raise SystemExit(f"code purge: {deleted} deleted, not {expected}")
+            if explain and case == "backlog":
+                print_purge_plan(connection, db, now, direct_offer_service.JOB_BATCH)
+            made.rollback()
+    finally:
+        db.close()
+        outer.rollback()
+        connection.close()
+    return [summarise(name, values, JOB_BUDGET_MS) for name, values in timings.items()]
+
+
+def print_purge_plan(connection, db: Session, now: datetime, limit: int) -> None:
+    """The purge statement exactly as the code sends it, captured from the
+    driver, then run under `EXPLAIN (ANALYZE, BUFFERS)`; both rolled back."""
+    sent: list[tuple[str, object]] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany) -> None:
+        if statement.lstrip().upper().startswith("DELETE FROM OTP_CHALLENGE"):
+            sent.append((statement, parameters))
+
+    run = connection.begin_nested()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        login.forget_old_codes_of_unheld_numbers(db, now, limit=limit)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+        db.rollback()
+        run.rollback()
+    statement, parameters = sent[0]
+    print("\n  The purge statement, as sent:\n   ", " ".join(statement.split()))
+    run = connection.begin_nested()
+    try:
+        plan = connection.exec_driver_sql(
+            "EXPLAIN (ANALYZE, BUFFERS) " + statement, parameters
+        ).scalars()
+        for line in plan:
+            print("   ", line)
+    finally:
+        run.rollback()
+
+
+def print_results(results: list[dict]) -> int:
+    """The table, one row a timing; how many are over their budget."""
+    print(
+        f"{'endpoint':42} {'p50 ms':>8} {'p95 ms':>8} {'max ms':>8} {'budget':>8}  verdict"
+    )
+    failures = 0
+    for row in results:
+        ok = row["p95"] <= row["budget"]
+        failures += 0 if ok else 1
+        print(
+            f"{row['name']:42} {row['p50']:8.1f} {row['p95']:8.1f} {row['max']:8.1f} "
+            f"{row['budget']:8d}  {'OK' if ok else 'OVER BUDGET'}"
+        )
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=50)
@@ -1049,6 +1321,20 @@ def main() -> int:
         default=30,
         help="Whole deals to take through the writes, rolled back afterwards",
     )
+    parser.add_argument(
+        "--purge-codes",
+        type=int,
+        default=PURGE_CODES,
+        help="Login codes made up for the hourly job's purge, rolled back (0 skips it)",
+    )
+    parser.add_argument(
+        "--purge-runs", type=int, default=30, help="Timed runs of each purge case"
+    )
+    parser.add_argument(
+        "--purge-only",
+        action="store_true",
+        help="Measure the code purge alone, skipping every route",
+    )
     args = parser.parse_args()
 
     if settings.environment != "local":
@@ -1057,6 +1343,13 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    if args.purge_only:
+        purged = measure_code_purge(
+            args.purge_codes, args.purge_runs, datetime.now(UTC), args.explain
+        )
+        print()
+        return 1 if print_results(purged) else 0
 
     with SessionLocal() as db:
         # A brand that actually owns campaigns with applications.
@@ -1372,6 +1665,10 @@ def main() -> int:
         ),
     ]
     results += measure_writes(args.deals, brand_headers, creator_headers, creator.id, now)
+    if args.purge_codes:
+        results += measure_code_purge(
+            args.purge_codes, args.purge_runs, now, args.explain
+        )
     app.dependency_overrides.clear()
     limiter.reset()
 
@@ -1380,17 +1677,7 @@ def main() -> int:
         f"{counts[2]} creators, {counts[3]} packages"
     )
     print(f"Runs per read: {args.runs}; whole deals for the writes: {args.deals}\n")
-    print(
-        f"{'endpoint':42} {'p50 ms':>8} {'p95 ms':>8} {'max ms':>8} {'budget':>8}  verdict"
-    )
-    failures = 0
-    for row in results:
-        ok = row["p95"] <= row["budget"]
-        failures += 0 if ok else 1
-        print(
-            f"{row['name']:42} {row['p50']:8.1f} {row['p95']:8.1f} {row['max']:8.1f} "
-            f"{row['budget']:8d}  {'OK' if ok else 'OVER BUDGET'}"
-        )
+    failures = print_results(results)
 
     if args.explain:
         print("\nQuery plans:")

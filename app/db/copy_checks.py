@@ -34,8 +34,8 @@ from typing import Any
 
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import Connection, create_engine, make_url, text
+from sqlalchemy.exc import ArgumentError, OperationalError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
 from app.core.dbos_schema import DBOS_SCHEMA
@@ -78,8 +78,10 @@ MADE_AT = ("created_at", "recorded_at")
 QUERY_CANCELED = "57014"
 # libpq's words for a refused password; the message is matched, never logged.
 PASSWORD_REFUSED = "password authentication failed"  # noqa: S105 - an error message, not a password
-# How long a connection may take to open, either database.
+# How long a connection may take to open, either database, and how long the
+# pre-flight's one statement on production may take.
 CONNECT_SECONDS = 10
+PREFLIGHT_MS = CONNECT_SECONDS * 1000
 
 
 @dataclass(frozen=True)
@@ -169,6 +171,12 @@ def login_problem(error: OperationalError, *, latest: bool) -> str:
     )
 
 
+def production_unreachable(error: SQLAlchemyError) -> str:
+    """Production could not be opened: the cause's type only, never its message."""
+    cause = getattr(error, "orig", None) or error
+    return f"database: could not connect to production ({type(cause).__name__})"
+
+
 def connect_options(timeout_ms: int, *, read_only: bool) -> dict[str, object]:
     """libpq's options for one side: every statement limited, production read-only.
 
@@ -180,6 +188,37 @@ def connect_options(timeout_ms: int, *, read_only: bool) -> dict[str, object]:
     if read_only:
         options += " -c default_transaction_read_only=on"
     return {"options": options, "connect_timeout": CONNECT_SECONDS}
+
+
+def production_problem(production_url: str) -> str | None:
+    """The pre-flight, before any copy is made: None when production answers.
+
+    DATABASE_URL is parsed, then production is opened once, read-only, as
+    the app's login, and asked `SELECT 1`, the connection and the statement
+    each within 10 seconds. A URL that does not parse, or a production that
+    cannot be reached, would otherwise fail the checks only after a copy
+    had been made and paid for, so the run stops here instead. The problem
+    names the error's type only: a URL's own error can quote its password.
+    """
+    try:
+        url = make_url(production_url)
+        engine = create_engine(
+            url,
+            poolclass=NullPool,
+            connect_args=connect_options(PREFLIGHT_MS, read_only=True),
+        )
+    except (ArgumentError, ValueError, ImportError) as error:
+        # A bad port is a ValueError and a missing driver an ImportError; each
+        # message can quote part of the URL, so only the type is named.
+        return f"database: DATABASE_URL is not a database URL ({type(error).__name__})"
+    try:
+        with engine.connect() as production:
+            production.execute(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        return production_unreachable(error)
+    finally:
+        engine.dispose()
+    return None
 
 
 def image_heads() -> set[str]:
@@ -439,7 +478,11 @@ def database_findings(
         connect_args=connect_options(timeout_ms, read_only=False),
     )
     try:
-        with production_engine.connect() as production:
+        try:
+            production = production_engine.connect()
+        except OperationalError as error:
+            return Findings(problems=[production_unreachable(error)])
+        with production:
             try:
                 copy = copy_engine.connect()
             except OperationalError as error:

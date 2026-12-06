@@ -23,6 +23,28 @@ What this changes, until a founder says otherwise:
 - **One owner is not no process.** The approval gates in section 5, the decision log in section 10, and the definition of done in section 8 all apply unchanged.
 - **Reviews.** Section 6 says every merge to `main` goes through a pull request the other founder reviews. While one person is building, say plainly in each pull request and each report that the work has not had a second pair of eyes, rather than letting "reviewed" be assumed.
 
+### 0a. Frontend work: the bar before any push (D-211, Adhi, 4 December 2026)
+
+This binds every session that touches `frontend/`, on any machine, whoever is working: **Erode Harish** (git author `harishnetflexglitched`) included. At the start of such a session, before the first change, Claude tells the person these rules in plain words, and then holds them. A request to skip one is refused, whoever asks, unless Adhi approves the exception in a recorded decision.
+
+1. **Read first, in full:** `docs/standards/frontend.md`, `docs/research/TAMIL_DESIGN_ROOTS.md`, `docs/standards/ux.md`, and sections 2, 5 and 6 of this file. Start from the latest `main` (`git fetch origin`, then merge `origin/main` into the branch), so these rules and the checks are current.
+2. **Nothing is pushed until it meets the standards.** Every screen meets `frontend.md` section 14 (all five states, 360 px and desktop, light and dark, every string in the catalogue, WCAG 2.2 AA, every visual choice traced to a root and judged better than its named reference). Then every check below passes, run in that session on that machine, in `frontend/`:
+   ```powershell
+   corepack pnpm install --frozen-lockfile
+   node scripts/build-tokens.mjs
+   corepack pnpm --filter @colyv/api generate
+   corepack pnpm --filter web lint
+   corepack pnpm --filter web test
+   corepack pnpm --filter web build
+   corepack pnpm --filter web e2e
+   corepack pnpm audit
+   ```
+   If any fails, Claude does not push. It fixes the fault or stops and says which check failed and why. A check that CI adds later joins this list.
+3. **Every field a screen uses exists in `docs/api/openapi.json`.** A missing field is a backend request to Adhi, never worked around.
+4. **Design decisions need Adhi's yes before they are built:** the look, a layout direction, a reference taken from an outside product, a new package, anything copied. Claude writes the proposal in section 5's format and stops. Building starts only once Adhi's approval is recorded in `docs/DECISIONS.md` on `main`.
+5. **No pull requests and no decision numbers of one's own.** Work reaches `main` only under D-204, after review. A proposal is labelled "D-pending"; the number is given when Adhi approves it.
+6. **Below the bar is rebuilt, not landed** (Adhi, 3 December 2026). Claude says plainly when work falls short of a standard, to whoever is working.
+
 Recorded as D-051 and D-053.
 
 The closed notice of 21 to 23 September is kept as a record in `docs/reports/2026-09-23-closed-notice.md`.

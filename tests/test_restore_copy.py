@@ -23,6 +23,7 @@ slug and status.
 import json
 import random
 import signal
+import sys
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -69,7 +70,7 @@ from app.db.restore_copy import (
 )
 from app.db.restore_settings import RestoreCheckSettings
 from tests.core.test_config import load
-from tests.core.test_error_tracking import DSN, Collect
+from tests.core.test_error_tracking import DSN, Collect, stop_tracking
 
 SOURCE = "nicheconnect-production"
 SECURITY_GROUP = "sg-0123456789abcdef0"
@@ -128,6 +129,7 @@ class Recording:
         # fault), and a refusal, by code, of the next reads of one copy.
         self.refused_status = 400
         self.describe_refused: list[str] = []
+        self.describe_status = 400
 
     def restore_db_instance_to_point_in_time(self, **params: Any) -> Any:
         self.restores.append(params)
@@ -149,7 +151,9 @@ class Recording:
 
     def describe_db_instances(self, **params: Any) -> Any:
         if params and self.describe_refused:
-            raise refusal(self.describe_refused.pop(0), "DescribeDBInstances")
+            raise refusal(
+                self.describe_refused.pop(0), "DescribeDBInstances", self.describe_status
+            )
         found = self._client.describe_db_instances(**params)
         asked = {r["TargetDBInstanceIdentifier"]: r for r in self.restores}
         for instance in found["DBInstances"]:
@@ -348,6 +352,7 @@ def test_the_copy_is_asked_for_an_exact_moment_private_unprotected_and_tagged(
         "SourceDBInstanceIdentifier": SOURCE,
         "TargetDBInstanceIdentifier": f"{SOURCE}-restore-check-20261130-2100-0a1b",
         "RestoreTime": moment,
+        "DBInstanceClass": "db.t4g.small",
         "DBSubnetGroupName": SOURCE,
         "VpcSecurityGroupIds": [SECURITY_GROUP],
         "PubliclyAccessible": False,
@@ -357,6 +362,22 @@ def test_the_copy_is_asked_for_an_exact_moment_private_unprotected_and_tagged(
         "CopyTagsToSnapshot": False,
         "Tags": [{"Key": "purpose", "Value": "restore-check"}],
     }
+
+
+def test_the_copy_is_one_instance_of_the_source_s_own_class_whatever_rds_would_pick(
+    copies, rds
+):
+    """Cost bounded by the request (review 4, finding 3): no standby, the source's class."""
+    rds._client.modify_db_instance(
+        DBInstanceIdentifier=SOURCE,
+        DBInstanceClass="db.t4g.medium",
+        ApplyImmediately=True,
+    )
+
+    copies.start(copies.name(NOVEMBER, "0a1b"), LATEST)
+
+    (asked,) = rds.restores
+    assert (asked["DBInstanceClass"], asked["MultiAZ"]) == ("db.t4g.medium", False)
 
 
 def test_the_copy_comes_back_private_and_encrypted(copies):
@@ -402,6 +423,55 @@ def test_a_copy_still_making_at_the_deadline_is_not_waited_for(copies, rds):
         copies.wait(identifier, Deadline(95, clock), clock.sleep)
 
     assert clock.slept == [30.0, 30.0, 30.0, 5.0]
+
+
+def test_a_read_throttled_while_waiting_is_not_ready_yet_and_read_again(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.describe_refused = ["Throttling", "ThrottlingException"]
+    clock = Clock()
+
+    copy = copies.wait(identifier, Deadline(600, clock), clock.sleep)
+
+    assert copy.identifier == identifier
+    assert clock.slept == [30.0, 30.0]
+
+
+def test_a_read_failing_on_rds_s_side_while_waiting_is_read_again(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.describe_refused = ["InternalFailure"]
+    rds.describe_status = 503
+    clock = Clock()
+
+    assert copies.wait(identifier, Deadline(600, clock), clock.sleep).identifier == (
+        identifier
+    )
+    assert clock.slept == [30.0]
+
+
+def test_a_read_throttled_until_the_deadline_is_a_copy_not_ready(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.describe_refused = ["Throttling"] * 10
+    clock = Clock()
+
+    with pytest.raises(CopyNotReady):
+        copies.wait(identifier, Deadline(95, clock), clock.sleep)
+
+    assert clock.slept == [30.0, 30.0, 30.0, 5.0]
+
+
+def test_a_read_refused_for_good_while_waiting_is_raised_at_once(copies, rds):
+    identifier = copies.name(NOVEMBER, "0a1b")
+    copies.start(identifier, LATEST)
+    rds.describe_refused = ["AccessDenied"]
+    clock = Clock()
+
+    with pytest.raises(ClientError):
+        copies.wait(identifier, Deadline(600, clock), clock.sleep)
+
+    assert clock.slept == []
 
 
 @pytest.mark.parametrize(
@@ -462,7 +532,31 @@ def test_only_old_tagged_copies_of_this_source_are_swept(copies, rds):
     swept = copies.sweep(made_before=LATEST - timedelta(hours=2))
 
     assert (swept.deleted, swept.left, swept.found) == ([old], {}, 1)
+    assert swept.untagged == [untagged]
     assert identifiers(rds) == {SOURCE, untagged, young, other}
+    assert rds.deleted == [old]
+
+
+def test_a_copy_named_one_but_not_tagged_fails_the_sweep_and_is_never_deleted(
+    rds, caplog
+):
+    """Review 4, finding 2a: the sweep-only run cannot pass while one stands."""
+    untagged = f"{SOURCE}-restore-check-20261031-2100-0c1d"
+    leftover(rds, untagged, tagged=False)
+    copies = RestoreCopies(
+        rds, source=SOURCE, subnet_group=SOURCE, security_group=SECURITY_GROUP
+    )
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    outcome = restore_check.sweep_only(copies, now=lambda: NOVEMBER)
+
+    assert not outcome.ok
+    assert outcome.problems == [
+        f"copy: {untagged} named like a copy, not tagged; check it by hand"
+    ]
+    assert (outcome.swept, rds.deleted) == (0, [])
+    assert untagged in identifiers(rds)
+    assert f"restore_check.left copy={untagged}" in caplog.messages
 
 
 def test_a_leftover_that_cannot_be_deleted_is_named_and_the_others_still_go(copies, rds):
@@ -494,8 +588,12 @@ def test_a_tagged_old_copy_already_being_deleted_is_left_to_rds(copies, rds):
 
 
 def test_a_tagged_copy_with_no_moment_of_making_is_named_and_never_swept(copies, rds):
-    """On AWS a copy still being made has no InstanceCreateTime: its age is unknown."""
-    making = f"{SOURCE}-restore-check-20261031-2100-0a1b"
+    """On AWS a copy still being made has no InstanceCreateTime: its age is unknown.
+
+    Asked for an hour before the sweep (its name says so), a run may still be
+    making it.
+    """
+    making = f"{SOURCE}-restore-check-20261120-1900-0a1b"
     old = f"{SOURCE}-restore-check-20261031-2100-0c1d"
     leftover(rds, making, born=None)
     leftover(rds, old)
@@ -509,17 +607,61 @@ def test_a_tagged_copy_with_no_moment_of_making_is_named_and_never_swept(copies,
 
 
 def test_a_copy_still_being_made_is_a_noted_line_not_a_failure(rds, monkeypatch, caplog):
-    making = f"{SOURCE}-restore-check-20261201-0600-0a1b"
+    """Asked for 30 minutes before the sweep: a run may still be making it."""
+    making = f"{SOURCE}-restore-check-20261130-2030-0a1b"
     leftover(rds, making, born=None)
     rds.states = {making: "creating"}
     copies = RestoreCopies(
         rds, source=SOURCE, subnet_group=SOURCE, security_group=SECURITY_GROUP
     )
 
-    outcome = restore_check.sweep_only(copies, now=lambda: LATEST)
+    outcome = restore_check.sweep_only(copies, now=lambda: NOVEMBER)
 
     assert outcome.ok
     assert outcome.noted == [f"copy: {making} still being made, not swept"]
+    assert (outcome.swept, rds.deleted) == (0, [])
+
+
+@pytest.mark.parametrize(
+    ("asked", "why"),
+    [
+        ("20261130-1859", "still being made, asked for at 2026-11-30 18:59 UTC"),
+        ("2026113x-1859", "still being made, its name holds no time"),
+    ],
+)
+def test_a_copy_still_being_made_longer_than_any_run_lasts_fails_the_sweep(
+    rds, asked, why
+):
+    """Review 4, finding 2b: older than SWEEP_AFTER by its name, it is a problem, never deleted."""
+    stalled = f"{SOURCE}-restore-check-{asked}-0a1b"
+    young = f"{SOURCE}-restore-check-20261130-1901-0c1d"
+    # Asked for at exactly 19:00, the cut-off itself: not before it, so a run
+    # may still be making it (review 5, finding 8: the boundary).
+    edge = f"{SOURCE}-restore-check-20261130-1900-0e1f"
+    # Not tagged, but already being deleted: left to RDS, never named untagged.
+    going = f"{SOURCE}-restore-check-20261031-2100-0f2a"
+    for identifier in (stalled, young, edge):
+        leftover(rds, identifier, born=None)
+    leftover(rds, going, tagged=False)
+    rds.states = {
+        stalled: "creating",
+        young: "creating",
+        edge: "creating",
+        going: "deleting",
+    }
+    copies = RestoreCopies(
+        rds, source=SOURCE, subnet_group=SOURCE, security_group=SECURITY_GROUP
+    )
+
+    # NOVEMBER less SWEEP_AFTER (120 minutes) is 19:00 UTC.
+    outcome = restore_check.sweep_only(copies, now=lambda: NOVEMBER)
+
+    assert outcome.problems == [
+        f"copy: {stalled} {why}, longer than any run lasts; check it by hand"
+    ]
+    assert sorted(outcome.noted) == sorted(
+        f"copy: {copy} still being made, not swept" for copy in (young, edge)
+    )
     assert (outcome.swept, rds.deleted) == (0, [])
 
 
@@ -1268,6 +1410,8 @@ def test_a_failure_is_also_an_error_line(caplog):
 
 @pytest.fixture
 def sent() -> Iterator[Collect]:
+    # Started and stopped with nothing an earlier test left (stop_tracking).
+    stop_tracking()
     transport = Collect()
     assert restore_check.init_error_tracking(
         load(sentry_dsn=DSN, app_release="abc1234", environment="production"),
@@ -1276,7 +1420,7 @@ def sent() -> Iterator[Collect]:
     try:
         yield transport
     finally:
-        sentry_sdk.init(dsn=None)
+        stop_tracking()
 
 
 def check_ins(sent: Collect) -> list[dict[str, Any]]:
@@ -1345,7 +1489,12 @@ def settings(**overrides: Any) -> RestoreCheckSettings:
 
 
 def given(monkeypatch, rds: Recording) -> None:
-    """main's copies on the recording client, which reads a copy back as AWS makes it."""
+    """main's copies on the recording client, which reads a copy back as AWS makes it.
+
+    Production answers the pre-flight; the tests of the pre-flight itself
+    replace this answer, or reach a real address.
+    """
+    monkeypatch.setattr(copy_checks, "production_problem", lambda production_url: None)
     monkeypatch.setattr(
         restore_check,
         "copies_from",
@@ -1582,6 +1731,72 @@ def test_a_restore_without_database_url_refuses_before_anything_is_made(
     assert result_line(caplog)["problems"] == ["crashed: NotConfigured"]
 
 
+# The real pre-flight, kept before any test replaces it (given).
+REACH_PRODUCTION = copy_checks.production_problem
+
+
+@pytest.mark.parametrize(
+    ("production_url", "problem"),
+    [
+        # Nothing listens on port 1. Linux refuses at once (OperationalError);
+        # Windows retries a refused connection until the connect timeout, which
+        # psycopg raises as ConnectionTimeout (each seen, 7 December 2026).
+        (
+            "postgresql+psycopg://nicheconnect_app:secret@127.0.0.1:1/nicheconnect",
+            "database: could not connect to production ("
+            + ("ConnectionTimeout" if sys.platform == "win32" else "OperationalError")
+            + ")",
+        ),
+        # A port that is not a number fails as a ValueError, whose message would
+        # quote the URL: only its type is named (review 5, finding 4).
+        (
+            "postgresql+psycopg://nicheconnect_app:secret@127.0.0.1:notaport/nicheconnect",
+            "database: DATABASE_URL is not a database URL (ValueError)",
+        ),
+        (
+            "not a database url",
+            "database: DATABASE_URL is not a database URL (ArgumentError)",
+        ),
+    ],
+)
+def test_production_out_of_reach_stops_the_restore_before_any_copy_is_made(
+    rds, monkeypatch, caplog, sigterm, production_url, problem
+):
+    """Review 4, finding 5: the pre-flight, real, before RDS is asked for anything."""
+    said = statuses(monkeypatch)
+    given(monkeypatch, rds)
+    monkeypatch.setattr(copy_checks, "production_problem", REACH_PRODUCTION)
+    # One second, not ten: the timeout path is the same, the run is quicker.
+    monkeypatch.setattr(copy_checks, "CONNECT_SECONDS", 1)
+    asked = checks_find(monkeypatch, [])
+    caplog.set_level("INFO", logger="app.db.restore_check")
+
+    assert main(configured(database_url=production_url)) == 1
+    assert said == ["in_progress", "error"]
+    assert (rds.restores, rds.deleted, asked) == ([], [], [])
+    line = result_line(caplog)
+    assert line["problems"] == [problem]
+    assert not any("secret" in message for message in caplog.messages)
+
+
+def test_the_pre_flight_is_asked_about_production_s_own_url_before_the_restore(
+    rds, monkeypatch, sigterm
+):
+    statuses(monkeypatch)
+    given(monkeypatch, rds)
+    checks_find(monkeypatch, [])
+    seen: list[tuple[str, int]] = []
+
+    def reached(production_url: str) -> None:
+        seen.append((production_url, len(rds.restores)))
+
+    monkeypatch.setattr(copy_checks, "production_problem", reached)
+
+    assert main(configured()) == 0
+    assert seen == [(PRODUCTION_URL, 0)]
+    assert len(rds.restores) == 1
+
+
 # --- the sweep-only run (decision A) ----------------------------------------------------------
 
 
@@ -1610,8 +1825,9 @@ def test_the_sweep_only_run_with_nothing_standing_passes_and_spares_a_young_copy
     """Given no DATABASE_URL, as its task is (restore_check.tf)."""
     said = statuses(monkeypatch)
     given(monkeypatch, rds)
-    young = f"{SOURCE}-restore-check-20261201-0600-0a1b"
-    leftover(rds, young, born=datetime.now(UTC) - timedelta(minutes=30))
+    monkeypatch.setattr(restore_check, "utc_now", lambda: NOVEMBER)
+    young = f"{SOURCE}-restore-check-20261130-2030-0a1b"
+    leftover(rds, young, born=NOVEMBER - timedelta(minutes=30))
 
     assert main(configured(database_url=None), mode="sweep") == 0
     assert said == ["sweep:in_progress", "sweep:ok"]

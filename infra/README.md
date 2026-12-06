@@ -95,6 +95,13 @@ protection and two weeks of backups.
     fails it and names what to fix. Any copy it names "by hand" is deleted
     in the RDS console. For production, the same with `production` in all
     three names.
+    **Then route its alerts**, or a failure reaches nobody: in Sentry, under
+    Crons, open each of the two monitors, `restore-check` (the monthly
+    restore) and `restore-check-sweep` (the daily sweep of leftover copies),
+    and add an alert rule that emails both founders when a check-in is
+    missed, fails or runs over time. Then send one failing run on purpose
+    (run the task with a wrong `RESTORE_CHECK_SOURCE`) and confirm both
+    founders receive the email.
 11. **Rehearse the incident plan** on staging, end to end, and write the date in `docs/INCIDENT_RESPONSE.md` section 7: a leaked `SECRET_KEY` rotated and confirmed within the hour.
 12. **Production**: the same steps in `infra/envs/production`.
 13. **Admins** (D-061, D-105), in each environment. An admin logs in with
