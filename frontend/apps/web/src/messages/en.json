@@ -342,7 +342,10 @@
     "card": {
       "untitled": "Deal memo",
       "someone": "Awaiting details",
-      "due": "Due {date}"
+      "due": "Due {date}",
+      "counterLower": "Below the {amount} you both agreed in the counter-offer",
+      "counterHigher": "Above the {amount} you both agreed in the counter-offer",
+      "counterNoFee": "No fee in this memo. You both agreed {amount} in the counter-offer."
     },
     "closed": {
       "label": "Closed deals",

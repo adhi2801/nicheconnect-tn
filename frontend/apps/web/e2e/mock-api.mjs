@@ -52,22 +52,25 @@ createServer((req, res) => {
       if (path === "/api/v1/deal-memos/mine") {
         if (scenario.deals === "error") return fail(res, 500, "unexpected_error");
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
-        // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute]
+        // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute, the counter-offer's figure if there was one]
+        // (the contract: agreed_amount_paise is null when there was no counter-offer)
         const rows = [
           ["m-1", "payment", "creator", 700_000, "2026-10-14", "Chennai Bakes", "Lakshmi Loves", "Diwali sweets reel", false],
           ["m-2", "in_progress", "creator", 650_000, "2026-10-25", "Madurai Masala Co.", "Lakshmi Loves", "Spice box unboxing", false],
           ["m-3", "in_progress", "brand", 550_000, "2026-10-30", "Tanjore Coffee", "Priya Eats", "Filter coffee tasting", false],
-          ["m-4", "memo_sent", "creator", 500_000, "2026-11-06", "Kovai Organics", "Karthik Bites", "Millet snacks launch", false],
-          ["m-5", "agreed", "creator", 420_000, "2026-11-12", "Karur Kitchenware", "Divya Daily", "Kolu set styling", false],
+          ["m-4", "memo_sent", "creator", 500_000, "2026-11-06", "Kovai Organics", "Karthik Bites", "Millet snacks launch", false, 450_000],
+          ["m-5", "agreed", "creator", 420_000, "2026-11-12", "Karur Kitchenware", "Divya Daily", "Kolu set styling", false, 450_000],
           ["m-6", "finished", null, 800_000, "2026-10-02", "Anbu Sweets", "Arun Tastes", "Mithai box reel", false],
           ["m-7", "declined", null, 300_000, null, "Salem Spice House", "Rohit Reels", "Chilli powder shoot", false],
           ["m-8", "cancelled", null, 300_000, null, "Erode Textiles", "Kavya Plates", "Saree styling", false],
           ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
         ];
         if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
-        const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute]) => ({
+        // noFeeCounter: m-3 as a commission memo with no fee, whose counter-offer had agreed ₹5,500
+        if (scenario.noFeeCounter) { const m3 = rows.find((r) => r[0] === "m-3"); m3[3] = null; m3[9] = 550_000; }
+        const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute, agreed]) => ({
           id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
-          waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: stage === "memo_sent" || stage === "draft" ? null : fee, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
+          waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: agreed ?? null, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
           ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName } : {}),
         }));
         return send(res, 200, { items, next_cursor: null });

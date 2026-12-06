@@ -2738,3 +2738,15 @@ Newest entries at the bottom.
   1. Option C never touches ad money: the brand pays Meta itself, and the fee is for the tool (constraint 1).
   2. Before C or D is built: Meta's app review and business verification, and Meta's data terms, consent under the DPDP Act and ASCI's disclosure of paid partnerships answered by the validation pack (constraint 6), never guessed. Building it passes section 5's gates (dependencies, security, sensitive domains, scope).
   3. Every fact about Meta's programmes and APIs is checked against Meta's own current pages, dated, when B6 writes the design document.
+
+## D-214: Three dependency advisories answered in the frontend: minimatch raised, glob's unreachable fault recorded, a stale exception removed
+- Date: 2026-12-07
+- Approved by: Adhi, in this session, 7 December 2026 ("yes"), after seeing the proposal: raise minimatch 11.0.9 to 11.0.10 for GHSA-3924-r96c-gp9w, and the glob advisory handled as the independent review advised (not pinned; recorded as unreachable). This is a dependency and security change inside a task both founders agreed (A3 of the order of work, D-212), so one founder's yes is enough (section 0b rule 2). Reviewed by Adhi only; no second person.
+- Context: while A3 (the wrong fee on the deal card) was checked on 7 December 2026, `pnpm audit` failed on two new advisories, which would turn CI red (D-198). D-047 says security fixes do not wait, and still pass section 5's gates. A first fix pinned glob 14.0.6 under rimraf 3; the independent review found that rimraf 3 calls `glob()` as a function, which glob 14's exports are not, so the pin could crash Lighthouse CI.
+- Options considered: for minimatch, A) pin 11.0.10 for the linter's parser and for every minimatch 11, B) wait for upstream releases. For glob, A) pin 14.0.6 under rimraf, B) list the advisory in `auditConfig.ignoreGhsas` with the reason it cannot be reached, C) replace Lighthouse CI.
+- Chosen: minimatch A; glob B. Also removed: the exception for GHSA-fc5q-39xc-vjpf (picomatch), because `pnpm audit` passes without it on 7 December 2026, so it no longer hides anything; its own comment said to remove it then.
+- Reason: minimatch 11.0.10 is a patch release within the major version (D-209's rule). glob's fault needs an absolute `ignore` option, which rimraf 3 never passes (its defaults are `nosort` and `silent`, and chrome-launcher 0.13.4 passes no options), and glob 7 is reached only through Lighthouse CI, a test tool that never ships to a browser; a major-version jump that could crash is worse than an exception that cannot be reached.
+- Consequences / follow-ups:
+  1. `frontend/pnpm-workspace.yaml`: overrides `"@typescript-eslint/typescript-estree>minimatch"` and `"minimatch@11"` at 11.0.10; `ignoreGhsas` lists only GHSA-c6wh-w8c3-cv3g, each with the condition for removing it.
+  2. Proof: `pnpm audit` passes (1 ignored, moderate); the eight checks of section 0a rule 2 pass.
+  3. Remove the glob exception when `@lhci/cli` moves to a chrome-launcher without rimraf 3; remove the minimatch pins when their parents ask for a fixed 11 on their own.

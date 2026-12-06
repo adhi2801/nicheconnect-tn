@@ -59,8 +59,19 @@ export function whoFor(memo: Memo, role: Role, byMemo: Map<string, Payment>): Wh
 
 export const paymentsByMemo = (payments: Payment[]): Map<string, Payment> => new Map(payments.map((p) => [p.deal_memo_id, p]));
 
-/** The figure a card shows: what was agreed once there is an agreement, else the fee in the memo. A draft may have neither yet. */
-export const amountOf = (memo: Memo): number | null => memo.agreed_amount_paise ?? memo.fee_amount_paise ?? null;
+/** The figure a card shows: the fee in the memo, the figure the creator accepts. A draft may have none yet. */
+export const amountOf = (memo: Memo): number | null => memo.fee_amount_paise ?? null;
+
+/** The counter-offer's figure, said beside the fee whenever the two differ, and which way, so a lower fee, or a fee
+ * taken out, is never a quiet one (the contract's `MemoRead.agreed_amount_paise`: "When the two differ, show both").
+ * A commission memo may have no fee while its counter-offer agreed one; that difference is said too. */
+export type CounterKey = "deals.card.counterLower" | "deals.card.counterHigher" | "deals.card.counterNoFee";
+export function counterNote(memo: Memo): { key: CounterKey; amount: number } | null {
+  const agreed = memo.agreed_amount_paise, fee = memo.fee_amount_paise;
+  if (agreed == null || agreed === fee) return null;
+  if (fee == null) return { key: "deals.card.counterNoFee", amount: agreed };
+  return { key: fee < agreed ? "deals.card.counterLower" : "deals.card.counterHigher", amount: agreed };
+}
 
 export type PaymentPill = { tone: "ok" | "warn" | "bad" | "neutral"; key: string; vars: Record<string, string | number> };
 
