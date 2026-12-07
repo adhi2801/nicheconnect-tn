@@ -18,9 +18,11 @@ account id, and can recognise their own entries by hashing their own id.
 A UUID has 122 random bits, so the fingerprint cannot be worked backwards.
 
 `canonical` is JSON with keys sorted, no spaces, UTF-8, whole numbers only
-(a float is refused), and times in UTC to the microsecond ending in `Z`. For
-those values it produces the same bytes as RFC 8785, the JSON
-canonicalisation standard, so anyone can reproduce it without our code.
+(a float is refused, and so is one beyond 2**53 - 1), keys in ASCII, and
+times in UTC to the microsecond ending in `Z`. For those values it produces
+the same bytes as RFC 8785, the JSON canonicalisation standard, so anyone can
+reproduce it without our code (proven against a reference written from the
+RFC, `tests/modules/deal_memo/test_record_properties.py`).
 `docs/DEAL_RECORD_VERIFY.md` walks through it.
 """
 
@@ -77,14 +79,33 @@ def timestamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+# The largest whole number RFC 8785 writes exactly: it spells numbers as
+# IEEE 754 doubles, which hold every integer up to 2**53 - 1 and no more.
+LARGEST_EXACT_INTEGER = 2**53 - 1
+
+
 def _check_canonical(value: Any) -> None:
-    """Refuse anything whose JSON spelling is not fixed by our rules."""
-    if isinstance(value, bool) or value is None or isinstance(value, str | int):
+    """Refuse anything whose JSON spelling is not fixed by our rules.
+
+    Two refusals keep our bytes RFC 8785's for every value accepted (audit
+    C14): a whole number beyond 2**53 - 1, which RFC 8785 would round; and a
+    key outside ASCII, since RFC 8785 sorts keys by UTF-16 code units and
+    Python by code points, which disagree above U+FFFF. Every key the record
+    writes is one of ours, in ASCII, and every amount is capped far below,
+    so nothing sealed is refused. Raises TypeError or ValueError.
+    """
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return
+    if isinstance(value, int):
+        if abs(value) > LARGEST_EXACT_INTEGER:
+            raise ValueError("A whole number on the record must be below 2**53")
         return
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
                 raise TypeError("Keys on the record must be strings")
+            if not key.isascii():
+                raise ValueError("Keys on the record must be ASCII")
             _check_canonical(item)
         return
     if isinstance(value, list):
@@ -515,11 +536,18 @@ def verify(memo: DealMemo, entries: list[DealRecordEntry]) -> Verification:
     previous_hash = GENESIS_HASH
     accepted_terms: str | None = None
     for expected_sequence, entry in enumerate(entries, start=1):
+        try:
+            recomputed = compute_hash(previous_hash, entry_body(entry))
+        except TypeError, ValueError:
+            # Facts the canonical form refuses (a float, a key outside ASCII, a
+            # whole number past 2**53 - 1) were never sealed honestly: what
+            # tampering looks like, so it is reported as a break, never a 500.
+            return Verification(False, entry.sequence, None)
         if (
             entry.deal_memo_id != memo.id
             or entry.sequence != expected_sequence
             or entry.previous_hash != previous_hash
-            or compute_hash(previous_hash, entry_body(entry)) != entry.entry_hash
+            or recomputed != entry.entry_hash
         ):
             return Verification(False, entry.sequence, None)
         if entry.kind in ACCEPTING_KINDS:

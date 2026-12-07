@@ -7,9 +7,17 @@ signed token **exactly as issued**, so anyone can check it with
 
 What is checked before a token is kept: the authority granted it; it signs
 the fingerprint we sent; it carries the nonce we sent (so it is a fresh
-answer to our request, not a replay); and its signing certificate chains to
-a root in the Mozilla store (`certifi`), which is how `openssl` would judge
-it too.
+answer to our request, not a replay); its signing certificate chains to a
+root in the Mozilla store (`certifi`), which is how `openssl` would judge it
+too, and carries the critical time-stamping key usage (the library checks
+both, at the token's own time); and the time it signed is within
+`MAX_CLOCK_SKEW` of ours (audit C14). RFC 3161 section 2.2 lets the nonce
+alone prove the answer fresh, but the time is what we keep and show: a
+token from an authority whose clock is wrong would put a wrong date on a
+deal's proof for good, and two authorities disagreeing with us means our
+own clock is wrong, which every `recorded_at` depends on. Either way the
+stamp is refused, the checkpoint stays unstamped, and the run's alert says
+so (`anchor_service`).
 
 **One repair, and why it is safe.** Both authorities attach their
 certificates in an order that strict DER forbids, and the verifying library
@@ -30,7 +38,7 @@ import time
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import cache
 
 import certifi
@@ -47,6 +55,7 @@ from rfc3161_client.errors import VerificationError
 from app.core.deadline import Clock, Deadline
 from app.core.outside_http import AnswerTooLarge, exchange, limited_client
 from app.core.retrying import time_for_another_try
+from app.modules.auth.dependencies import get_now
 
 logger = logging.getLogger(__name__)
 
@@ -64,10 +73,28 @@ BASE_DELAY_SECONDS = 0.5
 # One authority's stamp, every try and wait included (item 118, D-186).
 CALL_LIMIT_SECONDS = 15.0
 CONTENT_TYPE = "application/timestamp-query"
+# How far an authority's signed time may be from our clock. The call itself
+# lasts at most CALL_LIMIT_SECONDS; the rest is room for two honest clocks
+# (neither authority states an accuracy in its tokens, read from the
+# fixtures on 5 December 2026), while a clock wrong by more would misdate a
+# proof by more than the checkpoint's own ten minutes of grace allow for.
+MAX_CLOCK_SKEW = timedelta(minutes=5)
 
 
 class TimestampFailed(RuntimeError):
     """No usable timestamp from this authority. The checkpoint stays unstamped."""
+
+
+class ClockDisagrees(TimestampFailed):
+    """A token that verifies, but whose signed time is far from our clock.
+
+    It carries the stamp, so the caller can keep it when another authority's
+    time agrees with it: then it is our clock that is wrong (D-217, option B).
+    """
+
+    def __init__(self, message: str, stamp: Stamp) -> None:
+        super().__init__(message)
+        self.stamp = stamp
 
 
 @dataclass(frozen=True)
@@ -180,6 +207,7 @@ class Rfc3161Authority:
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[], float] = random.random,
         clock: Clock = time.monotonic,
+        wall_clock: Callable[[], datetime] = get_now,
     ) -> None:
         self.name = name
         self._url = url
@@ -187,6 +215,7 @@ class Rfc3161Authority:
         self._sleep = sleep
         self._jitter = jitter
         self._clock = clock
+        self._wall_clock = wall_clock
 
     def stamp(self, fingerprint: bytes) -> Stamp:
         """Ask for, and check, a timestamp over `fingerprint`."""
@@ -200,6 +229,12 @@ class Rfc3161Authority:
         )
         body = self._post(request.as_bytes())
         signed_at = verify(body, fingerprint, nonce=request.nonce)
+        if abs(signed_at - self._wall_clock()) > MAX_CLOCK_SKEW:
+            raise ClockDisagrees(
+                f"{self.name}'s signed time is more than "
+                f"{MAX_CLOCK_SKEW.total_seconds():.0f} s from ours",
+                Stamp(token=body, signed_at=signed_at),
+            )
         return Stamp(token=body, signed_at=signed_at)
 
     def _post(self, request: bytes) -> bytes:

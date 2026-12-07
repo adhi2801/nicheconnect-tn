@@ -8,7 +8,7 @@ does reach the authorities runs only with LIVE_TSA=1.
 
 import hashlib
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -17,6 +17,7 @@ import pytest
 from app.modules.deal_memo import timestamp_authority as tsa
 from app.modules.deal_memo.timestamp_authority import (
     MAX_ATTEMPTS,
+    MAX_CLOCK_SKEW,
     Rfc3161Authority,
     TimestampFailed,
     verify,
@@ -108,7 +109,12 @@ class FakeAuthority:
         return reply
 
 
-def authority(fake: FakeAuthority, sleeps: list[float] | None = None) -> Rfc3161Authority:
+def authority(
+    fake: FakeAuthority,
+    sleeps: list[float] | None = None,
+    *,
+    our_time: datetime = ISSUED["digicert"],
+) -> Rfc3161Authority:
     recorded = sleeps if sleeps is not None else []
     return Rfc3161Authority(
         "digicert",
@@ -116,6 +122,7 @@ def authority(fake: FakeAuthority, sleeps: list[float] | None = None) -> Rfc3161
         client=httpx2.Client(transport=httpx2.MockTransport(fake)),
         sleep=recorded.append,
         jitter=lambda: 0.5,
+        wall_clock=lambda: our_time,
     )
 
 
@@ -137,6 +144,33 @@ def test_a_stamp_is_checked_against_the_nonce_we_sent_and_kept_as_issued(monkeyp
     assert isinstance(seen["nonce"], int)  # a fresh nonce, not None
     assert stamp.token == token("digicert")  # the original bytes, not the sorted copy
     assert stamp.signed_at == ISSUED["digicert"]
+
+
+@pytest.mark.parametrize("off_by", [MAX_CLOCK_SKEW, -MAX_CLOCK_SKEW])
+def test_a_signed_time_at_the_edge_of_our_clock_is_kept(monkeypatch, off_by):
+    monkeypatch.setattr(tsa, "verify", lambda *a, **k: ISSUED["digicert"])
+    fake = FakeAuthority(httpx2.Response(200, content=b"ok"))
+
+    stamp = authority(fake, our_time=ISSUED["digicert"] + off_by).stamp(PROBE)
+
+    assert stamp.signed_at == ISSUED["digicert"]
+
+
+@pytest.mark.parametrize(
+    "off_by",
+    [MAX_CLOCK_SKEW + timedelta(seconds=1), -MAX_CLOCK_SKEW - timedelta(seconds=1)],
+)
+def test_a_signed_time_far_from_ours_is_not_kept(monkeypatch, off_by):
+    """Audit C14 (RFC 3161 section 4, point 4): the time is what the proof
+    shows for good, so a genuine token from a clock that is wrong, or a
+    clock of ours that is wrong, is refused rather than kept."""
+    monkeypatch.setattr(tsa, "verify", lambda *a, **k: ISSUED["digicert"])
+    fake = FakeAuthority(httpx2.Response(200, content=b"ok"))
+
+    with pytest.raises(TimestampFailed, match="from ours"):
+        authority(fake, our_time=ISSUED["digicert"] + off_by).stamp(PROBE)
+
+    assert len(fake.requests) == 1  # a wrong clock is not asked again
 
 
 def test_an_answer_that_does_not_verify_is_not_kept():

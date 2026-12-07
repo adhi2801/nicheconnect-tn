@@ -2750,3 +2750,16 @@ Newest entries at the bottom.
   1. `frontend/pnpm-workspace.yaml`: overrides `"@typescript-eslint/typescript-estree>minimatch"` and `"minimatch@11"` at 11.0.10; `ignoreGhsas` lists only GHSA-c6wh-w8c3-cv3g, each with the condition for removing it.
   2. Proof: `pnpm audit` passes (1 ignored, moderate); the eight checks of section 0a rule 2 pass.
   3. Remove the glob exception when `@lhci/cli` moves to a chrome-launcher without rimraf 3; remove the minimatch pins when their parents ask for a fixed 11 on their own.
+
+## D-217: The sealed deal record audited against Certificate Transparency (audit C14): a nightly monitor that checks the signed stamps, alerts that reach a person, and RFC 8785's number and key limits
+- Date: 2026-12-07
+- Approved by: Adhi, in session, 7 December 2026 ("B i need the best so yeah if that is worldclass so yeah", to option B below; the other changes were shown to him as the audit's fixes), to the behaviour changes below, shown to him as changes to built work. Reviewed by Adhi only; no second person.
+- Context: audit C14 (`docs/BACKEND_COMPLETE.md` section 2a) held the sealed deal record against RFC 9162 (Certificate Transparency 2.0), RFC 3161 and RFC 8785. Its independent review of 7 December 2026 found 6 Medium, 4 Low and 2 Nit faults, none High.
+- Options considered: for the clock: A) refuse any stamp whose signed time is more than 5 minutes from our clock (as first built); B) when both authorities agree with each other but not with us, keep both stamps and raise an error that our clock is wrong; refuse only an authority that disagrees with both the other and us; C) never compare with our clock.
+- Chosen: B for the clock; the rest as listed.
+- Reason: our clock plays no part in what a verifier checks (the proof's time is the authority's signed time), so A would throw away genuine evidence every night our clock drifted, and after seven days lose those days for good; C would keep a stamp from an authority whose own clock is wrong.
+- Consequences / follow-ups:
+  1. Every nightly run handles today first, then re-checks the last seven days: the record against each day's stored fingerprint, and, offline, each kept stamp against that fingerprint (whoever could rewrite the record past its guard could rewrite the stored fingerprint, never an outside signature).
+  2. Errors that reach the founders through Sentry: a rewrite (`checkpoint.mismatch`, once a run, naming the oldest day it shows in); today with no stamp (`checkpoint.unstamped`); a day the run never reached, after the first checkpoint ever made (`checkpoint.missing`); a gap that can no longer be filled (`checkpoint.stamp_gap_permanent`); our clock wrong (`clock.ours_off`, option B).
+  3. Canonical JSON refuses whole numbers past ±(2**53 − 1) and keys outside ASCII, where RFC 8785 would round a number or sort keys differently; checking a stored entry that holds one reports it as the first broken entry, never a 500.
+  4. Proven: <test counts, breaks, gates>. Not proven: the nightly run's cost (unmeasured, owed in `docs/PERFORMANCE.md`); the live authorities; a scan of stored entries for values the new rules refuse (none are possible by the caps on amounts and readings, reasoned, not run).

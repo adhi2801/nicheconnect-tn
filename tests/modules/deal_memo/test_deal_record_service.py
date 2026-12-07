@@ -225,6 +225,27 @@ def test_entries_chain_one_to_the_next(db):
     assert record_service.verify(memo, [first, second]).intact
 
 
+@pytest.mark.parametrize(
+    "tampered", [{"é": 1}, {"n": 2**53}, {"n": -(2**53)}, {"n": 1.5}]
+)
+def test_facts_the_seal_could_never_hold_are_a_break_not_a_crash(db, tampered):
+    """Audit C14 review finding 3: a stored entry whose facts the canonical
+    form refuses is what tampering looks like, so `verify` names it as the
+    first broken entry; it never raises, which would be a 500 to the party."""
+    memo = make_memo(db)
+    first = record_service.append(
+        db, memo, kind="memo_sent", actor_role="brand", now=FIXED_NOW
+    )
+    second = record_service.append(
+        db, memo, kind="memo_accepted", actor_role="creator", now=FIXED_NOW
+    )
+    second.facts = {**(second.facts or {}), **tampered}
+
+    result = record_service.verify(memo, [first, second])
+
+    assert (result.intact, result.first_broken_sequence) == (False, 2)
+
+
 def test_the_actor_is_the_deals_own_account_for_that_side(db):
     memo = make_memo(db)
     brand, creator = record_service._party_account_ids(db, memo)

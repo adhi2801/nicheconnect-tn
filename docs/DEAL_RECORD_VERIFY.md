@@ -1,7 +1,8 @@
 # Checking a deal record yourself
 
-**Checked against the code on 6 November 2026**, claim by claim: the seal's prefix `deal-record/v1
-` and its starting value of 32 zero bytes (`app/modules/deal_memo/record_service.py`, `record_models.py`); the canonical JSON (keys sorted, no spaces, UTF-8 unescaped) and the eight sealed fields; `actor_account_sha256` as the plain SHA-256 of the account id as text; the tree's leaf (the deal's id as 16 bytes, then its seal) and RFC 6962's 0x00 and 0x01 prefixes (`merkle.py`, `anchor_service.py`); DigiCert and Sectigo as the two authorities (`anchor_models.py`); and the named test (`tests/modules/deal_memo/test_deal_record_api.py`). The standard this follows is Certificate Transparency (RFC 6962 and its successor RFC 9162): an append-only record anyone can check without trusting its keeper.
+**What this is:** how anyone, a brand, a creator or their lawyer, checks a deal's record without trusting us. **Who reads it:** the parties to a deal, and whoever changes `app/modules/deal_memo/record_service.py`, `merkle.py`, `anchor_service.py` or `timestamp_authority.py`, which must keep it true.
+
+**Checked against the code on 7 December 2026** (audit C14, `docs/BACKEND_COMPLETE.md` section 2a), claim by claim: the seal's prefix `deal-record/v1` and its starting value of 32 zero bytes (`record_service.py`, `record_models.py`); the canonical JSON (keys sorted, no spaces, UTF-8 unescaped, keys in ASCII, whole numbers only and none beyond 2**53 - 1) and the eight sealed fields; `actor_account_sha256` as the plain SHA-256 of the account id as text; the tree's leaf (the deal's id as 16 bytes, then its seal) and RFC 6962's 0x00 and 0x01 prefixes (`merkle.py`, `anchor_service.py`); DigiCert and Sectigo as the two authorities (`anchor_models.py`); restamping for 7 days (`RESTAMP_DAYS`); the 409 from the proof route (`record_router.py`); and the named test (`tests/modules/deal_memo/test_deal_record_api.py`). The benchmark is Certificate Transparency (RFC 6962 and its successor RFC 9162, December 2021): an append-only record anyone can check without trusting its keeper. Section 8 says where we meet it and where we fall short.
 
 Every deal on the platform has a record: each step (sent, accepted, work
 submitted, paid, and so on) is an entry, and each entry is **sealed** with a
@@ -48,7 +49,11 @@ For each entry, in order of `sequence`:
 
 2. Turn it into bytes: JSON with **keys sorted at every level, no spaces**,
    UTF-8. (This is RFC 8785's canonical form for these values. The record
-   never contains decimals, so there is only one way to write it.)
+   never contains decimals, every key is in ASCII and every whole number is
+   at most 2**53 - 1, so there is only one way to write it, and it is the
+   same in any language that follows RFC 8785. The service refuses to seal
+   anything outside those rules, and a test checks our bytes against a
+   reference written from RFC 8785: `tests/modules/deal_memo/test_record_properties.py`.)
 
 3. The seal is `SHA-256( "deal-record/v1\n" + previous_seal + those bytes )`,
    where `previous_seal` is the previous entry's seal as **32 raw bytes**
@@ -222,8 +227,40 @@ Each should end with `Verification: OK`. `openssl ts -reply -in digicert.tsr
 
 If `stamped` is `false`, neither authority has signed that day's root yet,
 usually because they could not be reached; the service keeps trying for a
-week. A missing day is shown, never hidden or back-filled with a later time.
+week. A missing day is shown, never hidden; a stamp got late carries the
+true, later time it was signed, never the day's own.
+The time on your proof is always the authority's own signed time, never
+ours. A stamp whose signed time is more than 5 minutes from our clock
+(`MAX_CLOCK_SKEW`) is kept only when the other authority's time agrees with
+it: two outside clocks agreeing mean ours is wrong, and the founders are told
+(`clock.ours_off`). Alone, or disagreeing with both, it is refused (D-217).
 
 If the proof endpoint answers **409**, the record as it stands today no
 longer leads to a root the authorities signed. That is what a rewritten or
 backdated entry looks like, and it is the reason this section exists.
+
+**We look for it too, every day.** Each nightly run recomputes the last
+seven days' fingerprints from the record, compares each with the stored one,
+and checks, offline, that every stamp kept for that day still signs it, as a
+Certificate Transparency monitor checks a log against its signed tree heads
+(RFC 9162 section 8.2). The stamps matter: whoever could rewrite the record
+past its append-only guard could rewrite our stored fingerprint to match, but
+not a signature an outside authority made. Today's day is handled first, so
+a run cut short never costs today's stamp. These raise an error to the
+founders (`anchor_service.py`): a rewrite (once a run, naming the oldest day
+it shows in), today with no stamp at all, a day the run never reached, and a
+gap that can no longer be filled. So a rewrite is found by us within a day,
+not only when you ask.
+
+## 8. How this compares with Certificate Transparency, and its gaps
+
+| Certificate Transparency (RFC 9162) | Ours | Where we stand |
+|---|---|---|
+| A Merkle tree with RFC 6962's leaf and node prefixes | The same tree and prefixes | Meets |
+| Inclusion proofs anyone can check | `record/proof`, checked by the script above with Python alone | Meets |
+| Signed tree heads, signed by the log | Each day's root signed by two outside authorities (RFC 3161) rather than by us, so our own key is never what you trust | Goes further: no key of ours to steal or misuse |
+| Monitors that re-check the log against its signed tree heads | Our nightly re-check of the last seven days: the record against each day's fingerprint, and each kept stamp against it (above) | Meets for seven days. Days older than that are checked only when someone asks for a proof |
+| Consistency proofs between two tree sizes | None. Our tree is rebuilt each day over each deal's latest seal, not appended to, so one day's tree is not an extension of the last | **Falls short.** A party proves their own deal with a saved seal or a day's proof; nobody can prove the whole platform's history in one step |
+| Several independent logs and gossip between watchers | Two independent timestamp authorities; no outside watcher reads our roots | **Falls short.** Publishing each day's root where others keep a copy would close it |
+
+**Which of the twelve dimensions apply** (`CLAUDE.md` section 5): security, trust and safety, reliability and privacy most; they are what this page proves. Performance: the nightly run rebuilds up to eight days' trees, so its cost grows with the number of deals; it has **not been measured** yet, at any scale, and is owed in `docs/PERFORMANCE.md`. Design and business: none beyond showing the proof. **Not yet done:** a second person checking this page's scripts by hand on a real deal.
