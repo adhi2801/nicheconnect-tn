@@ -3,9 +3,14 @@
 // The access token lives here, in memory only (docs/standards/frontend.md section 10). The refresh token is never here: it is in an
 // httpOnly cookie that only app/api/session reads. So a reload asks /api/session/refresh for a new access token, and the page's
 // own scripts can never read a long-lived credential.
+import { REFRESH_BROWSER_TIME_LIMIT_MS, timeLimited } from "@colyv/api";
+import { ApiError, kindFromStatus, unansweredKind } from "./errors";
+
 export type Role = "creator" | "brand";
 export type Session = { role: Role; accountId: string; accessToken: string; expiresAt: number };
-export type SessionState = { status: "restoring" } | { status: "signedOut" } | { status: "signedIn"; session: Session };
+// "unchecked": the cookie could not be checked (too slow, busy or offline). The person may well still be signed in, so they are
+// told what happened and offered a retry, never sent to sign in again (docs/standards/frontend.md section 5).
+export type SessionState = { status: "restoring" } | { status: "signedOut" } | { status: "signedIn"; session: Session } | { status: "unchecked"; error: ApiError };
 
 type Granted = { access_token: string; expires_in: number; account: { id: string; role: string } };
 
@@ -60,8 +65,9 @@ export function renewSession(): Promise<boolean> {
   const heldBefore = state.status === "signedIn" ? state.session.expiresAt : 0;
   inFlight = withLock(async () => {
     if (state.status === "signedIn" && state.session.expiresAt > heldBefore) return true;
+    let failure: ApiError;
     try {
-      const response = await fetch("/api/session/refresh", { method: "POST", cache: "no-store" });
+      const response = await fetch("/api/session/refresh", { method: "POST", cache: "no-store", signal: timeLimited(REFRESH_BROWSER_TIME_LIMIT_MS) });
       if (response.ok) {
         const session = fromGrant((await response.json()) as Granted);
         set({ status: "signedIn", session });
@@ -72,10 +78,13 @@ export function renewSession(): Promise<boolean> {
         set(SIGNED_OUT);
         return false;
       }
-    } catch {
-      // Offline or the backend is busy: the person is still signed in, so keep what we have and try again later.
+      failure = new ApiError(kindFromStatus(response.status), response.status);
+    } catch (error) {
+      // Offline or too slow (the time limit also frees the lock every tab waits on): the person may still be signed in.
+      failure = new ApiError(unansweredKind(error));
     }
-    if (state.status === "restoring") set(SIGNED_OUT);
+    // Only a refused cookie signs a person out. Signed in, keep what we have and try again later; still restoring, say so.
+    if (state.status === "restoring") set({ status: "unchecked", error: failure });
     return false;
   }).finally(() => {
     inFlight = null;
@@ -88,10 +97,19 @@ export function restoreSession(): Promise<boolean> {
   return state.status === "restoring" ? renewSession() : Promise.resolve(state.status === "signedIn");
 }
 
+/** The person asked to try again after the cookie could not be checked. */
+export function retryRestore(): Promise<boolean> {
+  if (state.status !== "unchecked") return restoreSession();
+  set(RESTORING);
+  return renewSession();
+}
+
 export async function signOut(): Promise<void> {
   set(SIGNED_OUT);
   channel?.postMessage({ type: "signedOut" });
-  await fetch("/api/session/logout", { method: "POST", cache: "no-store" }).catch(() => undefined);
+  // No time limit: the screen is already signed out, the route answers at once, and cutting it short could leave the cookie
+  // behind. keepalive lets it finish if the person closes the tab straight away.
+  await fetch("/api/session/logout", { method: "POST", cache: "no-store", keepalive: true }).catch(() => undefined);
 }
 
 // Another tab signed in, renewed or signed out: follow it, without telling the others again.

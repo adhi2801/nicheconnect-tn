@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
-import { ApiError, apiErrorFrom } from "./errors";
+import { ApiError, apiErrorFrom, unansweredKind } from "./errors";
 import type { Memo } from "./deals";
 import type { Role } from "./session";
 
@@ -10,8 +10,8 @@ async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response:
   let result: { data?: T; error?: unknown; response: Response };
   try {
     result = await request;
-  } catch {
-    throw new ApiError("network");
+  } catch (error) {
+    throw new ApiError(unansweredKind(error));
   }
   if (result.data !== undefined) return result.data;
   throw apiErrorFrom(result.response, result.error);

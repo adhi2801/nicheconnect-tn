@@ -5,11 +5,14 @@ import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { IconButton } from "@/components/ui/icon-button";
 import { BellIcon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessageKey } from "@/lib/errors";
 import { initials } from "@/lib/format";
 import { t } from "@/lib/messages";
 import { useProfile, useUnreadCount } from "@/lib/queries";
-import { restoreSession, type Role } from "@/lib/session";
+import { restoreSession, retryRestore, type Role } from "@/lib/session";
 import { useSession } from "@/lib/use-session";
 import { BottomNav, SideNav } from "./app-nav";
 
@@ -75,6 +78,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { void restoreSession(); }, []);
   useEffect(() => { if (state.status === "signedOut") router.replace("/sign-in"); }, [state.status, router]);
 
+  if (state.status === "unchecked") {
+    return (
+      <main id="main" className="mx-auto grid w-full max-w-[40rem] gap-6 px-4 pt-10 sm:px-6">
+        <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void retryRestore()}>{t("common.retry")}</Button>}>
+          <p className="font-semibold">{t("session.uncheckedTitle")}</p>
+          <p>{t(errorMessageKey(state.error))}</p>
+        </Notice>
+      </main>
+    );
+  }
   if (state.status !== "signedIn") {
     return (
       <div aria-busy="true" aria-label={t("common.loading")} className="mx-auto grid w-full max-w-[1200px] gap-6 px-4 pt-6 sm:px-6">

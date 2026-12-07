@@ -39,6 +39,7 @@ createServer((req, res) => {
       if (!role) return fail(res, 401, "not_authenticated");
       if (path === "/api/v1/creators/me" || path === "/api/v1/brands/me") {
         if (scenario.profile === "missing") return fail(res, 404, "profile_not_found");
+        if (scenario.profile === "hang") return; // never answers: Today must not keep a skeleton for ever
         return send(res, 200, role === "creator" ? { id: "cr-1", display_name: "Lakshmi Loves", handle: "lakshmi" } : { id: "br-1", name: "Chennai Bakes" });
       }
       if (path === "/api/v1/notifications/unread-count") return send(res, 200, { unread: scenario.unread });
@@ -87,6 +88,7 @@ createServer((req, res) => {
       }
       if (path === "/api/v1/me/attention") {
         if (scenario.attention === "error") return fail(res, 500, "unexpected_error");
+        if (scenario.attention === "hang") return; // never answers: the page's own time limit must end the wait
         if (scenario.busyOnce && calls[path] === 1) return fail(res, 503, "service_busy", { "Retry-After": "1" });
         const item = (kind, extra) => ({ kind, memo_id: null, application_id: null, campaign_id: null, proof_id: null, session_id: null, counterparty: null, campaign_title: null, amount_paise: null, currency: null, count: null, days_left: null, due_on: null, device_label: null, device_platform: null, domain: null, signed_in_at: null, signed_in_with: null, ...extra });
         const creator = [
@@ -114,12 +116,14 @@ createServer((req, res) => {
     }
     if (req.url === "/api/v1/auth/otp/verify") {
       lastForwardedFor = req.headers["x-forwarded-for"] ?? null;
+      if (scenario.verify === "hang") return; // never answers: the sign-in screen's time limit must end the wait
       if (body.code === "429429") return fail(res, 429, "rate_limited", { "Retry-After": "30" });
       if (body.code !== "123456") return fail(res, 400, "otp_invalid");
       return send(res, 200, grant(body.role, true));
     }
     if (req.url === "/api/v1/auth/refresh") {
       refreshCalls += 1;
+      if (scenario.refresh === "busy") return fail(res, 503, "service_busy", { "Retry-After": "1" });
       if (refreshDelayMs) await new Promise((r) => setTimeout(r, refreshDelayMs));
       const token = body.refresh_token;
       if (used.has(token)) { reuseDetected = true; valid.clear(); return fail(res, 401, "refresh_reused"); }

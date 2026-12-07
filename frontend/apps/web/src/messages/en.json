@@ -5,9 +5,13 @@
     "loading": "Loading",
     "somethingWrong": "Something went wrong on our side. Nothing was changed. Try again in a moment.",
     "offline": "You look to be offline. Check your connection and try again.",
+    "slow": "Colyv took too long to answer. Try again in a moment.",
     "busy": "Colyv is busy right now. Nothing was changed. Try again in a few seconds.",
     "reference": "Reference {id}",
     "close": "Close"
+  },
+  "session": {
+    "uncheckedTitle": "We could not check that you are signed in"
   },
   "signIn": {
     "title": "Sign in to Colyv",
@@ -36,6 +40,7 @@
     "resendIn": "Send a new code in {seconds} s",
     "change": "Use a different number",
     "invalid": "That code is wrong, has expired or was already used. Check it, or send a new code.",
+    "slow": "Colyv took too long to check your code, and it may have been used. Send a new code and try again.",
     "tooShort": "Enter all 6 digits.",
     "rateLimited": "Too many tries. Wait {seconds} s, then try again.",
     "rateLimitedNoWait": "Too many tries. Wait a little, then try again.",
@@ -72,6 +77,12 @@
       "evening": "Good evening, {name}",
       "welcome": "Welcome to Colyv"
     },
+    "greetingPlain": {
+      "morning": "Good morning",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening"
+    },
+    "profileError": "Your name could not be loaded. The rest of this page is fine.",
     "summary": {
       "none": "You are all caught up.",
       "one": "One thing needs you.",

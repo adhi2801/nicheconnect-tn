@@ -10,7 +10,7 @@ import { NeedsYou } from "@/components/today/needs-you";
 import { NextDeadline } from "@/components/today/next-deadline";
 import { PaymentGauge } from "@/components/today/payment-gauge";
 import { StatRow } from "@/components/today/stat-row";
-import { ApiError } from "@/lib/errors";
+import { ApiError, errorMessageKey } from "@/lib/errors";
 import { formatLongDate, partOfDay } from "@/lib/format";
 import { t } from "@/lib/messages";
 import { useAttention, useProfile } from "@/lib/queries";
@@ -18,8 +18,7 @@ import { useSession } from "@/lib/use-session";
 
 // Today (frontend/design/screen-plan.md C1 and B1): what needs the person, before anything else.
 function errorWords(error: unknown): string {
-  if (error instanceof ApiError) return error.kind === "network" ? t("common.offline") : error.kind === "busy" ? t("common.busy") : t("common.somethingWrong");
-  return t("common.somethingWrong");
+  return t(errorMessageKey(error));
 }
 
 export default function TodayPage() {
@@ -38,9 +37,9 @@ export default function TodayPage() {
       <Reveal>
         <header className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div className="grid gap-1.5">
-            <p className="text-sm font-medium text-muted">{data ? formatLongDate(data.as_of) : <Skeleton className="h-5 w-40" />}</p>
+            <p className="text-sm font-medium text-muted">{data ? formatLongDate(data.as_of) : attention.isError ? null : <Skeleton className="h-5 w-40" />}</p>
             <h1 className="font-display text-[2rem] font-semibold leading-[1.1] tracking-tight sm:text-[2.5rem]">
-              {name ? t(`today.greeting.${partOfDay()}`, { name }) : noProfile ? t("today.greeting.welcome") : <Skeleton className="h-10 w-3/4 max-w-md" />}
+              {name ? t(`today.greeting.${partOfDay()}`, { name }) : noProfile ? t("today.greeting.welcome") : profile.isError ? t(`today.greetingPlain.${partOfDay()}`) : <Skeleton className="h-10 w-3/4 max-w-md" />}
             </h1>
             {!noProfile && <p className="text-base text-muted">{data ? t(count === 0 ? "today.summary.none" : count === 1 ? "today.summary.one" : "today.summary.other", { count }) : ""}</p>}
           </div>
@@ -51,6 +50,13 @@ export default function TodayPage() {
             </div>
           )}
         </header>
+        {profile.isError && (
+          <div className="mt-4">
+            <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void profile.refetch()}>{t("common.retry")}</Button>}>
+              <p>{t("today.profileError")} {errorWords(profile.error)}</p>
+            </Notice>
+          </div>
+        )}
       </Reveal>
 
       {noProfile && <Reveal index={1}><FirstRun role={role} /></Reveal>}

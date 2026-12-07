@@ -88,6 +88,27 @@ test("a failed load says what happened, offers a retry, and the retry works", as
   await expect(page.getByText("7 things need you.")).toBeVisible();
 });
 
+test("a backend that never answers ends in words and a retry, not an endless skeleton", async ({ page }) => {
+  await scenario({ attention: "hang" });
+  await signIn(page);
+  // The browser's time limit is 10 seconds (packages/api/src/time-limit.ts); the alert must follow it, not wait for ever.
+  await expect(page.getByRole("alert").filter({ hasText: "Colyv took too long to answer" })).toBeVisible({ timeout: 15_000 });
+  await scenario({ attention: "items" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("7 things need you.")).toBeVisible();
+});
+
+test("a name that never loads leaves a plain greeting and a retry, not an endless skeleton", async ({ page }) => {
+  await scenario({ profile: "hang" });
+  await signIn(page);
+  await expect(page.getByText("Your name could not be loaded")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)$/);
+  await expect(page.getByText("7 things need you.")).toBeVisible();
+  await scenario({ profile: "found" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Lakshmi Loves");
+});
+
 test("a busy backend is retried quietly and the person never sees an error", async ({ page }) => {
   await scenario({ busyOnce: true });
   await signIn(page);

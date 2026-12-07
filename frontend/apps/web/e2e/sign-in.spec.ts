@@ -94,6 +94,42 @@ test("two tabs opening together never present the same refresh token twice", asy
   expect((await state()).reuseDetected).toBe(false);
 });
 
+test("a renewal slower than other calls' limit still lands, and never looks like a stolen token", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page);
+  // Past the 8 seconds other calls get: cutting a renewal there would lose the token the backend already swapped.
+  await fetch(`${MOCK}/__slow-refresh`, { method: "POST", body: JSON.stringify({ ms: 9_000 }) });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Your account" })).toBeVisible({ timeout: 20_000 });
+  await fetch(`${MOCK}/__slow-refresh`, { method: "POST", body: JSON.stringify({ ms: 0 }) });
+  await page.reload(); // the cookie the slow renewal set must be the one that works now
+  await signedIn(page);
+  expect((await state()).reuseDetected).toBe(false);
+});
+
+test("a cookie that cannot be checked says so and offers a retry, instead of sending the person to sign in", async ({ page }) => {
+  await signIn(page);
+  await fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify({ refresh: "busy" }) });
+  await page.reload();
+  await expect(page.getByRole("alert").filter({ hasText: "We could not check that you are signed in" })).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+  await fetch(`${MOCK}/__scenario`, { method: "POST", body: "{}" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await signedIn(page);
+});
+
+test("a code check that never answers ends in words that say to send a new code", async ({ page }) => {
+  await fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify({ verify: "hang" }) });
+  await page.goto("/sign-in");
+  await chooseRole(page, "Creator");
+  await page.getByLabel("Mobile number").fill("98765 43210");
+  await page.getByRole("button", { name: "Send code" }).click();
+  await page.getByLabel("6-digit code").fill("123456");
+  // The website's server gives up at 8 seconds and answers 504; the code may have been used, so a new one is asked for.
+  await expect(page.getByText("Colyv took too long to check your code")).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
 test("signing out in one tab signs out the other, and a reload stays signed out", async ({ page, context }) => {
   await signIn(page);
   const other = await context.newPage();
@@ -105,7 +141,8 @@ test("signing out in one tab signs out the other, and a reload stays signed out"
   expect(await refreshCookie(context)).toBeUndefined();
   await page.goto("/app");
   await expect(page).toHaveURL(/\/sign-in$/);
-  expect((await state()).liveLogins).toBe(0);
+  // The backend is told after the answer has gone (the route answers at once), so wait for it rather than race it.
+  await expect.poll(async () => (await state()).liveLogins).toBe(0);
 });
 
 test("a cookie the backend refuses sends the person to sign in and is cleared", async ({ page, context }) => {

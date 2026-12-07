@@ -30,6 +30,7 @@ function describe(f: Failure, role: Role | null, onCodeStep: boolean): Shown {
     case "role_conflict": return { notice: t("code.roleConflict", { role: role ?? "member" }), reference };
     case "phone_change_waiting": return { notice: t("code.phoneChangeWaiting"), reference };
     case "network": return { notice: t("common.offline") };
+    case "timeout": return { notice: onCodeStep ? t("code.slow") : t("common.slow"), reference };
     default: return { notice: t("common.somethingWrong"), reference };
   }
 }

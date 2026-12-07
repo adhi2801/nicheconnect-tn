@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, apiErrorFrom, kindFromStatus, retryDelayMs, shouldRetry } from "./errors.ts";
+import { ApiError, apiErrorFrom, errorMessageKey, kindFromStatus, retryDelayMs, shouldRetry, unansweredKind } from "./errors.ts";
 
 test("status and code decide the kind", () => {
   assert.equal(kindFromStatus(503), "busy");
@@ -34,4 +34,21 @@ test("the wait is what the backend asked, plus a little jitter", () => {
   assert.equal(retryDelayMs(new ApiError("busy", 503, undefined, undefined, 4), () => 0), 4000);
   assert.equal(retryDelayMs(new ApiError("busy", 503), () => 0), 2000);
   assert.equal(retryDelayMs(new ApiError("busy", 503, undefined, undefined, 4), () => 0.5), 4250);
+});
+
+test("a 504 is a time limit, with its own words", () => {
+  assert.equal(kindFromStatus(504), "timeout");
+  assert.equal(errorMessageKey(new ApiError("timeout", 504)), "common.slow");
+});
+
+test("a call with no answer is too slow or offline, never confused", () => {
+  assert.equal(unansweredKind(new DOMException("slow", "TimeoutError")), "timeout");
+  assert.equal(unansweredKind(new TypeError("fetch failed")), "network");
+});
+
+test("each failure has words that say what happened", () => {
+  assert.equal(errorMessageKey(new ApiError("network")), "common.offline");
+  assert.equal(errorMessageKey(new ApiError("busy", 503)), "common.busy");
+  assert.equal(errorMessageKey(new ApiError("unknown", 500)), "common.somethingWrong");
+  assert.equal(errorMessageKey(new Error("not ours")), "common.somethingWrong");
 });

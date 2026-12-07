@@ -1,18 +1,24 @@
 import { cookies } from "next/headers";
-import { REFRESH_COOKIE, backendHeaders, backendUrl, isSameOrigin, problem } from "@/lib/server/backend";
+import { after } from "next/server";
+import { REFRESH_COOKIE, askBackend, backendHeaders, isSameOrigin, problem } from "@/lib/server/backend";
 
-// Ends the login at the backend and clears the cookie. The cookie is cleared even if the backend cannot be reached.
+// Clears the cookie and answers at once, so a slow backend can never keep a signed-out person's cookie in the browser (a
+// shared phone matters most). The backend is told afterwards, once the answer has gone; if it cannot be reached, the login
+// ends when its token expires.
 export async function POST(request: Request): Promise<Response> {
   if (!isSameOrigin(request)) return problem(403, "forbidden");
   const jar = await cookies();
   const token = jar.get(REFRESH_COOKIE)?.value;
   jar.delete({ name: REFRESH_COOKIE, path: "/api/session" });
   if (token) {
-    try {
-      await fetch(`${backendUrl()}/api/v1/auth/logout`, { method: "POST", headers: backendHeaders(request), body: JSON.stringify({ refresh_token: token }), cache: "no-store" });
-    } catch {
-      // The cookie is already gone; the backend ends the login when the token expires.
-    }
+    const headers = backendHeaders(request);
+    after(async () => {
+      try {
+        await askBackend("/api/v1/auth/logout", headers, { refresh_token: token });
+      } catch {
+        // Unreachable or too slow: the cookie is already gone, and the token expires on its own.
+      }
+    });
   }
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }

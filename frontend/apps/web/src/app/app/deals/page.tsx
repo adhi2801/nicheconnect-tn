@@ -11,7 +11,7 @@ import { JourneyBoard } from "@/components/deals/journey-board";
 import { PaymentsTable } from "@/components/deals/payments-table";
 import { Kolam } from "@/components/today/kolam";
 import { applyFilter, closedCounts, groupByStage, moveOf, paymentsByMemo, type Filter } from "@/lib/deals";
-import { ApiError } from "@/lib/errors";
+import { errorMessageKey } from "@/lib/errors";
 import { t } from "@/lib/messages";
 import { useDeals, usePayments } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
@@ -51,7 +51,7 @@ export default function DealsPage() {
         ) : deals.isError ? (
           <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void deals.refetch()}>{t("common.retry")}</Button>}>
             <p className="font-semibold">{t("deals.errorTitle")}</p>
-            <p>{deals.error instanceof ApiError && deals.error.kind === "busy" ? t("common.busy") : deals.error instanceof ApiError && deals.error.kind === "network" ? t("common.offline") : t("common.somethingWrong")}</p>
+            <p>{t(errorMessageKey(deals.error))}</p>
           </Notice>
         ) : memos.length === 0 ? (
           <Card className="grid justify-items-start gap-5 p-6 sm:p-8">
