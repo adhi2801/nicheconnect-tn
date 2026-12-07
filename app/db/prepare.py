@@ -13,24 +13,14 @@ Without APP_DATABASE_PASSWORD (a laptop), step 3 is skipped and the app keeps
 connecting as the owner, as it always has locally.
 """
 
-from pathlib import Path
-
 from alembic.command import upgrade
-from alembic.config import Config
 from dbos import DBOS
 
 from app.core.config import settings
-from app.core.jobs import DBOS_SCHEMA
+from app.core.dbos_schema import DBOS_SCHEMA
+from app.db.alembic_config import alembic_config as alembic_config
 from app.db.roles import APP_WRITER, ensure_app_login
 from app.db.session import engine
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def alembic_config() -> Config:
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    return config
 
 
 def prepare() -> None:

@@ -17,6 +17,7 @@ from dbos import DBOS, DBOSConfig
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.core.dbos_schema import DBOS_SCHEMA
 from app.modules.admin import report_clock_jobs
 from app.modules.campaigns import alert_jobs, brief_jobs
 from app.modules.deal_memo import (
@@ -34,8 +35,6 @@ from app.modules.me import (
     phone_change_jobs,
 )
 from app.modules.profiles import brand_domain_jobs
-
-DBOS_SCHEMA = "dbos"
 
 
 def dbos_config(*, schema: str = DBOS_SCHEMA) -> DBOSConfig:

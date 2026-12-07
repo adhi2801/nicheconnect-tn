@@ -11,7 +11,13 @@ quietly forgets:
 - HELD: kept, because a law may require it, under a retention kind whose
   period is a setting left unset until the validation pack gives it
   (constraint 6). Unset means kept, as the law may require; deleting each
-  kind once its period ends is a later item;
+  kind once its period ends is a later item. Four kinds (the deal record,
+  disputes, takedowns, the admin log) hold tables the monthly restore test
+  counts on nobody deleting from (D-206 D1: the sealed tables and
+  `takedown`, `app/db/copy_checks.py`'s NEVER_DELETED), so a purge of them
+  must change D1 in the same change; tests/test_restore_check.py fails
+  while one of their settings is read outside config, this file and the
+  deletion page's router;
 - NOT_PERSONAL: holds nothing about a person who uses the product. One
   table names one of our staff: `city_rate_report` keeps the account id of
   the admin who published each report, kept for ever with the published

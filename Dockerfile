@@ -56,14 +56,17 @@ RUN groupadd --system --gid 10001 app \
 # found by the image gate on 11 November (D-178); and glibc (14 CVEs, up to
 # Medium), zstd (CVE-2026-124851) and shadow's passwd and login.defs
 # (CVE-2026-135901), found by the image gate on 26 November (D-203).
+# OpenSSL raised to 3.5.10 (CVE-2026-124709, -107494, -107496, -95691,
+# -95692, -121482, -84786 and -88823, High; three Medium; one unknown),
+# found by the image gate on 6 December (D-215).
 # Exact versions, upgrade only, so the build stays
 # reproducible. Remove this step when the base digest moves to an image
 # that already has these versions or newer; Grype will say if it is early.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade \
-        openssl=3.5.7-1~deb13u3 \
-        libssl3t64=3.5.7-1~deb13u3 \
-        openssl-provider-legacy=3.5.7-1~deb13u3 \
+        openssl=3.5.10-1~deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
         libpcre2-8-0=10.46-1~deb13u3 \
         apt=3.0.4 \
         libapt-pkg7.0=3.0.4 \

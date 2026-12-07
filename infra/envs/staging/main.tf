@@ -62,8 +62,8 @@ variable "rate_report_agreed_fees" {
 }
 
 variable "sentry_dsn" {
-  type    = string
-  default = ""
+  type        = string
+  description = "Required: where errors and the restore test's alerts go (D-206 decision B)."
 }
 
 variable "upi_notice_version" {

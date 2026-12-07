@@ -41,11 +41,14 @@ protection and two weeks of backups.
    tofu apply
    ```
    Note the `state_bucket` it prints.
-4. **Staging**, with the git commit of the image to run and the API's name:
+4. **Staging**, with the git commit of the image to run, the API's name and
+   the Sentry project's DSN (create the Sentry project first: the plan
+   refuses to run without a DSN, since the monthly restore test's alerts and
+   the report deadline alerts would reach nobody, D-206 decision B):
    ```
    cd infra/envs/staging
    tofu init -backend-config="bucket=<state_bucket>"
-   tofu plan -var "image_tag=<commit>" -var "domain_name=<api staging name>"
+   tofu plan -var "image_tag=<commit>" -var "domain_name=<api staging name>" -var "sentry_dsn=<the project's DSN>"
    tofu apply  (same -var values)
    ```
    The first apply creates the image registries; the images are pushed to
@@ -66,7 +69,7 @@ protection and two weeks of backups.
 9. **Report deadline alerts** (item 51, D-103). The IT Rules give some
    reports 2 hours, and the warning job tells the founders through error
    tracking, so it reaches nobody until both of these are done:
-   - apply again with `-var "sentry_dsn=<the project's DSN>"`;
+   - the DSN given in step 4 (`sentry_dsn`, required since D-206);
    - in Sentry, add an issue alert: *the event's message contains*
      `report.`, *the issue is seen more than 0 times in 1 minute*, then
      *email every founder* (and later page them). Sentry's default alert
@@ -76,7 +79,29 @@ protection and two weeks of backups.
    Then file an `impersonation` report on staging, wait 1 hour 35 minutes,
    and confirm the email and the admin's `report_due_soon` notification
    arrive.
-10. **Test a restore from backup** before the first real user (D-062).
+10. **Test a restore from backup** before the first real user (D-062),
+    by running the monthly restore test once by hand (item 90, D-206), in the
+    `task_network` that `tofu apply` printed (step 4):
+    ```
+    aws ecs run-task --cluster nicheconnect-staging --launch-type FARGATE --task-definition nicheconnect-staging-restore-check --network-configuration "<task_network>"
+    ```
+    It takes up to two hours. Its one result line is in the log group
+    `/nicheconnect/staging/restore-check` (kept 400 days):
+    ```
+    aws logs filter-log-events --log-group-name /nicheconnect/staging/restore-check --filter-pattern restore_check.result
+    ```
+    `"ok": true` passes; `rto_seconds` and `rpo_seconds` are the recovery
+    time and the loss against D-168's 3600 and 300; anything in `problems`
+    fails it and names what to fix. Any copy it names "by hand" is deleted
+    in the RDS console. For production, the same with `production` in all
+    three names.
+    **Then route its alerts**, or a failure reaches nobody: in Sentry, under
+    Crons, open each of the two monitors, `restore-check` (the monthly
+    restore) and `restore-check-sweep` (the daily sweep of leftover copies),
+    and add an alert rule that emails both founders when a check-in is
+    missed, fails or runs over time. Then send one failing run on purpose
+    (run the task with a wrong `RESTORE_CHECK_SOURCE`) and confirm both
+    founders receive the email.
 11. **Rehearse the incident plan** on staging, end to end, and write the date in `docs/INCIDENT_RESPONSE.md` section 7: a leaked `SECRET_KEY` rotated and confirmed within the hour.
 12. **Production**: the same steps in `infra/envs/production`.
 13. **Admins** (D-061, D-105), in each environment. An admin logs in with

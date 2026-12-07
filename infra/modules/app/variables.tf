@@ -176,11 +176,10 @@ variable "proof_reader_model" {
 
 variable "sentry_dsn" {
   type        = string
-  default     = ""
-  description = "Where errors are sent (D-074). Empty means error tracking is off. A DSN can only send errors in, never read them, so it is a setting, not a secret."
+  description = "Where errors are sent (D-074), and the monthly restore test's alerts (D-206). Required: this module builds only staging and production, where a failed restore test must reach someone (decision B). A DSN can only send errors in, never read them, so it is a setting, not a secret."
   validation {
-    condition     = var.sentry_dsn == "" || can(regex("^https://[0-9a-f]{32}@[a-z0-9.-]+/[0-9]+$", var.sentry_dsn))
-    error_message = "sentry_dsn must be empty or a Sentry DSN, https://<key>@<host>/<project>."
+    condition     = can(regex("^https://[0-9a-f]{32}@[a-z0-9.-]+/[0-9]+$", var.sentry_dsn))
+    error_message = "sentry_dsn must be a Sentry DSN, https://<key>@<host>/<project>: staging and production need one, or a failed restore test alerts nobody (D-206)."
   }
 }
 
