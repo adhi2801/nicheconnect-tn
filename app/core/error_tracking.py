@@ -7,7 +7,10 @@ the release that introduced it.
 
 What is sent: the error logs the app already writes. `logger.exception` in
 the 500 handler (app/core/errors.py), the `logger.error` calls for a login
-code that failed to send and a checkpoint that failed to anchor, and the
+code that failed to send and for the daily checkpoint (a day neither
+timestamp authority stamped, a gap become permanent, a record that no
+longer matches its checkpoint: `app/modules/deal_memo/anchor_service.py`,
+audit C14; until then a failed stamp was only a warning), and the
 report-deadline warnings (`report.due_soon`, `report.overdue`: item 51,
 app/modules/admin/report_clock_service.py), which carry only a report's id,
 category and deadline. Each becomes one Sentry event. The web framework's own capture of 5xx answers is
