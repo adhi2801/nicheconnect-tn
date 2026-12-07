@@ -203,7 +203,9 @@ def stamp_checkpoint(
         if agreeing:
             fresh.append((name, stamp))
         else:
-            logger.warning("checkpoint.stamp_failed authority=%s reason=%s", name, refused)
+            logger.warning(
+                "checkpoint.stamp_failed authority=%s reason=%s", name, refused
+            )
     if (
         held
         and len(fresh) >= 2
