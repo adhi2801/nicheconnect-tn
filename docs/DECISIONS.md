@@ -2789,3 +2789,15 @@ Newest entries at the bottom.
   1. `frontend/pnpm-workspace.yaml`: overrides `"@typescript-eslint/typescript-estree>minimatch"` and `"minimatch@11"` at 11.0.10; `ignoreGhsas` lists only GHSA-c6wh-w8c3-cv3g, each with the condition for removing it.
   2. Proof: `pnpm audit` passes (1 ignored, moderate); the eight checks of section 0a rule 2 pass.
   3. Remove the glob exception when `@lhci/cli` moves to a chrome-launcher without rimraf 3; remove the minimatch pins when their parents ask for a fixed 11 on their own.
+
+## D-215: OpenSSL and filelock patched for new advisories that turned main's CI red
+- Date: 2026-12-07
+- Approved by: Adhi, in this session, 7 December 2026 ("yes"), to the fix shown to him: OpenSSL 3.5.7 to 3.5.10 in the API image's security block, and filelock 4.2.1 to 4.3.x in the lockfile. Security fixes do not wait (D-047); the dependency gate of `CLAUDE.md` section 5 still applies, hence this entry. Reviewed by Adhi only; no second person.
+- Context: CI on `69d6a0b` (6 December 2026, the A3 fee fix) failed two gates, neither because of that change: the vulnerability databases moved after `main` last passed. `pip-audit` found 21 advisories in filelock 4.2.1 (CVE-2026-144333 to CVE-2026-144405; fixed in 4.3.0, one in 4.2.12), which reaches us through the model libraries (huggingface-hub, torch, transformers). Grype found 12 advisories in Debian's OpenSSL 3.5.7-1~deb13u3 (`openssl`, `libssl3t64`, `openssl-provider-legacy`): eight High, three Medium and one not yet rated, all fixed in 3.5.10-1~deb13u1.
+- Options considered: A) upgrade both to the fixed versions: filelock through `uv lock --upgrade-package filelock`, OpenSSL in the image's existing security block (the pattern of D-068, D-159, D-178 and D-203); B) accept them in `.grype.yaml` and the audit's ignore list with reasons and expiry dates.
+- Chosen: A.
+- Reason: fixed versions exist in the same major and minor lines, so the upgrade is the smaller risk; an accepted advisory needs a reason it cannot be reached, which twenty-one lock-file flaws and eight High OpenSSL flaws do not have.
+- Consequences / follow-ups:
+  1. `uv.lock`: filelock 4.3.3. `Dockerfile`: `openssl`, `libssl3t64` and `openssl-provider-legacy` at 3.5.10-1~deb13u1, upgrade only.
+  2. Proof, locally on 7 December 2026: `pip-audit` over every dependency group finds nothing; the API image builds and Grype, with CI's settings (`--only-fixed --fail-on negligible`), finds nothing fixable; the tests that load the model libraries pass.
+  3. Remove the OpenSSL pins when the base image's digest moves to one that already carries 3.5.10 or newer.
