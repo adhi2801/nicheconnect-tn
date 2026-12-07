@@ -1,6 +1,6 @@
-# Proposal: Figma as the design tool, and design work for B2 started beside B1 (D-pending)
+# Proposal: Figma as the design tool, and design work for B2 started beside B1 (D-216)
 
-**Status: proposed, not approved.** Written 5 December 2026 in Erode Harish's session, for Adhi's yes (`CLAUDE.md` section 0b rule 2: the look and the order of work belong to both founders). Nothing is designed in Figma until both founders' yes is recorded in `docs/DECISIONS.md` on `main`; until then this is "D-pending" (section 0b rule 3). Erode Harish approved the plan below in his session on 5 December 2026. **Not reviewed by a second person.**
+**Status: approved, option A, as D-216 (7 December 2026): Erode Harish's yes on 5 December 2026, Adhi's on 7 December 2026.** What follows is the proposal as written. Its original status line: Written 5 December 2026 in Erode Harish's session, for Adhi's yes (`CLAUDE.md` section 0b rule 2: the look and the order of work belong to both founders). Nothing is designed in Figma until both founders' yes is recorded in `docs/DECISIONS.md` on `main`; until then this is "D-pending" (section 0b rule 3). Erode Harish approved the plan below in his session on 5 December 2026. **Not reviewed by a second person.**
 
 **For:** both founders, to decide. **Read with:** `CLAUDE.md` sections 0a, 0b and 5; `docs/standards/frontend.md` sections 8 and 8a; `docs/standards/ux.md` section 2; `docs/research/TAMIL_DESIGN_ROOTS.md`.
 

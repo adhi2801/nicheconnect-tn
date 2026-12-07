@@ -52,7 +52,7 @@
 | `docs/PLAYBOOK_GAPS.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/POSTMORTEM_TEMPLATE.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/PRODUCT_BACKLOG.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
-| `docs/PROPOSAL_FIGMA_DESIGN.md` | living | not yet | | proposed 5 December 2026, D-pending; not yet reviewed |
+| `docs/PROPOSAL_FIGMA_DESIGN.md` | living | not yet | | proposed 5 December 2026; approved as D-216 on 7 December 2026 (option A, both founders); not yet read against the code by an independent review |
 | `docs/PROPOSAL_FRONTEND_API_REQUESTS.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/PROPOSAL_FRONTEND_ARCHITECTURE.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/PROPOSAL_FRONTEND_HOME_AND_STACK.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |

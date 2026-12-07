@@ -2802,3 +2802,17 @@ Newest entries at the bottom.
   1. `uv.lock`: filelock 4.3.3. `Dockerfile`: `openssl`, `libssl3t64` and `openssl-provider-legacy` at 3.5.10-1~deb13u1, upgrade only.
   2. Proof, locally on 7 December 2026: `pip-audit` over every dependency group finds nothing; the API image builds and Grype, with CI's settings (`--only-fixed --fail-on negligible`), finds nothing fixable; the tests that load the model libraries pass.
   3. Remove the OpenSSL pins when the base image's digest moves to one that already carries 3.5.10 or newer.
+
+## D-216: Figma is the design tool, generated from the code's tokens; B2's look directions made beside B1
+- Date: 2026-12-07
+- Approved by: both founders. Erode Harish wrote the proposal, recommended option A and approved it in his own session, 5 December 2026 (`docs/PROPOSAL_FIGMA_DESIGN.md`: "Erode Harish approved the plan below in his session on 5 December 2026"); Adhi approved option A in session, 7 December 2026 ("yes Figma A"), after reading it. A decision on the look's process, so both founders' (`CLAUDE.md` section 0b rule 2).
+- Context: Erode Harish bought Figma (Professional plan, one Full seat) on 5 December 2026 and connected it to Claude Code. B2's five-second tests need designs to show, 10 brand owners and 10 creators per direction (`docs/standards/ux.md` section 2), and people take weeks to reach, so the test material must exist when the interviews start.
+- Options considered: A) Figma as the design tool, its variables and components generated from `frontend/tokens/tokens.json` (W3C format), never edited by hand; work starts beside B1 on the design system in Figma from code and on two or three look directions (a landing page and one product screen each) for B2; B) no design tool, coded prototypes only, made in B5; C) Figma used freely, code following hand-drawn designs (two sources that drift, breaking `frontend.md` section 8's single token source).
+- Chosen: A.
+- Reason: B2's material is ready on time without breaking the order of work or the single token source; the look is still chosen by both founders from tested directions (B5), coded before it is final (`ux.md` section 1).
+- Consequences / follow-ups:
+  1. The rules of the proposal bind every Figma file: the code is the source (a colour or size changes in `tokens.json` first, then Figma is regenerated); nothing copied from an outside product's look (section 0a rule 4); no photographs (D-142); sample data only, labelled; words are placeholders for the message catalogue, and the four banned money words never appear; the file is private, both founders its editors.
+  2. Every direction drawn traces each visual choice to a root in `docs/research/TAMIL_DESIGN_ROOTS.md` (`frontend.md` section 8a). The directions to draw are chosen by both founders before any is drawn.
+  3. Not decided here: the look itself, the directions, Flutter or Expo, and any frontend build. Each keeps its place in the order.
+  4. Proposed separately, D-pending until Erode Harish's yes: a fuller Figma standard (a check that fails when Figma's variables and `tokens.json` differ, a component map that works on the Professional plan, annotations naming each screen's API fields and Tamil roots, and who may do what in the file).
+  5. Reviewed by the two founders' yeses only; no independent review, since nothing in the code changes.
