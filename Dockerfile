@@ -58,7 +58,10 @@ RUN groupadd --system --gid 10001 app \
 # (CVE-2026-135901), found by the image gate on 26 November (D-203).
 # OpenSSL raised to 3.5.10 (CVE-2026-124709, -107494, -107496, -95691,
 # -95692, -121482, -84786 and -88823, High; three Medium; one unknown),
-# found by the image gate on 6 December (D-215).
+# found by the image gate on 6 December (D-215). glibc raised to
+# 2.41-12+deb13u6 (CVE-2026-84243, High; CVE-2026-121757, -121758 and
+# -124024, Medium; CVE-2026-126765, Low), found by the image gate on
+# 9 December (D-220).
 # Exact versions, upgrade only, so the build stays
 # reproducible. Remove this step when the base digest moves to an image
 # that already has these versions or newer; Grype will say if it is early.
@@ -71,8 +74,8 @@ RUN apt-get update \
         apt=3.0.4 \
         libapt-pkg7.0=3.0.4 \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
-        libc6=2.41-12+deb13u5 \
-        libc-bin=2.41-12+deb13u5 \
+        libc6=2.41-12+deb13u6 \
+        libc-bin=2.41-12+deb13u6 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         passwd=1:4.17.4-2+deb13u1 \
         login.defs=1:4.17.4-2+deb13u1 \
