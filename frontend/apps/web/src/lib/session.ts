@@ -3,8 +3,8 @@
 // The access token lives here, in memory only (docs/standards/frontend.md section 10). The refresh token is never here: it is in an
 // httpOnly cookie that only app/api/session reads. So a reload asks /api/session/refresh for a new access token, and the page's
 // own scripts can never read a long-lived credential.
-import { REFRESH_BROWSER_TIME_LIMIT_MS, timeLimited } from "@colyv/api";
-import { ApiError, kindFromStatus, unansweredKind } from "./errors";
+import { REFRESH_BROWSER_TIME_LIMIT_MS, fetchWithin } from "@colyv/api";
+import { ApiError, kindFromStatus, unansweredKind } from "./errors.ts";
 
 export type Role = "creator" | "brand";
 export type Session = { role: Role; accountId: string; accessToken: string; expiresAt: number };
@@ -67,7 +67,7 @@ export function renewSession(): Promise<boolean> {
     if (state.status === "signedIn" && state.session.expiresAt > heldBefore) return true;
     let failure: ApiError;
     try {
-      const response = await fetch("/api/session/refresh", { method: "POST", cache: "no-store", signal: timeLimited(REFRESH_BROWSER_TIME_LIMIT_MS) });
+      const response = await fetchWithin(REFRESH_BROWSER_TIME_LIMIT_MS, "/api/session/refresh", { method: "POST", cache: "no-store" });
       if (response.ok) {
         const session = fromGrant((await response.json()) as Granted);
         set({ status: "signedIn", session });

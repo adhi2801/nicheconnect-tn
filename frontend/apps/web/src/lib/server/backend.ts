@@ -1,6 +1,6 @@
 // Server-side helpers for the session routes under app/api/session. The browser never receives the refresh token:
 // it lives in an httpOnly cookie that only these routes read (docs/standards/frontend.md section 10).
-import { SERVER_TIME_LIMIT_MS, isTimeLimit, timeLimited, type components } from "@colyv/api";
+import { SERVER_TIME_LIMIT_MS, fetchWithin, isTimeLimit, type components } from "@colyv/api";
 
 export type LoginTokens = components["schemas"]["LoginTokens"];
 
@@ -47,24 +47,14 @@ export const unavailable = (): Response => {
   return res;
 };
 
-/** Each call to the backend waits at most SERVER_TIME_LIMIT_MS, under the browser's own limit, so this server still answers. */
-export const backendSignal = (ms: number = SERVER_TIME_LIMIT_MS): AbortSignal => timeLimited(ms);
-
-const NO_BODY = new Set([204, 205, 304]);
-
 /**
- * Posts to the backend and reads its whole answer inside the time limit, so a limit that runs out while the body is still
- * arriving is caught like one that runs out before the headers. Throws when no full answer came in time: pass that to
- * `unanswered`. The answer comes back with its body already read, so the caller cannot be cut off half way through it.
+ * Posts to the backend and reads its whole answer inside the time limit (SERVER_TIME_LIMIT_MS unless given), under the
+ * browser's own limit, so this server still answers. A limit that runs out while the body is still arriving is caught
+ * like one that runs out before the headers, and the limit's timer stops once the answer is read. Throws when no full
+ * answer came in time: pass that to `unanswered`.
  */
-export async function askBackend(path: string, headers: Headers, body: unknown, ms: number = SERVER_TIME_LIMIT_MS): Promise<Response> {
-  const upstream = await fetch(`${backendUrl()}${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store", signal: backendSignal(ms) });
-  const text = await upstream.text();
-  const kept = new Headers(upstream.headers);
-  kept.delete("content-encoding");
-  kept.delete("content-length");
-  return new Response(NO_BODY.has(upstream.status) ? null : text, { status: upstream.status, headers: kept });
-}
+export const askBackend = (path: string, headers: Headers, body: unknown, ms: number = SERVER_TIME_LIMIT_MS): Promise<Response> =>
+  fetchWithin(ms, `${backendUrl()}${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store" });
 
 /** The backend gave no answer. Too slow is a 504: it may have acted, so it is not retried as "busy"; unreachable is "busy". */
 export const unanswered = (error: unknown): Response => (isTimeLimit(error) ? problem(504, "backend_timeout") : unavailable());

@@ -1,7 +1,7 @@
-import { BROWSER_TIME_LIMIT_MS, timeLimited } from "@colyv/api";
-import { api } from "./api";
-import { unansweredKind } from "./errors";
-import { startSession, type Role } from "./session";
+import { BROWSER_TIME_LIMIT_MS, fetchWithin } from "@colyv/api";
+import { api } from "./api.ts";
+import { unansweredKind } from "./errors.ts";
+import { startSession, type Role } from "./session.ts";
 
 // What went wrong, in the terms a screen needs. The API's stable `code` and the HTTP status decide it, never the wording
 // (docs/standards/backend.md section 3).
@@ -47,7 +47,7 @@ export async function requestCode(phone: string): Promise<{ ok: true; expiresInS
 // reaches this page (app/api/session/verify).
 export async function verifyCode(input: { phone: string; code: string; role: Role }): Promise<{ ok: true; role: Role; isNew: boolean } | Failure> {
   try {
-    const response = await fetch("/api/session/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), cache: "no-store", signal: timeLimited(BROWSER_TIME_LIMIT_MS) });
+    const response = await fetchWithin(BROWSER_TIME_LIMIT_MS, "/api/session/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), cache: "no-store" });
     if (!response.ok) return failureFrom(response, await response.json().catch(() => undefined), "verify");
     const grant = (await response.json()) as { access_token: string; expires_in: number; account: { id: string; role: string; is_new: boolean } };
     startSession(grant);

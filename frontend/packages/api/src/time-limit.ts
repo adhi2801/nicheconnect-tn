@@ -27,26 +27,71 @@ export const REFRESH_BROWSER_TIME_LIMIT_MS = 45_000;
 export const TIME_LIMIT = "TimeoutError";
 
 /**
- * A signal that aborts after `ms`, or as soon as `outer` aborts, whichever comes first. The timer is not cleared when the
- * answer's headers arrive, so reading the body is bounded too. Written without `AbortSignal.any`, which older phones lack.
+ * A limit's signal, and `done`, which stops its timer once the work it bounds has ended. A timer left running after its
+ * request had ended (up to 45 seconds, for the renewal) went with Lighthouse's back-forward cache check crashing on the
+ * sign-in page in 6 runs of 8, which turned `main`'s CI red; stopping it ended the crashes, shown by experiment (D-219).
+ * Internal, so no caller can start a limit and forget to stop it.
  */
-export function timeLimited(ms: number, outer?: AbortSignal | null): AbortSignal {
+type TimeLimit = { signal: AbortSignal; done: () => void };
+
+/** Aborts after `ms`, or as soon as `outer` aborts, whichever comes first. Written without `AbortSignal.any`, which
+ *  older phones lack, and without `AbortSignal.timeout`, whose timer nobody can stop. */
+function startTimeLimit(ms: number, outer?: AbortSignal | null): TimeLimit {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new DOMException(`No answer within ${ms} ms`, TIME_LIMIT)), ms);
-  if (outer?.aborted) {
-    clearTimeout(timer);
-    controller.abort(outer.reason);
-  } else {
-    outer?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        controller.abort(outer.reason);
-      },
-      { once: true },
-    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const done = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    outer?.removeEventListener("abort", passOn);
+  };
+  const end = (reason: unknown): void => {
+    done();
+    controller.abort(reason);
+  };
+  function passOn(): void {
+    end(outer?.reason);
   }
-  return controller.signal;
+  if (outer?.aborted) {
+    end(outer.reason);
+  } else {
+    timer = setTimeout(() => end(new DOMException(`No answer within ${ms} ms`, TIME_LIMIT)), ms);
+    outer?.addEventListener("abort", passOn, { once: true });
+  }
+  return { signal: controller.signal, done };
+}
+
+/** Runs `work` with a signal that aborts after `ms` (or when `outer` does), and stops the timer as soon as `work` has
+ *  ended, answered or failed. Only what `work` awaits is inside the limit, so it must read the whole answer itself
+ *  (`wholeAnswer`), and it must give up when the signal aborts, as `fetch` does. Prefer `fetchWithin`. */
+export async function withTimeLimit<T>(ms: number, work: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal | null): Promise<T> {
+  const limit = startTimeLimit(ms, outer);
+  try {
+    return await work(limit.signal);
+  } finally {
+    limit.done();
+  }
+}
+
+const NO_BODY = new Set([204, 205, 304]);
+
+/**
+ * The answer with its whole body already read, so a body that stalls after the headers is cut off by the same limit,
+ * and nothing is left to read once the limit's timer is stopped. What it keeps: the status, the headers and the body's
+ * bytes. What it drops: the headers that describe the bytes on the wire (`content-encoding`, `content-length`), since
+ * the body arrives decoded; the reason phrase, which `new Response` refuses when it is not plain ASCII; and `url`,
+ * `redirected` and `type`, which nothing here reads. The body can no longer be streamed.
+ */
+export async function wholeAnswer(response: Response): Promise<Response> {
+  const body = NO_BODY.has(response.status) ? null : await response.arrayBuffer();
+  const headers = new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(body, { status: response.status, headers });
+}
+
+/** `fetch`, given up after `ms`, with the whole answer read inside the limit and the timer stopped as soon as it is. */
+export function fetchWithin(ms: number, input: string | URL, init: RequestInit = {}): Promise<Response> {
+  return withTimeLimit(ms, async (signal) => wholeAnswer(await globalThis.fetch(input, { ...init, signal })), init.signal);
 }
 
 /** True when a request failed because its time limit ran out, not because the connection did. */
