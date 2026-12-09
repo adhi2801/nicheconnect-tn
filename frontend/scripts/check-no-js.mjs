@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 
 const url = process.argv[2] ?? "http://127.0.0.1:3100/";
-const words = JSON.parse(readFileSync(new URL("../apps/web/src/messages/en.json", import.meta.url), "utf8")).landing;
+const words = JSON.parse(readFileSync(new URL("../apps/web/src/messages/landing.en.json", import.meta.url), "utf8")).landing;
 const expected = [
   words.hero.title,
   words.hero.lede,
