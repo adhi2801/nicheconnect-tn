@@ -31,8 +31,11 @@ const TARGET = {
 // between runs, so each line is the measured size rounded up to the next KiB) and sign-in's Best practices.
 // (A laptop, loaded with other tests, measured about 3.3 times the JavaScript and far slower timings on
 // 18 November; that difference is not explained, so laptop figures are never used for these lines.)
+// Lowered 9 December 2026 (D-219): CI on 1d8de42 (run 48307083224) measured the landing at 159,737 bytes and sign-in
+// at 154,677, after the landing's copy left the catalogue the browser downloads; landing 157 KiB to 156, sign-in's
+// 152 KiB already the measured size rounded up.
 const RATCHET = {
-  landing: { ...TARGET.landing, scriptBytes: 157 * 1024 },
+  landing: { ...TARGET.landing, scriptBytes: 156 * 1024 },
   signIn: { ...TARGET.signIn, bestPractices: 0.96, scriptBytes: 152 * 1024 },
 };
 
