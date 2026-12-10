@@ -10,6 +10,7 @@ or `campaign` breaks them until somebody says which side it belongs on.
 import pytest
 
 import app.db.models  # noqa: F401 — registers every table, as the app does
+from app.core.text_flags import flags_in
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Campaign
 from app.modules.matching.embedding_input import (
@@ -153,3 +154,92 @@ def test_no_private_campaign_value_reaches_the_text():
     assert "1500000" not in text
     assert "title: Pongal sweets launch" in text
     assert "niches: food" in text
+
+
+# --- what a person typed into an embedded field (D-221) ---------------------
+
+CONTACT_DETAILS = (
+    "98765 43210",
+    "+91-9123456780",
+    "priya.eats@gmail.com",
+    "meena.cooks@okhdfcbank",
+    "wa.me/919876543210",
+)
+
+
+def test_contact_details_typed_into_a_bio_never_reach_the_text():
+    """A safe field name says nothing of its value: the bio is cut clean."""
+    creator = creator_carrying_every_private_value()
+    creator.bio = (
+        "Street food across Tamil Nadu. DM 98765 43210 or +91-9123456780, "
+        "mail priya.eats@gmail.com, pay meena.cooks@okhdfcbank, wa.me/919876543210"
+    )
+
+    text = creator_text(creator)
+
+    for detail in CONTACT_DETAILS:
+        assert detail not in text
+    assert flags_in(text, money=False, contact=True) == []
+    assert "Street food across Tamil Nadu." in text
+
+
+def test_contact_details_typed_into_a_campaign_never_reach_the_text():
+    campaign = Campaign(
+        title="Pongal launch, call 98765 43210",
+        description="Three reels. Send drafts to priya.eats@gmail.com",
+        campaign_type="paid",
+        cities=["Madurai"],
+        niches=["food"],
+        deliverables="3 reels; questions on wa.me/919876543210",
+    )
+
+    text = campaign_text(campaign)
+
+    for detail in ("98765 43210", "priya.eats@gmail.com", "wa.me/919876543210"):
+        assert detail not in text
+    assert flags_in(text, money=False, contact=True) == []
+    assert "Pongal launch" in text
+    assert "Three reels." in text
+
+
+def test_a_field_that_was_only_a_contact_detail_is_left_out():
+    creator = creator_carrying_every_private_value()
+    creator.bio = "  98765 43210  "
+
+    text = creator_text(creator)
+
+    assert "bio" not in text
+    assert "city: Madurai" in text
+
+
+def test_a_clean_bio_is_embedded_exactly_as_written():
+    """Unchanged text keeps its stored hash: no row is embedded again for nothing."""
+    text = creator_text(creator_carrying_every_private_value())
+
+    assert "bio: Street food across Tamil Nadu." in text.splitlines()
+
+
+def test_clean_rows_build_exactly_the_text_they_built_before_the_cut():
+    """Pinned byte for byte to what `main` built before D-221 (compared on
+    10 December 2026), so every clean row keeps its `source_hash` and is not
+    embedded again. A `_build` that tidied spaces or reordered fields would
+    re-embed every row, and fails here."""
+    campaign = Campaign(
+        title="Pongal sweets launch",
+        description="Three reels at our Madurai shop, 4.2% engagement wanted.",
+        campaign_type="paid",
+        cities=["Madurai", "Chennai"],
+        niches=["food"],
+        deliverables="3 reels; 1 story",
+    )
+
+    assert creator_text(creator_carrying_every_private_value()) == (
+        "city: Madurai\nniches: food, travel\nlanguages: en\n"
+        "bio: Street food across Tamil Nadu."
+    )
+    assert campaign_text(campaign) == (
+        "title: Pongal sweets launch\n"
+        "description: Three reels at our Madurai shop, 4.2% engagement wanted.\n"
+        "campaign_type: paid\ncities: Madurai, Chennai\nniches: food\n"
+        "deliverables: 3 reels; 1 story"
+    )

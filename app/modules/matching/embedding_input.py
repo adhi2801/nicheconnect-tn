@@ -5,7 +5,8 @@ anything embedded in pgvector. An embedding is not anonymous — text can be
 approximately recovered from a vector — so a field that reaches this module
 should be treated as published, not hidden.
 
-Two defences, because one is not enough:
+Three defences, because a field's name says nothing of what a person typed
+into it:
 
 1. **A name that looks like a secret raises at import**, the same way
    `app/core/export.py` guards a data export. The mistake becomes a failed
@@ -14,6 +15,11 @@ Two defences, because one is not enough:
    out. A new column on `creator` or `campaign` fails the test in
    `tests/modules/matching/test_embedding_input_model.py` until somebody
    decides which it is. It fails closed: silence is not consent.
+3. **Contact details are cut out of the values themselves**: a phone number,
+   an email, a UPI ID or a messaging link typed into a bio or a campaign's
+   description (`app/core/text_flags.without_contact_details`). The first
+   two looked only at names, so until 10 December 2026 such a value reached
+   the index (D-221).
 
 Nothing here embeds anything. It builds the string an embedding would be made
 from, so that string can be tested on its own, before any model or extension
@@ -21,6 +27,8 @@ exists (docs/decided/PROPOSAL_MATCHING.md, step 1).
 """
 
 from typing import Any
+
+from app.core.text_flags import without_contact_details
 
 # Substrings that may never appear in the name of an embedded field. Wider
 # than the export list on purpose: an export goes to the person the data is
@@ -139,10 +147,15 @@ def _build(source: object, fields: tuple[str, ...]) -> str:
 
     The field name is kept in the text: "city: Madurai" reads to a model as a
     labelled fact, where a bare "Madurai" is just a word.
+
+    Every value is cut free of contact details first. A field's name being
+    safe says nothing of what a person typed into it: a bio reading "DM
+    98765 43210" would otherwise put a phone number into the index. A field
+    that was nothing but a contact detail is left out, like an empty one.
     """
     lines = []
     for field in fields:
-        rendered = _render(getattr(source, field, None))
+        rendered = without_contact_details(_render(getattr(source, field, None))).strip()
         if rendered:
             lines.append(f"{field}: {rendered}")
     return "\n".join(lines)

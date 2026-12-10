@@ -8,7 +8,7 @@ here.
 
 import pytest
 
-from app.core.text_flags import FieldFlag, field_flags, flags_in
+from app.core.text_flags import FieldFlag, field_flags, flags_in, without_contact_details
 
 
 def money(text: str) -> bool:
@@ -137,3 +137,76 @@ def test_each_field_s_flags_named_by_field_in_the_order_given(money, contact, ex
     assert field_flags(FIELDS, money=money, contact=contact) == [
         FieldFlag(field=name, flag=flag) for name, flag in expected
     ]
+
+
+# --- cutting contact details out of embedded text (D-221) -------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "cut_away"),
+    [
+        ("Call me on 98765 43210 to discuss", "98765 43210"),
+        ("call 09876543210", "09876543210"),
+        ("My number is +91-9876543210", "9876543210"),
+        ("Mail priya.eats@gmail.com", "priya.eats@gmail.com"),
+        ("Send it to meena.cooks@okhdfcbank", "meena.cooks@okhdfcbank"),
+        ("ping wa.me/919876543210", "wa.me"),
+        ("Join https://t.me/ammasweets_collabs", "ammasweets_collabs"),
+        ("chat.whatsapp.com/KxY7abcInviteCode", "KxY7abcInviteCode"),
+        ("https://wa.me/message/ABCDEF123", "ABCDEF123"),
+        ("telegram id: ammasweets", "ammasweets"),
+        ("Telegram me @ammasweets", "ammasweets"),
+        ("WhatsApp me for details", "WhatsApp me"),
+    ],
+)
+def test_each_kind_of_contact_detail_is_cut(text, cut_away):
+    """One guard, one test: each pattern is shown cutting on its own."""
+    cut = without_contact_details(text)
+
+    assert cut_away not in cut
+    assert flags_in(cut, money=False, contact=True) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "joined"),
+    [
+        ("UPI priya@oksbi9876543210_", "priya@oksbi"),
+        ("Pay priya@oksbi9876543210\u0b95\u0bcd\u0b95\u0bc1", "priya@oksbi"),
+        (" me@whats9876525467xtelegram_", "me@whats"),
+    ],
+)
+def test_a_detail_one_cut_joins_together_is_cut_too(text, joined):
+    """Cutting the phone number joins the text either side into a UPI ID,
+    which the first pass, already past the UPI pattern, never saw (found by
+    the independent review of D-221)."""
+    cut = without_contact_details(text)
+
+    assert joined not in cut
+    assert flags_in(cut, money=False, contact=True) == []
+
+
+def test_an_email_is_cut_whole_not_left_as_a_domain():
+    """Cut before the UPI pattern runs, or ".com" would be left behind."""
+    assert without_contact_details("Mail priya@example.com now") == "Mail   now"
+
+
+def test_the_words_around_a_cut_stay_apart():
+    assert without_contact_details("food98765 43210travel") == "food travel"
+    assert without_contact_details("food 98765 43210 travel").split() == [
+        "food",
+        "travel",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I have 12,000 followers and 4.2% engagement.",
+        "Order 12345678 shipped.",
+        "Find our menu at ammasweets.in",
+        "Rates: ₹6,500 for a reel, ₹9,000 for two.",
+        "Shoot on 2026-10-12, post by 2026-10-20.",
+    ],
+)
+def test_ordinary_text_is_left_exactly_as_written(text):
+    assert without_contact_details(text) == text

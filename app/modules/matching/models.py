@@ -16,8 +16,9 @@ matters because embedding is the slow part.
 
 **Nothing private is in here.** What went into the vector is decided by
 `app/modules/matching/embedding_input.py`, which refuses to list a field whose
-name looks private and fails closed when a new column appears. Constraint 2 is
-enforced there; this module only stores the result.
+name looks private, fails closed when a new column appears, and cuts contact
+details out of the values a person typed (D-221). Constraint 2 is enforced
+there; this module only stores the result.
 
 No vector index yet, deliberately. See the migration.
 """
