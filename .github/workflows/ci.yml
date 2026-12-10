@@ -547,7 +547,7 @@ jobs:
           node scripts/check-no-js.mjs http://127.0.0.1:3100/
 
       # frontend.md section 4 (D-171, D-198): Lighthouse on the same production
-      # build, mobile, throttled to the reference network, three runs a page,
+      # build, mobile, throttled to the reference network, five runs a page,
       # the median judged against the budgets in apps/web/lighthouserc.cjs:
       # Performance 95, the other three 100, LCP 2.0 s, CLS 0.05, and the
       # JavaScript each page sends. The server above is still running.

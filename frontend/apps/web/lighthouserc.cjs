@@ -1,8 +1,12 @@
 // Lighthouse CI (D-171, D-198): the lab budgets of docs/standards/frontend.md section 4, failing the build.
 // Lighthouse's default mobile run throttles to about 1.6 Mbps down and 150 ms round trip with a slowed CPU,
-// which is the standard's reference network (section 3). Each page runs three times and every assertion,
-// the four category scores included, judges the median of the three (lhci's default for a score is the best
+// which is the standard's reference network (section 3). Each page runs five times and every assertion,
+// the four category scores included, judges the median of the five (lhci's default for a score is the best
 // run, which would let one lucky run pass a page), so one noisy run neither passes nor fails a page on its own.
+// Five, not three, since D-222: on 10 December 2026 a noisy run of three (0.82, 0.93 and 1.00, nothing in
+// the page changed) failed a line its median had met in the 23 runs before. Google's own guidance: "The median
+// Lighthouse score of 5 runs is twice as stable as 1 run" (github.com/GoogleChrome/lighthouse,
+// docs/variability.md, read 10 December 2026). The lines are unchanged.
 //
 // A RATCHET (Adhi, 18 November 2026, D-198). The first measurement (the same day, on a laptop) found both
 // pages far over the targets, so the check blocks at today's numbers: a page that gets worse fails, and every
@@ -59,7 +63,7 @@ module.exports = {
   ci: {
     collect: {
       url: ["http://127.0.0.1:3100/", "http://127.0.0.1:3100/sign-in"],
-      numberOfRuns: 3,
+      numberOfRuns: 5,
       settings: { chromeFlags: "--no-sandbox --headless=new" },
     },
     assert: {
