@@ -1,0 +1,79 @@
+# Proposal: build the website now from the approved Figma screens (D-pending)
+
+**For:** Adhi, to decide with Erode Harish. **Written:** 11 December 2026, in Erode Harish's session, at his request ("let us start coding the screens, and make it working website"). **Status:** approved on 11 December 2026: options 1A, 2A and 3A, by Erode Harish in his session and by Adhi, relayed by Erode Harish. Recorded as D-223, D-224 and D-225 in `docs/DECISIONS.md`.
+
+## Why this comes up now
+
+- Erode Harish has designed the website's signed-in screens in Figma under D-216: 43 creator screens and 42 brand screens on the pages "Colyv · Creators" and "Colyv · Brands", plus the landing and pricing pages (proposed). He approved each one himself, screen by screen. His decisions are in `frontend/design/DESIGN_DECISIONS.md` (HD-012 to HD-028).
+- He reports that Adhi approved the designs he showed him (HD-013, relayed). That yes is not yet written as a decision on `main`, so it does not count yet (section 0b rule 2).
+- The order of work (D-212) puts new screens in C-ii and C-iii, after step B, and B has not started. `docs/standards/frontend.md` section 14 asks every screen to be designed in light and dark; Erode Harish chose light only on 5 December 2026.
+- He now wants the screens coded into a working website, with every later page designed in Figma first and then coded (HD-028).
+
+Three things to decide. Each is the founders' call, not Claude's.
+
+---
+
+```
+DECISION NEEDED (1 of 3): build the website before step B is finished
+Context:      85 approved screens exist in Figma; code for new screens waits on B (D-212).
+Option A:     Build now, as an agreed exception to D-212, while B runs beside it
+              | + the website moves; real screens to test with people in B2
+              | − the look is not yet tested with people (B2, B5); some screens may be redone | effort L
+Option B:     Keep the order: B1 to B5 first, then code
+              | + follows the plan exactly
+              | − no new screen code for weeks | effort none now
+Recommended:  A, with the guardrails below, because the designs are ready and tested code
+              beats untested pictures as B2 material.
+Risk & rollback: rework if B's findings change a screen; screens are built from one token
+              source and shared components, so a changed look is a token and component change,
+              not a rewrite. Nothing reaches users before launch.
+→ Approve A, B, or modify?
+```
+
+**Guardrails if A is chosen** (none of the bar is lowered):
+1. Every push still passes section 0a rule 2: all eight local checks, every screen to `frontend.md` section 14, WCAG 2.2 AA, every string in the catalogue, every field in `docs/api/openapi.json` (a missing field is a request to Adhi), the independent review fixed. No pull requests; work reaches `main` under D-204.
+2. The look is labelled working, not final, until B5. B1 and B2 start alongside, as D-212 orders.
+3. One journey at a time, each screen shown to Erode Harish before the next: brand first (Deals, a creator, Find creators, invite, Inbox), then creator.
+4. A screen's empty, loading, error and partial states are drawn in Figma before or with its code (`frontend.md` section 5); they are not drawn yet.
+5. Pull request #149's work is rebuilt to these screens (C-ii), not merged as it is.
+
+---
+
+```
+DECISION NEEDED (2 of 3): the look the build uses
+Context:      The Heritage look (maroon, cream, the lattice on every box, Plus Jakarta Sans) is
+              approved by Erode Harish and, relayed, by Adhi; it is not recorded on main.
+Option A:     Record it as the working look for the build, final at B5 after the five-second tests
+              | + one look to build against | − may change after tests | effort S
+Option B:     Do not record it yet; build waits | + nothing to undo | − decision 1A cannot start | effort none
+Recommended:  A, because decision 1A needs a look, and B5 still has the final word.
+Risk & rollback: if tests pick another direction, tokens.json and the components change.
+→ Approve A, B, or modify?
+```
+
+Adhi's own words, or Erode Harish relaying them marked "relayed", go into the decision entry.
+
+---
+
+```
+DECISION NEEDED (3 of 3): dark mode
+Context:      frontend.md section 14 asks for light and dark on every screen; Erode Harish chose
+              light only on 5 December 2026. Until the founders decide, the stricter rule stands.
+Option A:     Light only for the pilot; amend frontend.md section 14 to say so; dark added later
+              from the same tokens | + half the design work now | − people who prefer dark wait | effort S
+Option B:     Draw and build dark for every screen before launch
+              | + meets the standard as written | − about 85 more screens to design | effort L
+Recommended:  A for the pilot, because the tokens already allow a dark theme without a rewrite and
+              WCAG 2.2 AA does not require one. Erode Harish's earlier choice also points this way.
+Risk & rollback: adding dark later is a token and screenshot job; nothing to undo.
+→ Approve A, B, or modify?
+```
+
+---
+
+## What happens on a yes
+
+1. The decisions are written in `docs/DECISIONS.md` on `main` with their numbers, Adhi's words (or "relayed"), and `CLAUDE.md` section 0b's "where the order stands" updated in the same commit.
+2. Claude brings the branch up to date with `main` and starts with Brand: Deals, built to the guardrails above, shown to Erode Harish before the next screen.
+
+Not reviewed by anyone else yet.

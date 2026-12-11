@@ -2899,3 +2899,42 @@ Newest entries at the bottom.
   2. The Lighthouse step takes about two thirds longer: 75 s on run 48582229385, so about 125 s.
   3. `docs/standards/frontend.md`'s lab-score row no longer says Performance is 100 on both public pages; it says how the median has held.
   4. Owed next, as step A work, and proposed before it is built: less work for React at start on the two public pages (the long task is React DOM starting up and hydrating, so the answer is less client JavaScript on them, which the ratchet on their JavaScript already asks for), proven by the Lighthouse median holding at 0.95 or more across CI runs. Also owed, proposed separately: the ratchet check holding `numberOfRuns` too, since today a lower count would pass it; and CI keeping the Lighthouse reports of a failed run, so the failing runs' own figures can be read.
+
+## D-223: The website is built now from the approved Figma screens, an agreed exception to D-212's order, with step B alongside
+- Date: 2026-12-11
+- Approved by: both founders. Erode Harish asked for it ("let us start coding the screens, and make it working website", 11 December 2026) and approved option 1A in his own session; Adhi approved options 1A, 2A and 3A, **relayed** by Erode Harish in his session on 11 December 2026 ("i sent coding decision and he approved it", then "1A, 2A, 3A as recommended"). Not given by Adhi in a session here. A change to the order of work, which belongs to both founders (`CLAUDE.md` section 0b rule 2).
+- Context: under D-216, Erode Harish designed the website's signed-in screens in Figma and approved each himself (HD-012 to HD-031 in `frontend/design/DESIGN_DECISIONS.md`): the brand's and the creator's screens at desktop width, and the brand's main screens at 360 px. D-212 puts new screens in C-ii and C-iii, after step B, which had not started. The proposal is `docs/PROPOSAL_BUILD_WEBSITE_FROM_FIGMA.md`.
+- Options considered: A) build now, as an agreed exception, with B running beside it; B) keep the order, B1 to B5 first, then code.
+- Chosen: A.
+- Reason: the designs are ready, and screens in code are better material for B2's tests with people than pictures; B still runs, and its findings change screens through Figma first (HD-028).
+- Consequences / follow-ups:
+  1. Nothing of the bar is lowered. Every push passes `CLAUDE.md` section 0a rule 2 (the eight local checks, each screen to `docs/standards/frontend.md` section 14 as D-225 amends it, WCAG 2.2 AA, every string in the catalogue), every field is in `docs/api/openapi.json` (a missing one is a request to Adhi), and the independent review's findings are fixed. No pull requests; work reaches `main` under D-204.
+  2. One journey at a time, each screen shown to Erode Harish before the next: the brand's first (Deals, a creator, Find creators, invite, Inbox), then the creator's. Each feature is still proposed with its twelve dimensions and approved before it is built (`CLAUDE.md` sections 5 and 6).
+  3. A screen's empty, loading, error and partial states are drawn in Figma before or with its code; most are not drawn yet.
+  4. Pull request #149's work is rebuilt to these screens (C-ii), not merged as it is.
+  5. B1 and B2 start alongside, as D-212 orders. The other steps of B keep their order.
+  6. `CLAUDE.md` section 0b's "where the order stands" says so, in this commit.
+
+## D-224: The Heritage look is the working look the website is built in, final at B5
+- Date: 2026-12-11
+- Approved by: both founders. Erode Harish chose the Heritage look in Figma (5 December 2026 onward, HD-012 to HD-031) and approved option 2A in his session on 11 December 2026; Adhi approved the designs Erode Harish showed him (HD-013) and option 2A, both **relayed** by Erode Harish on 11 December 2026. The look belongs to both founders (`CLAUDE.md` section 0b rule 2).
+- Context: D-223 needs one look to build against. The Heritage look (maroon and cream, gold lines, the brand kit's lattice on every box and panel, the open-c Colyv logo, Plus Jakarta Sans for display and Inter for text, as the Figma file "Colyv" draws it) is the one both founders have seen and approved. `frontend/tokens/tokens.json` on `main` still holds an earlier look (warm stone and paper; Fraunces and Inter).
+- Options considered: A) record it as the working look, final at B5 after the five-second tests; B) do not record it yet, which stops D-223.
+- Chosen: A.
+- Reason: D-223 cannot start without a look, and B5 keeps the last word.
+- Consequences / follow-ups:
+  1. The first piece of D-223's build brings the Heritage values into `frontend/tokens/tokens.json`, the single token source (`docs/standards/frontend.md` section 8; D-216 rule 1), proposed with its changes listed before it is built. Figma's variables are then made to match the tokens, not the other way round.
+  2. Every visual choice still traces to a root in `docs/research/TAMIL_DESIGN_ROOTS.md` (`frontend.md` section 8a). Where the Heritage look meets a rule there (its sections 5 and 7 on gold and deep red), the clash is written down with the screen it touches and decided by both founders, not silently kept.
+  3. If B5's tests choose another direction, the tokens and the components change; screens built from them follow.
+
+## D-225: Light only for the pilot; dark is added later from the same tokens
+- Date: 2026-12-11
+- Approved by: both founders. Erode Harish chose light only on 5 December 2026 and approved option 3A in his session on 11 December 2026; Adhi approved option 3A, **relayed** by Erode Harish on 11 December 2026. A change to a standard, which belongs to both founders (`CLAUDE.md` section 0b rule 2).
+- Context: `docs/standards/frontend.md` section 14 asked every screen to be designed in light and dark; until the founders decided, the stricter rule stood. The Figma screens are light only.
+- Options considered: A) light only for the pilot, the standard amended to say so, dark added later from the same tokens; B) design and build dark for every screen before launch (about 85 more screens to draw).
+- Chosen: A.
+- Reason: the tokens already carry a dark theme, so adding it later needs no rewrite, and WCAG 2.2 AA does not require one.
+- Consequences / follow-ups:
+  1. `docs/standards/frontend.md` section 14 and its section on themes, and `CLAUDE.md` section 0a rule 2, say light only for the pilot, with this entry, in this commit.
+  2. The website keeps one theme on screen during the pilot. The automated accessibility run (D-198) still checks every page as it is shown; its dark pass is kept or changed with the first screen built, in that screen's proposal.
+  3. Dark is owed before the general launch after the pilot, from `tokens.json`'s dark theme, drawn in Figma first.
