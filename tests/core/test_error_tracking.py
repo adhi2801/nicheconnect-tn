@@ -22,7 +22,9 @@ from app.core.config import Settings
 from app.core.error_tracking import init_error_tracking, redact
 from app.core.errors import register_error_handlers
 from app.core.unexpected_error import UnexpectedErrorMiddleware
+from app.modules.auth import known_device
 from tests.core.test_config import load
+from tests.factories import FIXED_NOW
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/42"
 PHONE = "+919876543210"
@@ -209,6 +211,20 @@ def test_a_step_up_code_never_reaches_a_report(sent):
     )
 
     assert step_up_code not in text_of(sent.events[0])
+
+
+def test_a_known_device_pass_never_reaches_a_report(sent):
+    """A phone's pass past the budget on codes (D-227); Sentry's own list
+    matches whole header names, so `Known-Device` must be on ours. A real
+    pass is digits and hex, which the text scrubber partly masks anyway, so
+    the header's own value is what is checked."""
+    device_pass = known_device.pass_for("+919876543210", FIXED_NOW)
+    TestClient(make_app(), raise_server_exceptions=False).post(
+        "/crash", headers={"Known-Device": device_pass}
+    )
+
+    assert sent.events[0]["request"]["headers"]["known-device"] == "[Filtered]"
+    assert device_pass.partition(".")[2] not in text_of(sent.events[0])
 
 
 def test_a_crash_report_still_says_what_went_wrong(sent):

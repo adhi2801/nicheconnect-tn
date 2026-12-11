@@ -177,6 +177,23 @@ class Settings(BaseSettings):
     # Login codes (D-058). The MSG91 settings are required only when
     # otp_sender is "msg91", and checked at startup when they are.
     otp_sender: OtpSenderName = "fake"
+    # The budget on codes sent to phones, across everyone (D-227;
+    # app/modules/auth/code_budget.py). Every code
+    # costs money and a flood of unanswered ones can get our WhatsApp sender
+    # restricted, which would stop every sign-in. Per phone and per address
+    # limits stay as they are; these hold across all of them.
+    code_budget_per_hour: int = Field(default=120, ge=1, le=100_000)
+    code_budget_per_day: int = Field(default=1_000, ge=1, le=1_000_000)
+    # Per IPv6 /64 (IPv4 has none: carrier-grade NAT puts strangers behind
+    # one address) and per block of 10,000 neighbouring numbers, each in any
+    # hour.
+    code_budget_per_network_hour: int = Field(default=20, ge=1, le=100_000)
+    code_budget_per_block_hour: int = Field(default=10, ge=1, le=100_000)
+    # Off: a cap reached alarms the founders and the code still goes (Adhi,
+    # 11 December 2026). Refusing is turned on by a recorded decision once
+    # the website keeps the pass and admin login gives one, since until then
+    # a spent budget would lock out everyone, admins included.
+    code_budget_refuses: bool = False
     msg91_auth_key: SecretStr | None = None
     msg91_whatsapp_number: str | None = None
     msg91_otp_template: str = "login_code"

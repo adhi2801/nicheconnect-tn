@@ -99,7 +99,7 @@ def check_admin_login(
     factor.last_used_step = step
     factor.consecutive_failures = 0
     factor.updated_at = now
-    challenge.consumed_at = now
+    login.spend_code(challenge, now)
     # A fresh login starts its own rotation family; the 12 hours start now.
     result = login.issue_session(
         db, account, uuid.uuid4(), now, second_factor_at=now, device=device
@@ -133,7 +133,7 @@ def redeem_ticket(
     factor.ticket_hash = None
     factor.ticket_expires_at = None
     factor.updated_at = now
-    challenge.consumed_at = now
+    login.spend_code(challenge, now)
     return SecondFactorCheck(account=account, secret=secret)
 
 

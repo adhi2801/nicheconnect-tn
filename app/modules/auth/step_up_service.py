@@ -153,7 +153,9 @@ def request_code(
     code (D-113).
     Raises RoleNotAllowed (only creators give a UPI ID; admins change no
     phone number here) and
-    OtpSendLimitReached (the phone's caps are reached).
+    OtpSendLimitReached (the phone's caps are reached). A step-up code goes
+    only to the account's own number, so the budget across everyone does not
+    count it (D-227).
     """
     if account.role not in ACTION_ROLES.get(action, (account.role,)):
         raise RoleNotAllowed()

@@ -6782,6 +6782,18 @@
             "title": "Deal Memo Id",
             "type": "string"
           },
+          "device_pass": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Given by a sign-in at `/auth/otp/verify`: keep it on this phone and send it as the `Known-Device` header when asking for a code to the same number. Good for 90 days (D-227). Null in every other answer",
+            "title": "Device Pass"
+          },
           "expires_in": {
             "description": "Access token lifetime in seconds",
             "examples": [
@@ -9187,6 +9199,18 @@
           },
           "account": {
             "$ref": "#/components/schemas/AccountSummary"
+          },
+          "device_pass": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Given by a sign-in at `/auth/otp/verify`: keep it on this phone and send it as the `Known-Device` header when asking for a code to the same number. Good for 90 days (D-227). Null in every other answer",
+            "title": "Device Pass"
           },
           "expires_in": {
             "description": "Access token lifetime in seconds",
@@ -22818,14 +22842,21 @@
           },
           "503": {
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
-              },
-              "application/problem+json": {}
+              }
             },
-            "description": "`direct_offers_unavailable`: direct offers are off until the notice wording exists"
+            "description": "`codes_resting`, only while the budget refuses (off for now): codes are paused for everyone for a while (the budget across all numbers, D-227); or `service_busy`: busy right now. For both, nothing was done; wait the seconds in Retry-After. Or `direct_offers_unavailable`: direct offers are off until the notice wording exists, with no Retry-After, since no wait ends it",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "summary": "Send the code that accepts an offer",
@@ -23088,8 +23119,28 @@
     },
     "/api/v1/auth/otp/request": {
       "post": {
-        "description": "Sends a 6-digit code by SMS or WhatsApp. The response is the same whether or not the number is registered. Limits: 3 codes per 10 minutes and 10 per day per phone, and 3 requests per 10 minutes per IP address.",
+        "description": "Sends a 6-digit code by SMS or WhatsApp. The response is the same whether or not the number is registered. Limits: 3 codes per 10 minutes and 10 per day per phone, and 3 requests per 10 minutes per IP address; and a budget across every number (D-227), which answers 503 `codes_resting` when spent.",
         "operationId": "request_code_api_v1_auth_otp_request_post",
+        "parameters": [
+          {
+            "description": "The `device_pass` from this phone's last sign-in, if any. A code to its own number is then not held back by the budget across every number (503 `codes_resting`); the number's own caps apply",
+            "in": "header",
+            "name": "Known-Device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `device_pass` from this phone's last sign-in, if any. A code to its own number is then not held back by the budget across every number (503 `codes_resting`); the number's own caps apply",
+              "title": "Known-Device"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -23151,7 +23202,7 @@
                 }
               }
             },
-            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "description": "`codes_resting`, only while the budget refuses (off for now): codes are paused for a while for every phone that has not signed in before (the budget across all numbers, D-227); a phone that has sends its pass in Known-Device and is not paused; or `service_busy`: busy right now. Nothing was done; wait the seconds in Retry-After",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before trying again",

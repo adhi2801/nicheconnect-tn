@@ -45,7 +45,7 @@ from app.core.rate_limit import limiter
 from app.core.storage import get_file_store
 from app.db.session import SessionLocal, engine, get_db
 from app.main import app
-from app.modules.auth import second_factor, second_factor_secrets
+from app.modules.auth import code_budget, second_factor, second_factor_secrets
 from app.modules.auth import service as login
 from app.modules.auth.dependencies import get_now
 from app.modules.auth.models.account import Account
@@ -94,6 +94,31 @@ EXPLAINED_QUERIES = {
         ORDER BY created_at DESC, id DESC LIMIT 21
     """,
 }
+
+
+_BUDGET_CAPS = (
+    "code_budget_per_hour",
+    "code_budget_per_day",
+    "code_budget_per_network_hour",
+    "code_budget_per_block_hour",
+)
+
+
+def budget_lifted() -> tuple[str, dict[str, int]]:
+    """The budget on codes (D-227) under a prefix of this run's own, with
+    caps the run never reaches; what to restore after."""
+    before = (code_budget.KEY_PREFIX, {n: getattr(settings, n) for n in _BUDGET_CAPS})
+    code_budget.KEY_PREFIX = f"measure-code-budget:{uuid.uuid4().hex}"
+    for name in _BUDGET_CAPS:
+        setattr(settings, name, 100_000)  # within every cap's bound
+    return before
+
+
+def budget_restored(before: tuple[str, dict[str, int]]) -> None:
+    """Put back the code budget's key prefix and caps the measurement changed."""
+    code_budget.KEY_PREFIX, caps = before
+    for name, value in caps.items():
+        setattr(settings, name, value)
 
 
 def percentile(values: list[float], fraction: float) -> float:
@@ -827,10 +852,15 @@ def measure_writes(
 
         # The second check (item 82). The phone's caps, like the limiter,
         # are not what is measured, so they are lifted for the run; the
-        # code is read from a fake sender, as in the tests.
+        # code is read from a fake sender, as in the tests. The budget on
+        # codes across every number (D-227) still runs its check on every
+        # code, so its cost is in the timings, but under a key prefix of its
+        # own and caps the run never reaches, so a run neither spends the
+        # app's budget nor is stopped by it.
         sender = FakeOtpSender()
         app.dependency_overrides[get_otp_sender] = lambda: sender
         caps, login.OTP_SEND_LIMITS = login.OTP_SEND_LIMITS, ((timedelta(days=1), 10**6),)
+        codes_budget_before = budget_lifted()
         notice, settings.upi_notice_version = settings.upi_notice_version, "measured"
         creator_id = decode_access_token(
             creator_headers["Authorization"].removeprefix("Bearer "), now
@@ -1030,6 +1060,7 @@ def measure_writes(
             measure_direct_offers(db, write, sender, deals, now)
         finally:
             login.OTP_SEND_LIMITS = caps
+            budget_restored(codes_budget_before)
             settings.upi_notice_version = notice
             app.dependency_overrides.pop(get_otp_sender, None)
     finally:

@@ -66,6 +66,19 @@ SERVICE_BUSY_PROBLEM = {
 }
 
 
+def retry_later_doc(description: str) -> dict[str, Any]:
+    """A route's own 503, with Retry-After documented as `service_busy`'s is.
+
+    `document_service_busy` never replaces a route's own 503, so a route
+    that has one names `service_busy` in its description itself.
+    """
+    return {
+        "description": description,
+        "headers": SERVICE_BUSY_PROBLEM["headers"],
+        "content": SERVICE_BUSY_PROBLEM["content"],
+    }
+
+
 def _uses_fastapi_shape(response: dict[str, Any]) -> bool:
     content = response.get("content", {}).get("application/json", {})
     return bool(content.get("schema", {}).get("$ref") == FASTAPI_VALIDATION_REF)

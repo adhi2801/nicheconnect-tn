@@ -55,7 +55,7 @@ def phone() -> Iterator[str]:
 
 def code_for(phone: str) -> str:
     with SessionLocal() as session:
-        pending = request_otp(session, phone, FIXED_NOW)
+        pending = request_otp(session, phone, FIXED_NOW, address=None)
         session.commit()
         return pending.code
 

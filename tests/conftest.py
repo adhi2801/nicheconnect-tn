@@ -53,3 +53,36 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     found = migration_check.check(engine)
     if found:
         pytest.exit(found, returncode=3)
+
+
+# The budget on codes across everyone (D-227) counts in the one Valkey every
+# test shares, and test numbers sit in a few blocks of 10,000. So each test
+# gets a key prefix of its own, and caps (at each setting's own upper bound)
+# no test of something else reaches; a test of the budget asks for
+# `code_budget_as_set` and keeps the caps the app runs with.
+_UNREACHED_CAPS = {
+    "code_budget_per_hour": 100_000,
+    "code_budget_per_day": 1_000_000,
+    "code_budget_per_network_hour": 100_000,
+    "code_budget_per_block_hour": 100_000,
+}
+
+
+@pytest.fixture(autouse=True)
+def _code_budget_apart(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uuid
+
+    from app.core.config import settings as app_settings
+    from app.modules.auth import code_budget
+
+    monkeypatch.setattr(code_budget, "KEY_PREFIX", f"test-code-budget:{uuid.uuid4().hex}")
+    if "code_budget_as_set" not in request.fixturenames:
+        for name, value in _UNREACHED_CAPS.items():
+            monkeypatch.setattr(app_settings, name, value)
+
+
+@pytest.fixture
+def code_budget_as_set() -> None:
+    """A marker: this test keeps the budget's caps as the app runs with them."""

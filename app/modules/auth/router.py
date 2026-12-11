@@ -1,14 +1,17 @@
 """HTTP endpoints for OTP login (D-013). HTTP only: rules live in service.py."""
 
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.client_ip import client_ip
 from app.core.errors import problem_doc
+from app.core.openapi import retry_later_doc
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth import service, sides
+from app.modules.auth import known_device, service, sides
 from app.modules.auth.attribution_service import Arrival
 from app.modules.auth.dependencies import CurrentAccount, get_now
 from app.modules.auth.schemas import (
@@ -35,6 +38,22 @@ def _seconds_between(start: datetime, end: datetime) -> int:
     return int((end - start).total_seconds())
 
 
+# A pass from an earlier sign-in on this phone (D-227): the budget on codes
+# across everyone does not stop a code to its own number. Error reports drop
+# the header (app/core/error_tracking.py).
+KnownDevicePass = Annotated[
+    str | None,
+    Header(
+        alias="Known-Device",
+        description=(
+            "The `device_pass` from this phone's last sign-in, if any. A code "
+            "to its own number is then not held back by the budget across "
+            "every number (503 `codes_resting`); the number's own caps apply"
+        ),
+    ),
+]
+
+
 @router.post(
     "/otp/request",
     status_code=status.HTTP_202_ACCEPTED,
@@ -43,11 +62,20 @@ def _seconds_between(start: datetime, end: datetime) -> int:
     description=(
         "Sends a 6-digit code by SMS or WhatsApp. The response is the same whether "
         "or not the number is registered. Limits: 3 codes per 10 minutes and 10 per "
-        "day per phone, and 3 requests per 10 minutes per IP address."
+        "day per phone, and 3 requests per 10 minutes per IP address; and a budget "
+        "across every number (D-227), which answers 503 `codes_resting` when spent."
     ),
     responses={
         422: problem_doc("The phone number is missing or not a valid Indian mobile"),
         429: problem_doc("Too many codes requested; see the Retry-After header"),
+        503: retry_later_doc(
+            "`codes_resting`, only while the budget refuses (off for now): codes "
+            "are paused for a while for every phone that has not signed in "
+            "before (the budget across all numbers, D-227); a phone that has "
+            "sends its pass in Known-Device and is not paused; or "
+            "`service_busy`: busy right now. Nothing was done; wait the seconds in "
+            "Retry-After"
+        ),
     },
 )
 @rate_limit(OTP_REQUEST_LIMIT)
@@ -55,11 +83,18 @@ def request_code(
     request: Request,
     body: OtpRequestIn,
     background_tasks: BackgroundTasks,
+    known_device_pass: KnownDevicePass = None,
     db: Session = Depends(get_db),
     sender: OtpSender = Depends(get_otp_sender),
     now: datetime = Depends(get_now),
 ) -> OtpRequestAccepted:
-    pending = service.request_otp(db, body.phone, now)
+    pending = service.request_otp(
+        db,
+        body.phone,
+        now,
+        address=client_ip(request),
+        device_pass=known_device_pass,
+    )
     background_tasks.add_task(service.deliver_otp, sender, pending)
     return OtpRequestAccepted(
         expires_in_seconds=_seconds_between(now, pending.expires_at)
@@ -122,6 +157,7 @@ def verify_code(
         account=AccountSummary(
             id=result.account_id, role=result.role, is_new=result.is_new_account
         ),
+        device_pass=known_device.pass_for(body.phone, now),
     )
 
 

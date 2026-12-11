@@ -198,7 +198,7 @@ def send(creator: Creator, phone: str, at=NOW) -> offers.SentOffer:
 
 def code_for(phone: str) -> str:
     with SessionLocal() as session:
-        pending = login.request_otp(session, phone, NOW)
+        pending = login.request_otp(session, phone, NOW, address=None)
         session.commit()
         return pending.code
 
@@ -549,7 +549,7 @@ def test_a_code_waits_for_a_stop_to_its_number_and_is_refused_by_it(world, monke
         results,
         "code",
         lambda session: offers.request_code(
-            session, other.link_token, NOW + timedelta(minutes=1)
+            session, other.link_token, NOW + timedelta(minutes=1), address=None
         ),
     )
     asker.join(timeout=1)
@@ -861,7 +861,7 @@ def test_a_code_after_an_ending_committed_meanwhile_is_refused(
 
     (result,) = run_together(
         lambda session: offers.request_code(
-            session, sent.link_token, NOW + timedelta(minutes=1)
+            session, sent.link_token, NOW + timedelta(minutes=1), address=None
         )
     )
 

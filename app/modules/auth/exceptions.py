@@ -26,6 +26,14 @@ class OtpSendLimitReached(DomainError):
     title = "Too many codes requested for this number. Please try again later"
 
 
+class CodesResting(DomainError):
+    # The budget on codes across everyone (D-227): a refusal of one number
+    # would say nothing, so the answer names no number, network or cap.
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+    code = "codes_resting"
+    title = "We cannot send codes right now. Please try again in a little while"
+
+
 class RoleMismatch(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "role_mismatch"

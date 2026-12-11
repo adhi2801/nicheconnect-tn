@@ -164,7 +164,9 @@ def test_two_accounts_claiming_one_number_at_once_leave_one_waiting(numbers, slo
         assert asked.pending is not None
         claims.append((account_id, asked.pending.code))
     with SessionLocal() as session:
-        new_code = login.request_otp(session, new_phone, CONCURRENCY_NOW).code
+        new_code = login.request_otp(
+            session, new_phone, CONCURRENCY_NOW, address=None
+        ).code
 
     def claim(account_id: uuid.UUID, step_up_code: str) -> Callable[[], str]:
         def work() -> str:
@@ -216,7 +218,9 @@ def test_two_accounts_asking_for_each_others_number_at_once_are_both_refused(
             asked = step_up_service.request_code(
                 session, account, "change_phone", target, CONCURRENCY_NOW
             )
-            target_code = login.request_otp(session, target, CONCURRENCY_NOW).code
+            target_code = login.request_otp(
+                session, target, CONCURRENCY_NOW, address=None
+            ).code
         assert asked.pending is not None
         codes[account_id] = (asked.pending.code, target_code)
 
@@ -286,7 +290,7 @@ def test_a_login_with_the_old_number_as_the_change_is_made_keeps_no_session_on_i
 ):
     change_id, account_id, old_phone, _new = due_change(numbers)
     with SessionLocal() as session:
-        code = login.request_otp(session, old_phone, CONCURRENCY_NOW).code
+        code = login.request_otp(session, old_phone, CONCURRENCY_NOW, address=None).code
 
     # Hold the login open between finding the account and writing its
     # session, and start the job inside that window: without the job's lock
@@ -331,7 +335,7 @@ def test_a_login_with_the_current_number_as_a_lost_number_change_falls_due_cance
         numbers, without_current_number=True
     )
     with SessionLocal() as session:
-        code = login.request_otp(session, old_phone, CONCURRENCY_NOW).code
+        code = login.request_otp(session, old_phone, CONCURRENCY_NOW, address=None).code
 
     # As above: the login holds its number's lock while it writes its session,
     # and the job starts inside that window. Without the job's lock on the

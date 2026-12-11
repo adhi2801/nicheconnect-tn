@@ -246,6 +246,14 @@ class LoginTokens(BaseModel):
         description="Refresh token lifetime in seconds", examples=[2592000]
     )
     account: AccountSummary
+    device_pass: str | None = Field(
+        default=None,
+        description=(
+            "Given by a sign-in at `/auth/otp/verify`: keep it on this phone and "
+            "send it as the `Known-Device` header when asking for a code to the "
+            "same number. Good for 90 days (D-227). Null in every other answer"
+        ),
+    )
 
 
 # A refresh token is secrets.token_urlsafe(32), i.e. 43 URL-safe characters.

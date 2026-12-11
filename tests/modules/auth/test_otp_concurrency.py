@@ -66,7 +66,9 @@ def run_at_once(work: Callable[[Any], Any], count: int) -> list[Any]:
 
 
 def test_simultaneous_requests_never_exceed_the_send_limit(phone):
-    results = run_at_once(lambda session: request_otp(session, phone, FIXED_NOW), THREADS)
+    results = run_at_once(
+        lambda session: request_otp(session, phone, FIXED_NOW, address=None), THREADS
+    )
 
     refused = [r for r in results if isinstance(r, OtpSendLimitReached)]
     unexpected = [
@@ -85,7 +87,7 @@ def test_simultaneous_requests_never_exceed_the_send_limit(phone):
 
 def test_simultaneous_logins_with_one_code_succeed_once(phone):
     with SessionLocal() as session:
-        code = request_otp(session, phone, FIXED_NOW).code
+        code = request_otp(session, phone, FIXED_NOW, address=None).code
 
     results = run_at_once(
         lambda session: verify_otp(session, phone, code, "creator", FIXED_NOW), THREADS

@@ -282,7 +282,7 @@ def _claim(
         db.rollback()
         raise PhoneInUse()
 
-    new_number.consumed_at = now
+    login.spend_code(new_number, now)
     takes_effect_at = now + wait_for(without_current_number)
     values = {
         "new_phone": new_phone,

@@ -35,8 +35,10 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
+from app.core.client_ip import client_ip
 from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
+from app.core.openapi import retry_later_doc
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
@@ -412,6 +414,14 @@ def stop_offers(
         **_LINK_ERRORS,
         409: problem_doc(f"The offer no longer waits: {_ENDED}"),
         429: problem_doc("Too many codes requested; see the Retry-After header"),
+        503: retry_later_doc(
+            "`codes_resting`, only while the budget refuses (off for now): codes "
+            "are paused for everyone for a while (the budget across all numbers, "
+            "D-227); or `service_busy`: busy right now. For "
+            "both, nothing was done; wait the seconds in Retry-After. Or "
+            "`direct_offers_unavailable`: direct offers are off until the notice "
+            "wording exists, with no Retry-After, since no wait ends it"
+        ),
     },
 )
 @rate_limit(CODE_LIMIT)
@@ -423,7 +433,7 @@ def request_offer_code(
     sender: OtpSender = Depends(get_direct_offer_code_sender),
     now: datetime = Depends(get_now),
 ) -> OtpRequestAccepted:
-    asked = offers.request_code(db, offer_token, now)
+    asked = offers.request_code(db, offer_token, now, address=client_ip(request))
     # Nothing is delivered to a number whose account and the creator have
     # blocked each other; the answer is the same either way (item 59).
     if asked.to_deliver is not None:

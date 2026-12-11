@@ -247,7 +247,7 @@ def request_reset(db: Session, phone: str, code: str, now: datetime) -> PasskeyR
     if not with_passkeys:
         db.rollback()
         raise NoPasskeyToReset()
-    challenge.consumed_at = now
+    login.spend_code(challenge, now)
     resets = [_reset_for(db, account, now) for account in with_passkeys]
     db.commit()
     return min(resets, key=lambda reset: reset.takes_effect_at)

@@ -529,7 +529,9 @@ class CodeRequest:
     to_deliver: login.PendingOtp | None
 
 
-def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
+def request_code(
+    db: Session, token: str, now: datetime, *, address: str | None
+) -> CodeRequest:
     """A code to the offer's number, through the login's own code and caps.
 
     The brand's phone is locked first, as login locks it, then the number's
@@ -548,8 +550,9 @@ def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
     the 202, nor its expiry, nor a later 429 tells the creator, who holds
     the link too, that a block exists. Only its delivery is left out.
 
-    Raises DirectOfferNotFound, the ended errors, DirectOfferStopped and
-    OtpSendLimitReached.
+    Raises DirectOfferNotFound, the ended errors, DirectOfferStopped,
+    OtpSendLimitReached and CodesResting (the budget across every number,
+    D-227).
     """
     view = _find_by_token(db, token)
     ensure_on()
@@ -563,7 +566,11 @@ def request_code(db: Session, token: str, now: datetime) -> CodeRequest:
     _lock(db, view.offer, shared=True)
     _ensure_waiting(db, view.offer, now)
     blocked = _number_blocks_creator(db, phone, view.creator.account_id)
-    pending = login.request_otp(db, phone, now)
+    # Counted against the budget whether or not it is delivered: skipping a
+    # blocked number would answer it differently once the budget is spent,
+    # and so reveal the block (item 59). `address` is whoever opened the
+    # link, for the budget's per-network cap (D-227).
+    pending = login.request_otp(db, phone, now, address=address)
     return CodeRequest(
         expires_at=pending.expires_at, to_deliver=None if blocked else pending
     )
@@ -764,7 +771,7 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
         application_id=memo.application_id,
         details={"campaign_title": DIRECT_CAMPAIGN_TITLE},
     )
-    challenge.consumed_at = now
+    login.spend_code(challenge, now)
     result = login.issue_session(db, account, uuid.uuid4(), now)
     db.commit()
     db.refresh(memo)

@@ -14,6 +14,7 @@ from typing import Any, NoReturn, cast
 from sqlalchemy import (
     CursorResult,
     delete,
+    event,
     exists,
     func,
     select,
@@ -21,14 +22,15 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction, object_session
 
-from app.modules.auth import agent_tokens, phone_changes, sides
+from app.modules.auth import agent_tokens, code_budget, known_device, phone_changes, sides
 from app.modules.auth import attribution_service as attribution
 from app.modules.auth import device_service as devices
 from app.modules.auth.attribution_service import Arrival
 from app.modules.auth.exceptions import (
     AccountSuspended,
+    CodesResting,
     InvalidToken,
     OtpInvalid,
     OtpSendLimitReached,
@@ -182,20 +184,40 @@ def seconds_until_send_allowed(db: Session, phone: str, now: datetime) -> int:
     return wait
 
 
-def request_otp(db: Session, phone: str, now: datetime) -> PendingOtp:
+def request_otp(
+    db: Session,
+    phone: str,
+    now: datetime,
+    *,
+    address: str | None,
+    device_pass: str | None = None,
+) -> PendingOtp:
     """Create a one-time code for `phone` and return it for delivery.
 
-    Behaves the same whether or not the phone has an account.
-    Raises OtpSendLimitReached if a per-phone send limit is reached.
+    Behaves the same whether or not the phone has an account. `address` is
+    the caller's, for the budget's per-network cap, or None where no
+    caller's address applies; a `device_pass` made for this number skips
+    the budget's shared caps (code_budget.py, known_device.py).
+    Raises OtpSendLimitReached if a per-phone send limit is reached, and
+    CodesResting if the budget across everyone is (D-227).
     """
     lock_phone(db, phone)
     retry_after = seconds_until_send_allowed(db, phone, now)
     if retry_after > 0:
         db.rollback()
         raise OtpSendLimitReached(headers={"Retry-After": str(retry_after)})
+    # The row's id is chosen here so the budget counts the code under it.
+    challenge_id = uuid.uuid4()
+    if not known_device.holds(phone, device_pass, now):
+        try:
+            code_budget.reserve(phone, address, now, code_id=str(challenge_id))
+        except CodesResting:
+            db.rollback()
+            raise
 
     code = generate_otp_code()
     challenge = OtpChallenge(
+        id=challenge_id,
         phone=phone,
         code_hash=hash_otp_code(code),
         expires_at=now + OTP_TTL,
@@ -335,7 +357,7 @@ def verify_otp(
         # returning login never gets here, so it cannot rewrite it (D-080).
         attribution.record_arrival(db, account, arrival, now)
 
-    challenge.consumed_at = now
+    spend_code(challenge, now)
     # A fresh login starts its own rotation family.
     result = issue_session(db, account, uuid.uuid4(), now, device=device)
     db.commit()
@@ -401,6 +423,44 @@ def check_phone_code(db: Session, phone: str, code: str, now: datetime) -> OtpCh
     if not otp_code_matches(code, challenge.code_hash):
         refuse_phone_code(db, challenge)
     return challenge
+
+
+def spend_code(challenge: OtpChallenge, now: datetime) -> None:
+    """Mark a login code used, once every check after its match has passed.
+
+    Counted as used for the budget's alarm from here and only here, once
+    the session commits, so a right code a later check refuses (and leaves
+    usable) is never counted, and a code counts once however often it is
+    tried (D-227).
+    """
+    challenge.consumed_at = now
+    session = object_session(challenge)
+    if session is not None:
+        spent = session.info.setdefault(_SPENT_CODES, {})
+        spent[str(challenge.id)] = now
+
+
+# Codes spent in a session, counted used once it commits (`spend_code`):
+# never for a sign-in rolled back after its spend (a phone change refused
+# as PhoneInUse), and after the phone lock is let go, so counting a use
+# never holds it.
+_SPENT_CODES = "auth.codes_spent"
+
+
+@event.listens_for(Session, "after_commit")
+def _count_spent_codes(session: Session) -> None:
+    for code_id, spent_at in session.info.pop(_SPENT_CODES, {}).items():
+        code_budget.note_used(code_id, spent_at)
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _forget_spent_codes(session: Session, transaction: SessionTransaction) -> None:
+    """Forget what the outermost transaction spent once it ends, by commit
+    (already counted), rollback or close; a savepoint ending forgets
+    nothing. No path that spends a code opens a savepoint (`begin_nested`):
+    a test holds that, since a savepoint released would count early."""
+    if transaction.parent is None:
+        session.info.pop(_SPENT_CODES, None)
 
 
 def refuse_phone_code(db: Session, challenge: OtpChallenge) -> NoReturn:

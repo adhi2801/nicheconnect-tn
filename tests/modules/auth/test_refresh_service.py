@@ -22,7 +22,7 @@ LATER = FIXED_NOW + timedelta(minutes=5)
 def log_in(db, role: str = "creator"):
     """A fresh login, returning its LoginResult."""
     phone = fake_phone()
-    pending = request_otp(db, phone, FIXED_NOW)
+    pending = request_otp(db, phone, FIXED_NOW, address=None)
     return verify_otp(db, phone, pending.code, role, FIXED_NOW)
 
 
@@ -225,10 +225,16 @@ def owners_two_logins(db):
     """The same account logged in twice, on day 0: (first, second)."""
     phone = fake_phone()
     first = verify_otp(
-        db, phone, request_otp(db, phone, FIXED_NOW).code, "creator", FIXED_NOW
+        db,
+        phone,
+        request_otp(db, phone, FIXED_NOW, address=None).code,
+        "creator",
+        FIXED_NOW,
     )
     later = FIXED_NOW + timedelta(minutes=1)
-    second = verify_otp(db, phone, request_otp(db, phone, later).code, "creator", later)
+    second = verify_otp(
+        db, phone, request_otp(db, phone, later, address=None).code, "creator", later
+    )
     return first, second
 
 
@@ -324,7 +330,7 @@ def test_a_phone_change_cancelled_by_a_login_with_the_number_holds_nothing(db):
     phone = db.get_one(Account, owner.account_id).phone
     at = requested + timedelta(hours=1)
     verify_otp(
-        db, phone, request_otp(db, phone, at).code, "creator", at
+        db, phone, request_otp(db, phone, at, address=None).code, "creator", at
     )  # the number logs in
 
     with pytest.raises(InvalidToken):

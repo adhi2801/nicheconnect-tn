@@ -843,7 +843,7 @@ export interface paths {
         put?: never;
         /**
          * Send a one-time login code to a phone
-         * @description Sends a 6-digit code by SMS or WhatsApp. The response is the same whether or not the number is registered. Limits: 3 codes per 10 minutes and 10 per day per phone, and 3 requests per 10 minutes per IP address.
+         * @description Sends a 6-digit code by SMS or WhatsApp. The response is the same whether or not the number is registered. Limits: 3 codes per 10 minutes and 10 per day per phone, and 3 requests per 10 minutes per IP address; and a budget across every number (D-227), which answers 503 `codes_resting` when spent.
          */
         post: operations["request_code_api_v1_auth_otp_request_post"];
         delete?: never;
@@ -7253,6 +7253,11 @@ export interface components {
              */
             deal_memo_id: string;
             /**
+             * Device Pass
+             * @description Given by a sign-in at `/auth/otp/verify`: keep it on this phone and send it as the `Known-Device` header when asking for a code to the same number. Good for 90 days (D-227). Null in every other answer
+             */
+            device_pass?: string | null;
+            /**
              * Expires In
              * @description Access token lifetime in seconds
              * @example 900
@@ -8442,6 +8447,11 @@ export interface components {
             /** Access Token */
             access_token: string;
             account: components["schemas"]["AccountSummary"];
+            /**
+             * Device Pass
+             * @description Given by a sign-in at `/auth/otp/verify`: keep it on this phone and send it as the `Known-Device` header when asking for a code to the same number. Good for 90 days (D-227). Null in every other answer
+             */
+            device_pass?: string | null;
             /**
              * Expires In
              * @description Access token lifetime in seconds
@@ -15639,14 +15649,15 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description `direct_offers_unavailable`: direct offers are off until the notice wording exists */
+            /** @description `codes_resting`, only while the budget refuses (off for now): codes are paused for everyone for a while (the budget across all numbers, D-227); or `service_busy`: busy right now. For both, nothing was done; wait the seconds in Retry-After. Or `direct_offers_unavailable`: direct offers are off until the notice wording exists, with no Retry-After, since no wait ends it */
             503: {
                 headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProblemDetails"];
-                    "application/problem+json": unknown;
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -15841,7 +15852,10 @@ export interface operations {
     request_code_api_v1_auth_otp_request_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The `device_pass` from this phone's last sign-in, if any. A code to its own number is then not held back by the budget across every number (503 `codes_resting`); the number's own caps apply */
+                "Known-Device"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15889,7 +15903,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            /** @description `codes_resting`, only while the budget refuses (off for now): codes are paused for a while for every phone that has not signed in before (the budget across all numbers, D-227); a phone that has sends its pass in Known-Device and is not paused; or `service_busy`: busy right now. Nothing was done; wait the seconds in Retry-After */
             503: {
                 headers: {
                     /** @description Seconds to wait before trying again */

@@ -388,7 +388,7 @@ def test_a_lost_phone_resets_both_sides_passkeys(db, clock, both):
             )
         )
     db.commit()
-    pending = request_otp(db, phone, clock.now)
+    pending = request_otp(db, phone, clock.now, address=None)
 
     passkey_service.request_reset(db, phone, pending.code, clock.now)
 
