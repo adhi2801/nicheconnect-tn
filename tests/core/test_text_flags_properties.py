@@ -107,3 +107,178 @@ def test_text_with_no_contact_detail_passes_through_unchanged(text):
     still matches and nothing is embedded again for no reason."""
     assume(contact(text) == [])
     assert without_contact_details(text) == text
+
+
+# --- wider shapes (D-228) ---------------------------------------------------
+
+# The same ten digits as drawn on other keyboards: full-width, Tamil and
+# Devanagari. A number is typed on one keyboard, so one script per number.
+SCRIPTS = {
+    "ascii": "0123456789",
+    "full_width": "".join(chr(0xFF10 + d) for d in range(10)),
+    "tamil": "".join(chr(0x0BE6 + d) for d in range(10)),
+    "devanagari": "".join(chr(0x0966 + d) for d in range(10)),
+    # Tamil Nadu's neighbours and beyond: every script's digits count
+    # (review of 12 December 2026, finding 2).
+    "malayalam": "".join(chr(0x0D66 + d) for d in range(10)),
+    "telugu": "".join(chr(0x0C66 + d) for d in range(10)),
+    "kannada": "".join(chr(0x0CE6 + d) for d in range(10)),
+    "bengali": "".join(chr(0x09E6 + d) for d in range(10)),
+    "gujarati": "".join(chr(0x0AE6 + d) for d in range(10)),
+    "arabic_indic": "".join(chr(0x0660 + d) for d in range(10)),
+}
+tight = st.sampled_from(["", "", "", " ", "-", "."])
+padding = st.sampled_from(
+    [
+        "",
+        " ",
+        "  ",
+        " - ",
+        "-",
+        "\u2013",
+        " \u2014 ",
+        ", ",
+        ",",
+        ".",
+        "\u00a0",
+        ") (",
+        ")",
+        # Invisible format characters (review of 12 December 2026, finding 3).
+        "\u200b",
+        "\u200d",
+        "\u2060",
+        "\ufeff",
+        "\u00ad",
+    ]
+)
+
+
+def ascii_digits(text: str) -> str:
+    """Every digit in `text`, in any of the scripts above, as ASCII."""
+    return "".join(
+        str(SCRIPTS[script].index(ch))
+        for ch in text
+        for script in SCRIPTS
+        if ch in SCRIPTS[script]
+    )
+
+
+@st.composite
+def widely_written_mobiles(draw) -> tuple[str, str]:
+    """A mobile with any padding between its halves, any prefix, in any
+    script; and its ten digits in ASCII."""
+    digits = draw(st.from_regex(r"\A[6-9][0-9]{9}\Z"))
+    script = SCRIPTS[draw(st.sampled_from(sorted(SCRIPTS)))]
+    drawn = [script[int(d)] for d in digits]
+
+    def half(part: list[str]) -> str:
+        return "".join(d + (draw(tight) if i < 4 else "") for i, d in enumerate(part))
+
+    prefix = draw(st.sampled_from(["", "+91 ", "+91 (", "(+91) ", "0091 ", "91", "0"]))
+    return prefix + half(drawn[:5]) + draw(padding) + half(drawn[5:]), digits
+
+
+@given(before=words, mobile=widely_written_mobiles(), after=words)
+def test_a_mobile_written_any_wider_way_is_flagged_and_cut(before, mobile, after):
+    number, digits = mobile
+    text = f"{before} {number} {after}"
+    cut = without_contact_details(text)
+
+    assert "phone_number" in contact(text)
+    assert contact(cut) == []
+    assert digits not in ascii_digits(cut)
+    assert before.strip() in cut
+    assert after.strip() in cut
+
+
+@st.composite
+def written_landlines(draw) -> tuple[str, str]:
+    """An Indian landline, its trunk code two to four digits, code and
+    number ten together; and those ten digits."""
+    code_length = draw(st.sampled_from([2, 3, 4]))
+    code = draw(st.from_regex(rf"\A[1-8][0-9]{{{code_length - 1}}}\Z"))
+    number = draw(st.from_regex(rf"\A[2-9][0-9]{{{9 - code_length}}}\Z"))
+    gap = draw(st.sampled_from(["", " ", "-", " - ", ") "]))
+    prefix = draw(st.sampled_from(["0", "(0", "+91 ", "0091-"]))
+    if gap == ") " and not prefix.startswith("("):
+        gap = " "
+    middle = draw(st.integers(0, len(number) - 1))
+    spaced = number[:middle] + draw(st.sampled_from(["", " ", "-"])) + number[middle:]
+    if middle == 0:
+        spaced = number
+    return prefix + code + gap + spaced, code + number
+
+
+@given(before=words, landline=written_landlines(), after=words)
+def test_a_landline_written_any_common_way_is_flagged_and_cut(before, landline, after):
+    number, digits = landline
+    text = f"{before} {number} {after}"
+    cut = without_contact_details(text)
+
+    assert "phone_number" in contact(text)
+    assert contact(cut) == []
+    assert digits not in ascii_digits(cut)
+    assert before.strip() in cut
+    assert after.strip() in cut
+
+
+bank_codes = st.from_regex(r"\A[A-Z]{4}0[A-Z0-9]{6}\Z") | st.from_regex(
+    r"\A[A-Z]{5}[0-9]{4}[A-Z]\Z"
+)
+
+
+@given(before=words, code=bank_codes, after=words)
+def test_an_ifsc_or_a_pan_inside_any_sentence_is_flagged_and_cut(before, code, after):
+    text = f"{before} {code} {after}"
+    cut = without_contact_details(text)
+
+    assert "bank_details" in contact(text)
+    assert code not in cut
+    assert contact(cut) == []
+    assert before.strip() in cut
+    assert after.strip() in cut
+
+
+# Everything the wider shapes are made of: digits in four scripts, a
+# full-width @ and dot, brackets, dashes, a no-break space, a Tamil letter
+# and sign. Not the letters of any handle word ("ig", "yt", "insta"), which
+# are cut though never flagged.
+richer = st.text(
+    alphabet=st.sampled_from(
+        "abcxyzABC 0123456789@.-_:/+,()[]\u2013\u00a0\uff10\uff19\uff20\uff0e\u0be6\u0bef\u0966\u096fகு"
+        "\u0d66\u0c6f\u200b\u00ad"
+    ),
+    max_size=40,
+)
+
+
+@given(richer)
+def test_clean_text_in_any_script_passes_through_byte_for_byte(text):
+    """The cut is found in the folded copy but made in the text as written,
+    so text with nothing flagged keeps every character it had."""
+    assume(contact(text) == [])
+    assert without_contact_details(text) == text
+
+
+@given(richer)
+def test_a_second_cut_of_richer_text_changes_nothing(text):
+    once = without_contact_details(text)
+    assert without_contact_details(once) == once
+    assert contact(once) == []
+
+
+@given(
+    before=words,
+    mobile=widely_written_mobiles(),
+    at=st.sampled_from(["@ybl", "@okaxis", "@gmail.com"]),
+    after=words,
+)
+def test_every_digit_of_a_number_touching_an_address_is_cut(before, mobile, at, after):
+    """Nothing flagged is left half in the index: a cut that takes only the
+    half of a number touching an @ leaves digits no longer flagged, which
+    "nothing flagged survives" cannot see (review of 12 December 2026,
+    finding 4)."""
+    written, _ = mobile
+    cut = without_contact_details(f"{before} {written}{at} {after}")
+
+    assert ascii_digits(cut) == ""

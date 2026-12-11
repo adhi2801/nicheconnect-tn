@@ -88,6 +88,25 @@ def test_a_pitch_with_a_phone_number_is_flagged_but_not_a_price(client, db, cloc
     assert flags(body) == [("pitch", "phone_number")]
 
 
+def test_a_pitch_with_bank_details_or_a_spaced_number_is_flagged(client, db, clock):
+    """The wider shapes of D-228 reach the API, `bank_details` among them,
+    and a GSTIN, a business's public tax number, does not."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    campaign_id = open_campaign(client, brand)
+
+    body = client.post(
+        f"{CAMPAIGNS_URL}/{campaign_id}/applications",
+        json={
+            "pitch": "GSTIN 33ABCDE1234F1Z5. Call 98765 - 43210, or pay to "
+            "A/c 12345678901, IFSC SBIN0001234.",
+            "quoted_amount_paise": 500_000,
+        },
+        headers=creator.headers,
+    ).json()
+
+    assert flags(body) == [("pitch", "phone_number"), ("pitch", "bank_details")]
+
+
 def test_contact_details_stop_being_a_warning_once_the_deal_is_agreed(client, db, clock):
     brand, creator = brand_user(db, clock), creator_user(db, clock)
     campaign_id = open_campaign(client, brand)

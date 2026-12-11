@@ -202,6 +202,42 @@ def test_contact_details_typed_into_a_campaign_never_reach_the_text():
     assert "Three reels." in text
 
 
+def test_the_wider_shapes_typed_into_a_bio_never_reach_the_text():
+    """D-228: a landline, bank details, digits from another keyboard, an
+    address with a Tamil word joined on, a number spelled out and a social
+    handle are cut; the words around them, and a GSTIN, are kept as typed."""
+    creator = creator_carrying_every_private_value()
+    creator.bio = (
+        "Street food across Tamil Nadu. Office 0452-2345678, mobile 98765 - 43210, "
+        "௯௮௭௬௫௪௩௨௧௦, "
+        "pay priya@okaxisக்கு, mail priya [at] gmail [dot] com, "
+        "A/c 12345678901 IFSC SBIN0001234 PAN ABCDE1234F, "
+        "call nine eight seven six five four three two one zero, "
+        "insta @priya_eats, youtube.com/@priya. GSTIN 33ABCDE1234F1Z5."
+    )
+
+    text = creator_text(creator)
+
+    for detail in (
+        "2345678",
+        "43210",
+        "௯௮௭",
+        "okaxis",
+        "gmail",
+        "12345678901",
+        "SBIN0001234",
+        "ABCDE1234F,",
+        "nine eight",
+        "priya_eats",
+        "youtube",
+    ):
+        assert detail not in text
+    assert flags_in(text, money=False, contact=True) == []
+    assert "Street food across Tamil Nadu." in text
+    assert "GSTIN 33ABCDE1234F1Z5." in text
+    assert "க்கு" in text
+
+
 def test_a_field_that_was_only_a_contact_detail_is_left_out():
     creator = creator_carrying_every_private_value()
     creator.bio = "  98765 43210  "

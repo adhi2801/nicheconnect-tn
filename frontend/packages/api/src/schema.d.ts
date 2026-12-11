@@ -8252,10 +8252,10 @@ export interface components {
             field: string;
             /**
              * Flag
-             * @description asks_for_money: someone is asked to pay a fee or deposit, which never happens here; phone_number, email, upi_id, messaging_link: contact details before a deal is agreed. Clients must tolerate new values
+             * @description asks_for_money: someone is asked to pay a fee or deposit, which never happens here; phone_number, email, upi_id, messaging_link, bank_details (a bank account number, an IFSC code or a PAN): contact details before a deal is agreed. Clients must tolerate new values
              * @enum {string}
              */
-            flag: "asks_for_money" | "phone_number" | "email" | "upi_id" | "messaging_link";
+            flag: "asks_for_money" | "phone_number" | "email" | "upi_id" | "messaging_link" | "bank_details";
         };
         /**
          * FounderNumbersRead

@@ -11,8 +11,8 @@ feature most requests never touch.
 **Nothing here decides what to embed.** `embedding_input.py` does, and it is
 where constraint 2 is enforced. This module would happily embed a phone
 number; the reason it never sees one is that the other module refuses to
-declare a private field and cuts contact details out of the values it builds
-from (D-221).
+declare a private field and cuts contact and bank details out of the values
+it builds from (D-221, D-228).
 
 **Not on the request path.** `CLAUDE.md` section 3 says an external call never
 blocks a request. Callers embed on write, or in a batch, never inside a read

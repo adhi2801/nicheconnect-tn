@@ -15,11 +15,13 @@ into it:
    out. A new column on `creator` or `campaign` fails the test in
    `tests/modules/matching/test_embedding_input_model.py` until somebody
    decides which it is. It fails closed: silence is not consent.
-3. **Contact details are cut out of the values themselves**: a phone number,
-   an email, a UPI ID or a messaging link typed into a bio or a campaign's
-   description (`app/core/text_flags.without_contact_details`). The first
-   two looked only at names, so until 10 December 2026 such a value reached
-   the index (D-221).
+3. **Contact details are cut out of the values themselves**: a phone number
+   (a landline or a spelled-out mobile too), an email, a UPI ID, a messaging
+   link, bank details or an Instagram or YouTube handle typed into a bio or
+   a campaign's description, however its digits are drawn
+   (`app/core/text_flags.without_contact_details`). The first two looked
+   only at names, so until 10 December 2026 such a value reached the index
+   (D-221, widened by D-228).
 
 Nothing here embeds anything. It builds the string an embedding would be made
 from, so that string can be tested on its own, before any model or extension
