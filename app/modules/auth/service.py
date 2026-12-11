@@ -235,11 +235,18 @@ def forget_old_codes_of_unheld_numbers(db: Session, now: datetime, *, limit: int
         .order_by(OtpChallenge.created_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
-        .scalar_subquery()
+        # Chosen once (D-226): as a plain `IN (subquery)`, Postgres may plan
+        # a nested-loop semi join that runs the subquery again per row it
+        # scans; each run passes over rows this statement already deleted
+        # and takes the next oldest, so one run deleted past its limit
+        # (1,001 of 1,000 on CI, 10 December 2026). A materialized CTE runs
+        # once.
+        .cte("old_codes")
+        .prefix_with("MATERIALIZED")
     )
     deleted = cast(
         "CursorResult[Any]",
-        db.execute(delete(OtpChallenge).where(OtpChallenge.id.in_(old))),
+        db.execute(delete(OtpChallenge).where(OtpChallenge.id.in_(select(old.c.id)))),
     ).rowcount
     return deleted
 

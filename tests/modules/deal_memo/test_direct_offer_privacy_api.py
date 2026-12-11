@@ -12,14 +12,16 @@ older than 24 hours (D-207, "purge after 24 h"), however its offers ended
 and whether or not another still waits (its addendum of 3 December 2026).
 """
 
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, text
 
 from app.core.rate_limit import limiter
 from app.main import app
+from app.modules.auth import service as login
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
@@ -423,6 +425,63 @@ def test_each_run_deletes_at_most_a_batch_of_codes_oldest_first(db):
     assert left == [phones[-1]]
     assert second == 1
     assert codes_for(db, phones[-1]) == 0
+
+
+# Planner switches that leave Postgres only a nested-loop semi join that
+# runs the IN subquery again for every row it scans (D-226).
+NESTED_LOOP_ONLY = (
+    "enable_hashjoin",
+    "enable_mergejoin",
+    "enable_material",
+    "enable_hashagg",
+    "enable_sort",
+    "enable_seqscan",
+)
+
+
+def old_codes_in_age_order(db, count: int) -> list[str]:
+    """`count` login codes past every window, for numbers no account holds,
+    inserted oldest first with ids that rise with age (the smallest ids
+    there are), so a scan by heap or by primary key meets them oldest
+    first; the numbers, oldest first."""
+    phones = [fake_phone() for _ in range(count)]
+    db.execute(
+        insert(OtpChallenge),
+        [
+            {
+                "id": uuid.UUID(int=n + 1),
+                "phone": phone,
+                "code_hash": "0" * 64,
+                "expires_at": LONG_AGO + timedelta(seconds=n) + OTP_TTL,
+                "created_at": LONG_AGO + timedelta(seconds=n),
+                "updated_at": LONG_AGO + timedelta(seconds=n),
+            }
+            for n, phone in enumerate(phones)
+        ],
+    )
+    return phones
+
+
+@pytest.mark.parametrize("limit", [1, 3, 7])
+def test_a_run_never_deletes_past_its_limit_whatever_plan_postgres_picks(db, limit):
+    """D-226: the rows are chosen once. Planned as a nested-loop semi join,
+    a plain `IN (subquery ... LIMIT ... FOR UPDATE SKIP LOCKED)` is run
+    again for each row scanned; each run passes over the rows this
+    statement has already deleted and takes the next oldest, so one run
+    deleted past its limit (1,001 of 1,000 on CI, 10 December 2026). The
+    switches push Postgres to that plan, and the rows are met oldest first,
+    so without the fix every one of the `limit + 5` codes is deleted, at
+    every limit, on every run."""
+    phones = old_codes_in_age_order(db, limit + 5)
+    for planner_switch in NESTED_LOOP_ONLY:
+        db.execute(text(f"SET LOCAL {planner_switch} = off"))
+
+    deleted = login.forget_old_codes_of_unheld_numbers(
+        db, LONG_AGO + CODES_COUNTED_FOR + timedelta(hours=1), limit=limit
+    )
+
+    assert deleted == limit
+    assert [codes_for(db, phone) for phone in phones] == [0] * limit + [1] * 5
 
 
 def test_a_code_exactly_24_hours_old_is_deleted_and_one_a_moment_younger_kept(db):
