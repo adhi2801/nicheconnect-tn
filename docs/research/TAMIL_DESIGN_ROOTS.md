@@ -86,6 +86,8 @@ The cultural and historical roots Colyv's look is built from, each with its sour
 
 ## 7. Colour: names from daily life, meaning from the threshold
 
+**Since 13 December 2026 (D-224):** in the signed-in product the Heritage look's colours stand where they depart from this section or section 5; only colour gives way, and every other root here holds.
+
 **What the sources say.**
 - **Kanchipuram silk** shades are named from daily life (chilli, sindoor, tomato, hibiscus), with high-contrast borders; lac red is the wedding favourite in Tamil Nadu. ([RMKV: the colours of Kanchipuram](https://rmkv.com/blogs/posts/the-colours-of-kanchipuram))
 - **Red ochre (kaavi)** marks thresholds and selected surfaces in Tamil Nadu; temples' red and white stripes have popular readings (life, the union of the two) that are symbolic, not scriptural. White and yellow carry purity and prosperity; red, auspiciousness. ([Dharma Renaissance: why red matters](https://blog.dharma-renaissance.org/temples/why-red-matters-in-hindu-temples-meaning-and-ritual-use/); [Astro Ulagam](https://astroulagam.com.my/lifestyle/ever-wondered-why-walls-hindu-temples-are-painted-red-and-white-colour-275361))

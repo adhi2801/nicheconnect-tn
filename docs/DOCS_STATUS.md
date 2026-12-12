@@ -52,7 +52,7 @@
 | `docs/PLAYBOOK_GAPS.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/POSTMORTEM_TEMPLATE.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/PRODUCT_BACKLOG.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
-| `docs/PROPOSAL_BUILD_WEBSITE_FROM_FIGMA.md` | living | not yet | | options 1A and 3A approved by both founders (D-223, D-225; Adhi in his own session 12 December 2026); 2A held as D-224 for Erode Harish's yes to Adhi's conditions; not yet read by an independent review |
+| `docs/PROPOSAL_BUILD_WEBSITE_FROM_FIGMA.md` | living | not yet | | options 1A and 3A approved by both founders (D-223, D-225; Adhi in his own session 12 December 2026); 2A decided as D-224 (13 December 2026, Erode Harish's yes relayed); not yet read by an independent review |
 | `docs/PROPOSAL_FIGMA_DESIGN.md` | living | not yet | | proposed 5 December 2026; approved as D-216 on 7 December 2026 (option A, both founders); not yet read against the code by an independent review |
 | `docs/PROPOSAL_FRONTEND_API_REQUESTS.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
 | `docs/PROPOSAL_FRONTEND_ARCHITECTURE.md` | living | not yet | | no 'Checked against the code on <date>' line up top; not yet read against the code |
