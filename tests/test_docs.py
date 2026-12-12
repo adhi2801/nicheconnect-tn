@@ -37,6 +37,14 @@ PROPOSED = {
         "Three platforms (website, Android, iOS), each serving brands and "
         "creators: Adhi's direction of 22 September 2026, awaiting Erode Harish"
     ),
+    "224": (
+        "The Heritage look as the working look (option 2A of "
+        "docs/PROPOSAL_BUILD_WEBSITE_FROM_FIGMA.md): Erode Harish's yes of 11 "
+        "December 2026; Adhi's yes of 12 December 2026 carries conditions (the "
+        "Tamil design roots kept in every screen beside the Heritage colours, "
+        "the landing page stays as built), "
+        "awaiting Erode Harish's yes to them"
+    ),
 }
 
 DECISION = re.compile(r"\bD-(\d{3})\b")

@@ -151,7 +151,7 @@ Measured, never estimated (`CLAUDE.md` section 7). **Field data** (real users) i
 ## 8. Design system
 
 - **One token source** in the W3C Design Tokens format (first stable version, 2025.10), feeding the website, both apps and the design tool. Colour, type, spacing, radii, elevation and motion are tokens; a raw value in a component fails lint.
-- **Light and dark themes**, both meeting section 6's contrast, from the same tokens.
+- **Light and dark themes**, both meeting section 6's contrast, from the same tokens. For the pilot, light only (D-225): the dark theme stays in the tokens and is designed and shown after the pilot.
 - **Native where it counts**: Expo UI renders real SwiftUI and Jetpack Compose controls, so iPhone feels like iPhone (Liquid Glass) and Android like Android (Material 3 Expressive). Brand comes from tokens, not from fighting the platform.
 - **Every component is documented with every state** (default, pressed, focused, disabled, loading, error) in a component catalogue, and **visual regression tests** catch an unintended change to any of them.
 - No one-off styles in screens. A missing component is added to the system first (`docs/standards/ux.md` section 4).
@@ -273,7 +273,7 @@ Coverage floor: **90% of the shared core**, measured, never estimated; a high nu
 
 ## 14. Definition of done, for a screen
 
-- [ ] Designed in all five states (section 5), at 360 px and at desktop width, light and dark
+- [ ] Designed in all five states (section 5), at 360 px and at desktop width, in light (dark is added after the pilot from the same tokens, D-225)
 - [ ] Every visual choice traced to a root, and judged better than its named reference and the prototypes (section 8a); any 3D within its budget (section 8b)
 - [ ] Every string in the catalogue; pseudo-locale and banned-words checks pass
 - [ ] Accessibility: automated checks pass, keyboard and screen reader work, 200% text works
