@@ -148,6 +148,12 @@ class Settings(BaseSettings):
     max_in_flight_requests: int = Field(default=12, ge=1, le=100)
     # How long a request may wait for one of those places before the 503.
     busy_queue_ms: int = Field(default=1000, ge=0, le=10_000)
+    # How long a request's body may take to arrive whole, and the longest
+    # pause between two of its pieces, before a 408 (D-229). Every body we
+    # take is JSON or a small form of a few kilobytes; a full 1 MiB body
+    # needs about 100 KB/s to arrive within 10 s (D-229 point 4).
+    body_read_seconds: float = Field(default=10, ge=1, le=60)
+    body_gap_seconds: float = Field(default=5, ge=0.5, le=60)
     redis_url: str
     # Addresses or ranges we accept X-Forwarded-For from, comma separated
     # (e.g. "10.0.0.0/8,172.16.0.0/12"). Empty means trust nothing, which is
@@ -575,6 +581,13 @@ class Settings(BaseSettings):
             and self.environment not in PLAIN_HTTP_ENVIRONMENTS
         ):
             raise ValueError("TRACES_ENDPOINT must use https:// outside local and test")
+        return self
+
+    @model_validator(mode="after")
+    def a_pause_fits_the_whole_read(self) -> Settings:
+        """A pause longer than the whole read would never be reached."""
+        if self.body_gap_seconds > self.body_read_seconds:
+            raise ValueError("BODY_GAP_SECONDS must not be above BODY_READ_SECONDS")
         return self
 
     @model_validator(mode="after")

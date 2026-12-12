@@ -204,6 +204,7 @@ One shape for every non-2xx answer, RFC 9457 Problem Details:
   - a request finding no place within `BUSY_QUEUE_MS` gets 503 `service_busy` with `Retry-After`, as does one waiting longer than `DB_POOL_TIMEOUT_SECONDS` for a connection;
   - health checks are never held back;
   - **enforced** at startup (a cap that could use every connection stops the app), by `tests/core/test_load_shedding.py`, and by `scripts/load_test.py --overload`.
+- **A body is read whole before a request takes a place** (D-229, the outsider review's CO6): `app/core/body_deadline.py`, outside the load shedder, so a body still arriving holds a waiting connection, never one of the places. It must arrive within `BODY_READ_SECONDS` (10) with no pause over `BODY_GAP_SECONDS` (5), or the answer is 408 `body_too_slow` and the connection is closed. **Enforced by** `tests/core/test_body_deadline.py`, which runs the attack against a real server: slow senders outnumbering the places, and an ordinary request still answered at once.
 
 ## 7. Background jobs
 
@@ -254,6 +255,8 @@ One shape for every non-2xx answer, RFC 9457 Problem Details:
 | Gap | Risk | Acting on it |
 |---|---|---|
 | **28 of 60 settings not passed by infra** (recounted 20 November 2026 against `infra/modules/app/compute.tf`), among them `TRACES_ENDPOINT`, `DB_POOL_SIZE`, `MAX_IN_FLIGHT_REQUESTS`, `BUSY_QUEUE_MS`, `PASSKEY_RP_ID` and `PASSKEY_ORIGINS`. The rule said "infra passes every one" until 14 October. The seven `RETENTION_*` periods are among the 28 but are not infra's gap: they stay unset by design until the validation pack gives each period (`legal.md` section 3.1) | Production cannot turn tracing or passkeys on, or tune capacity, without an infra change | Items 88 and 89; passing them is an infrastructure decision |
+| **`scripts/load_test.py --overload` fails on its own traffic** (found 13 December 2026, `docs/PERFORMANCE.md`) | Every simulated person comes from one address, so the public `GET /creators/by-handle/{handle}` answers 429 to some, which the script counts as a failure: the check section 6 names cannot pass as written, on `main` as well | One anonymous person per address in the script, or that route's 429 counted as expected; a change of its own |
+| **A slow reader holds a place** (D-229 point 4): the body deadline covers a request arriving slowly, not an answer read slowly | A client that reads the answer a byte at a time holds its place while the answer is written; small JSON answers fit the socket buffer, so the risk is a large list | A write deadline on the answer, or uvicorn's `--limit-concurrency`, proposed with the infrastructure cap on connections (item 151's owed part) |
 | **Error `type` URLs are on `nicheconnect.in`**, a domain we do not own | A public contract pointing at someone else's domain | Item 4: the name and the domain decide it, before any client exists |
 | **The list of proofs on a deal has no cap** | Tiny in practice; unbounded in principle | Cap resubmissions, or paginate, when proof volume says so |
 | **The deal domain still imports across itself** | Changes there ripple further than they should | Item 96 |

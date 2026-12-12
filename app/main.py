@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.core import cors, jobs, openapi
+from app.core.body_deadline import BodyDeadlineMiddleware
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings
 from app.core.error_tracking import init_error_tracking
@@ -156,6 +157,16 @@ app.add_middleware(
     LoadSheddingMiddleware,
     max_in_flight=settings.max_in_flight_requests,
     queue_ms=settings.busy_queue_ms,
+)
+# Outside the load shedder, so a body still arriving holds a waiting
+# connection, never one of its places: a slow sender used to hold a place
+# for as long as it liked, and a few of them made everyone "busy" (D-229).
+# Inside the error, CORS, request-ID and security layers, so its 408
+# carries all of them.
+app.add_middleware(
+    BodyDeadlineMiddleware,
+    read_seconds=settings.body_read_seconds,
+    gap_seconds=settings.body_gap_seconds,
 )
 # Outside the rate limiter and the body limit, so a crash in either (Redis
 # down, say) still becomes our usual 500, not a bare one (D-045).

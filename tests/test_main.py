@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.cors import CORSMiddleware
 
+from app.core.body_deadline import BodyDeadlineMiddleware
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.load_shedding import LoadSheddingMiddleware
 from app.core.request_id import RequestIdMiddleware
@@ -51,6 +52,7 @@ def test_the_layers_wrap_in_the_intended_order():
         RequestIdMiddleware,
         CORSMiddleware,
         UnexpectedErrorMiddleware,
+        BodyDeadlineMiddleware,
         LoadSheddingMiddleware,
         SlowAPIMiddleware,
         BodyLimitMiddleware,
@@ -125,6 +127,13 @@ def test_every_kind_of_answer_reaches_the_dashboard_readably():
             )),
             "crash": seen(client.get("/test-only/crash", headers=origin)),
         }
+        # A body that took too long (D-229): a clock past every limit.
+        from app.core import body_deadline
+        real_clock = body_deadline._clock
+        late = iter(range(0, 10**6, 100))
+        body_deadline._clock = lambda: next(late)
+        results["too_slow"] = seen(client.post("/healthz", json={}, headers=origin))
+        body_deadline._clock = real_clock
         for _ in range(60):
             client.get("/healthz", headers=origin)
         results["rate_limited"] = seen(client.get("/healthz", headers=origin))
@@ -138,6 +147,7 @@ def test_every_kind_of_answer_reaches_the_dashboard_readably():
         "preflight": 200,
         "too_large": 413,
         "crash": 500,
+        "too_slow": 408,
         "rate_limited": 429,
     }
     for kind, status in expected_status.items():

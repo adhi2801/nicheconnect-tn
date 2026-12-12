@@ -65,6 +65,18 @@ SERVICE_BUSY_PROBLEM = {
     },
 }
 
+SLOW_BODY_PROBLEM = {
+    "description": (
+        "The request took too long to arrive: nothing was done, and the "
+        "connection is closed. Send the same request again on a new one "
+        "(code `body_too_slow`). A client still sending when the time runs "
+        "out may see the connection dropped instead of this answer"
+    ),
+    "content": {
+        PROBLEM_CONTENT_TYPE: {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}
+    },
+}
+
 
 def retry_later_doc(description: str) -> dict[str, Any]:
     """A route's own 503, with Retry-After documented as `service_busy`'s is.
@@ -135,13 +147,34 @@ def document_service_busy(spec: dict[str, Any]) -> dict[str, Any]:
     return spec
 
 
+def document_slow_body(spec: dict[str, Any]) -> dict[str, Any]:
+    """Document the 408 any operation can answer when its request arrives
+    too slowly.
+
+    Every request is read whole, against a clock, before a route runs
+    (app/core/body_deadline.py, D-229), so every operation can answer it, and
+    a client generated from this document needs a branch for it. Never
+    replaces a 408 a route documented for its own reason.
+    """
+    for item in spec.get("paths", {}).values():
+        for method, operation in item.items():
+            if method.lower() not in OPERATION_METHODS:
+                continue
+            operation.setdefault("responses", {}).setdefault("408", SLOW_BODY_PROBLEM)
+    return spec
+
+
 def install(app: FastAPI) -> None:
     """Make `app.openapi()` return the corrected document."""
     generate: Callable[[], dict[str, Any]] = app.openapi
 
     def openapi() -> dict[str, Any]:
-        return document_service_busy(
-            document_unreadable_body(document_validation_errors_as_problems(generate()))
+        return document_slow_body(
+            document_service_busy(
+                document_unreadable_body(
+                    document_validation_errors_as_problems(generate())
+                )
+            )
         )
 
     # FastAPI's documented way to customise the document is to replace this

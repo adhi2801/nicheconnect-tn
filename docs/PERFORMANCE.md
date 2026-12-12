@@ -7,7 +7,7 @@ is where they live.
 **Budgets** (`docs/standards/backend.md` section 6): p95 ≤ 300 ms for reads,
 ≤ 500 ms for writes, on seeded local data.
 
-**Last measured: 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
+**Last measured: 13 December 2026, every route after D-229 (section "Added 13 December" below); before that, 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
 30 September 2026 for creator search and reports (next
 section); 26 September 2026 for everything else, on PostgreSQL 18.6 with pgvector 0.8.6
 (D-049), seeded with 10 brands, 200 creators, 150 campaigns, 785
@@ -15,6 +15,21 @@ applications and 958 rate card packages. 100 runs per read. For writes: 30
 whole deals, 5 bank bulk transfers of 25 rows, and 30 rounds of rate card
 edits. All from one run, on a developer laptop under Docker Desktop for
 Windows.
+
+## Added 13 December: every request's body read first (D-229, the outsider review's CO6)
+
+The new layer sits in front of every route, so every route was measured again: `scripts/measure_performance.py --runs 50` on `fix/body-deadline` (`main` at `6d554f6` plus the change), the shared local database, the same laptop under Docker Desktop for Windows. **111 of 112 timings within budget.** The slowest route is the bulk mark-paid of 25 rows, 279.6 ms p95 of its 500 ms. The one over is the background data-export job, 670.1 ms against 500 ms. It never passes through the HTTP layers, so this change cannot move it, and it was over before (686.4 ms on 6 November). It stays named in that section.
+
+**The layer's own cost**, from `scripts/measure_body_deadline.py`: the layer alone, around an app that does nothing, 20,000 requests with a 2 KB body each. Four runs on 13 December 2026: **without it, p50 1.0 to 2.1 µs and p95 1.8 to 3.8 µs; with it, p50 7.7 to 12.9 µs and p95 15.1 to 20.4 µs**. That is at most about 20 µs a request, under 0.01% of the 300 ms read budget.
+
+**Past capacity** (`scripts/load_test.py --overload`, 400 users spawned at 100 a second for 60 s, against uvicorn with 2 workers on this laptop, the shared seed), with the layer and without it (`main` at `6d554f6`), one after the other:
+
+| | Requests | Turned away busy (503) | Failed otherwise | Recovered (`/readyz` within 5 s) |
+|---|---|---|---|---|
+| With D-229 | 6,618 | 1,699 (26%) | 241 | yes |
+| Without (`main`) | 6,886 | 1,523 (22%) | 337 | yes |
+
+The shedder still turns the excess away quickly, and the server recovers, with the layer in front of it. **Both runs fail the script's own check:** every "failed otherwise" is a 429 from `GET /creators/by-handle/{handle}`. That public route is limited per address, and the script sends every simulated person from one address. This is a fault in the script, not in D-229, and it was there before. Fixing it (an anonymous person per address, or that route's 429 counted as expected) is owed as its own change.
 
 ## Added 26 November: the deal memo routes, after audit C13 (D-202)
 
