@@ -67,7 +67,7 @@ dependencies = [
     # Error tracking (D-074): every unexpected error and every error log line
     # reaches a founder with its stack trace, scrubbed of personal data first
     # (app/core/error_tracking.py). Off unless SENTRY_DSN is set.
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==3.0.2",
     "opentelemetry-api==1.45.2",
     "opentelemetry-sdk==1.45.2",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
