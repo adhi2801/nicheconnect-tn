@@ -49,7 +49,7 @@ dependencies = [
     "rfc3161-client==1.0.9",
     # Pinned although rfc3161-client pulls it in: it performs the signature
     # checks, so which version does that is ours to choose, not the resolver's.
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     # The Mozilla root certificate list, which the timestamp checks trust.
     # Pinned directly: it once arrived only through a developer tool, and the
     # app could not start without it.
