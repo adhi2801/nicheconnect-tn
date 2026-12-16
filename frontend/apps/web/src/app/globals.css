@@ -32,15 +32,15 @@
   --radius-lg: var(--r-lg);
   --radius-xl: var(--r-xl);
   --shadow-soft: 0 1px 2px rgb(15 27 21 / 0.04), 0 14px 34px -18px rgb(15 27 21 / 0.16);
-  --font-sans: var(--font-inter), var(--f-sans);
+  --font-sans: var(--font-inter), var(--f-ui);
   --font-display: var(--font-jakarta), var(--f-display);
-  --font-mono: var(--font-jetbrains), var(--f-numeric);
+  --font-mono: var(--font-jetbrains), var(--f-mono);
 }
 
 body {
   background: var(--c-ground);
   color: var(--c-ink);
-  font-family: var(--font-inter), var(--f-sans);
+  font-family: var(--font-inter), var(--f-ui);
   -webkit-font-smoothing: antialiased;
 }
 

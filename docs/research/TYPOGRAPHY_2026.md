@@ -75,7 +75,7 @@ One family per role, at most three families in total, so the page stays fluent (
 | # | Decision | Recommended |
 |---|---|---|
 | 1 | The interface sans | After the three-face test in section 2 |
-| 2 | The display face | After a test of Fraunces and one inscriptional face, on the landing page's opening |
+| 2 | The display face | After a test of Fraunces and one inscriptional face, on the landing page's opening. Since D-224 (13 December 2026), Plus Jakarta Sans is the working display face for the signed-in product, final at B5 |
 | 3 | The Tamil companion | Anek Tamil for the product (variable, tabular, Latin and Tamil designed together); Noto Sans Tamil stays on the seal |
 | 4 | The mono face | Chosen with the interface sans, for matching metrics |
 | 5 | The font byte budget per page | Set on the budget Android |
