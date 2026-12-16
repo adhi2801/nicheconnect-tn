@@ -3,7 +3,7 @@ import en from "@/messages/en.json";
 // Every string a person reads lives in a message catalogue, never in a component (docs/standards/frontend.md section 7).
 // English only (D-054); keys are checked by the compiler, so a typo cannot ship. This is the catalogue of the screens the browser
 // runs; the landing page's copy has its own (landing-messages.ts), read only on the server, so no screen downloads it (D-219).
-type Paths<T, P extends string = ""> = {
+export type Paths<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Paths<T[K], `${P}${K}.`>;
 }[keyof T & string];
 

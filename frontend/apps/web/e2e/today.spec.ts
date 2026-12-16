@@ -46,7 +46,7 @@ test("a brand sees its own navigation and handles as @handle", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Chennai Bakes$/);
   await expect(page.locator("#needs-you").getByText("3 new applications to review")).toBeVisible();
   await expect(page.getByText("3 new applications to review").first()).toBeVisible(); // and the hero card names the most urgent one
-  await expect(page.locator("#needs-you").getByText("@priya · Diwali sweets reel")).toBeVisible();
+  await expect(page.locator("#needs-you").getByText("@priya.eats · Filter coffee tasting")).toBeVisible();
   await expect(page.getByRole("link", { name: "Campaigns" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Discover" })).toHaveCount(0);
 });
@@ -74,9 +74,11 @@ test("a new account is asked to finish its profile first", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Finish setting up your profile" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Set up my profile" })).toHaveAttribute("href", "/app/onboarding");
   // Before a profile exists there are no payments to show and nothing is "all clear".
-  await expect(page.getByText("Nothing needs you right now")).toHaveCount(0);
-  await expect(page.getByText("Payments")).toHaveCount(0);
-  await expect(page.getByText("Waiting for you to confirm")).toHaveCount(0);
+  // The page's own content, not the navigation, which always names Payments.
+  const main = page.locator("#main");
+  await expect(main.getByText("Nothing needs you right now")).toHaveCount(0);
+  await expect(main.getByText("Payments")).toHaveCount(0);
+  await expect(main.getByText("Waiting for you to confirm")).toHaveCount(0);
 });
 
 test("a failed load says what happened, offers a retry, and the retry works", async ({ page }) => {
@@ -131,12 +133,12 @@ test("the bell shows how many are unread, to a screen reader too", async ({ page
 
 test("the navigation marks where you are, and a screen not built yet answers kindly", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("link", { name: "Today" }).first()).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Inbox" }).first().click();
-  await expect(page).toHaveURL(/\/app\/inbox$/);
+  await expect(page.getByRole("link", { name: "Home", exact: true }).first()).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Payments" }).first().click();
+  await expect(page).toHaveURL(/\/app\/payments$/);
   await expect(page.getByRole("heading", { name: "This screen is being built" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Inbox" }).first()).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByRole("link", { name: "Payments" }).first()).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Back to Home" }).click();
   await expect(page).toHaveURL(/\/app$/);
 });
 

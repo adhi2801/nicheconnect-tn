@@ -13,6 +13,15 @@
   --color-accent: var(--c-accent);
   --color-accent-hover: var(--c-accent-hover);
   --color-on-accent: var(--c-on-accent);
+  /* The type tokens Figma's text styles match exactly (caption 12/1.333/500/0.01em, footnote 13/1.385). */
+  --text-caption: var(--t-caption-size);
+  --text-caption--line-height: var(--t-caption-leading);
+  --text-caption--font-weight: var(--t-caption-weight);
+  --text-caption--letter-spacing: var(--t-caption-tracking);
+  --text-footnote: var(--t-footnote-size);
+  --text-footnote--line-height: var(--t-footnote-leading);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-on-accent-soft: var(--c-on-accent-soft);
   --color-highlight: var(--c-highlight);
   --color-highlight-deep: var(--c-highlight-deep);
   --color-highlight-soft: var(--c-highlight-soft);
@@ -115,4 +124,14 @@ body {
 .tamil-numeral {
   font-family: "Noto Sans Tamil", "Nirmala UI", "Tamil Sangam MN", "Latha", sans-serif;
   font-feature-settings: normal;
+}
+
+/* The brand kit's lattice (Erode Harish's kit, the twitter header's pattern): a gold kolam diamond and a
+   maroon dot on a 90 px tile, drawn as a vector (frontend.md 8a). Quiet, and never wallpaper (D-224,
+   TAMIL_DESIGN_ROOTS.md sections 3 and 8): used only where a screen's notes justify it. Its two colours are
+   the kit's own, like the logo's, not themeable tokens. */
+.lattice {
+  background-color: var(--c-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cpath d='M0 45C20 25 25 20 45 0c20 20 25 25 45 45-20 20-25 25-45 45C25 70 20 65 0 45Z' fill='none' stroke='%23D4AF37' stroke-width='.85' stroke-opacity='.22'/%3E%3Ccircle cx='45' cy='45' r='1.5' fill='%236A0F28' fill-opacity='.14'/%3E%3C/svg%3E");
+  background-size: 90px 90px;
 }
