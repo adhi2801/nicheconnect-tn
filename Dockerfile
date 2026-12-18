@@ -77,8 +77,8 @@ RUN apt-get update \
         libc6=2.41-12+deb13u6 \
         libc-bin=2.41-12+deb13u6 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
-        passwd=1:4.17.4-2+deb13u1 \
-        login.defs=1:4.17.4-2+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
+        login.defs=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 # RES_OPTIONS bounds every name lookup (D-186 point 14a, Adhi, 18 November
 # 2026): glibc's resolver reads it over resolv.conf, so a lookup waits at
