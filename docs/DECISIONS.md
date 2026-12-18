@@ -3025,3 +3025,16 @@ Newest entries at the bottom.
   4. **The landing page stays as built** on `main`: the turning temple (D-155, D-164). The Heritage look and the Figma screens are for the signed-in product; Erode Harish's Figma landing and pricing pages do not replace it. A change to the landing page is proposed to both founders (`CLAUDE.md` section 0b rule 2).
   5. **Every frontend session holds it.** In the same commit, `CLAUDE.md` section 0a rule 2 adds: "every screen names the Tamil root behind each visual choice; the Heritage colours stand and every other rule of the roots holds (D-224)", so Claude refuses a screen that names no root, in Erode Harish's sessions and in Adhi's alike.
   6. If B5's tests choose another direction, the tokens and the components change; screens built from them follow.
+
+## D-233: shadow's passwd and login.defs pinned to the version Debian now serves, so the API image builds again
+- Date: 2026-12-18
+- Approved by: Adhi, in this session, 18 December 2026 ("carry on workflow way", then "continue"), to the fix proposed to him: the image's Docker pins fixed first, as the workflow's rule 1 puts a red `main` before anything else. Security fixes do not wait (D-047); the dependency gate of `CLAUDE.md` section 5 still applies, hence this entry. Reviewed by Adhi only; no second person.
+- Context: the image job failed on Erode Harish's pull requests #178, #179 and #180 (16 December 2026), not because of them: `apt-get` exited 100 in the image's security block. Debian trixie's security archive replaced `passwd` and `login.defs` 1:4.17.4-2+deb13u1, pinned by D-203, with 1:4.17.5-0+deb13u1, and the old version is no longer served, so any build of `main` would fail the same way. Every other pin in the block still matched Debian's candidate (`apt-cache policy` in the pinned base image, 18 December 2026).
+- Options considered: A) pin both to 1:4.17.5-0+deb13u1, exact and upgrade only, the block's pattern (D-068, D-159, D-178, D-203, D-215, D-220); B) drop the two pins and take whatever Debian serves; C) drop them and stay on the base image's 1:4.17.4-2, carrying CVE-2026-135901 again.
+- Chosen: A.
+- Reason: exact pins keep the image reproducible and fail loudly when the archive moves, which is how this was found; B loses that, and C brings back an advisory D-203 fixed.
+- Consequences / follow-ups:
+  1. `Dockerfile`: `passwd` and `login.defs` at 1:4.17.5-0+deb13u1, upgrade only.
+  2. Proof, locally on 18 December 2026: the API image builds; Grype 0.119.0 with CI's settings (`.grype.yaml`, `--only-fixed --fail-on negligible`) finds nothing fixable; `pip-audit` 2.10.1 over every dependency group finds nothing (torch skipped, as in CI).
+  3. Remove the pins when the base image's digest moves to one that carries 4.17.5 or newer.
+  4. An archive that drops a pinned version breaks every build, with no change of ours. The cause is the one D-220 point 4 named (pins with no automatic update); its fix stays proposed separately.
