@@ -3025,6 +3025,7 @@ Newest entries at the bottom.
   4. **The landing page stays as built** on `main`: the turning temple (D-155, D-164). The Heritage look and the Figma screens are for the signed-in product; Erode Harish's Figma landing and pricing pages do not replace it. A change to the landing page is proposed to both founders (`CLAUDE.md` section 0b rule 2).
   5. **Every frontend session holds it.** In the same commit, `CLAUDE.md` section 0a rule 2 adds: "every screen names the Tamil root behind each visual choice; the Heritage colours stand and every other rule of the roots holds (D-224)", so Claude refuses a screen that names no root, in Erode Harish's sessions and in Adhi's alike.
   6. If B5's tests choose another direction, the tokens and the components change; screens built from them follow.
+- **Addendum, 19 December 2026** (approved by Adhi, in session, 18 December 2026, reviewing pull request #179; Erode Harish's yes is his own pull request, which proposed it, so both founders' yes stands for this change to the landing page, as `CLAUDE.md` section 0b rule 2 asks): point 4 holds with one change. The landing page's text shows Inter, as every other page does, through the Heritage tokens' `--f-ui` fallback that #179 builds (merged as `f6fd365`, 19 December 2026). The temple, the page's layout, its words and its motion are unchanged. Reviewed by Adhi only; no second person.
 
 ## D-233: shadow's passwd and login.defs pinned to the version Debian now serves, so the API image builds again
 - Date: 2026-12-18
