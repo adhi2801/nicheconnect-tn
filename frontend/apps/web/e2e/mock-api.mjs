@@ -1,13 +1,29 @@
 // A stand-in for the backend's login endpoints, written to docs/api/openapi.json. It is NOT the real backend: it exists so the
 // browser tests run anywhere. It refuses a refresh token used twice and ends every login, as the real one does (POST /auth/refresh).
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 
 const port = Number(process.env.PORT ?? 8098);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, GET, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "Retry-After, X-Request-ID, WWW-Authenticate" };
 
-let n, valid, used, reuseDetected, refreshCalls, lastForwardedFor, refreshDelayMs, tokens, scenario, calls;
+let n, valid, used, reuseDetected, refreshCalls, lastForwardedFor, signedAddresses, refreshDelayMs, tokens, scenario, calls;
+// Checks the person's signed address as app/core/client_ip.py does (D-231): the same message and key, so a route that signs
+// for the wrong path, or forwards the browser's X-Forwarded-For, shows here.
+const signedAddress = (req) => {
+  const address = req.headers["x-colyv-client-ip"];
+  const signature = req.headers["x-colyv-client-signature"] ?? "";
+  if (!address) return null;
+  const t = /t=(\d+)/.exec(signature)?.[1];
+  const message = `colyv-client-ip-v1\n${t}\n${address}\n${req.method}\n${req.url}`;
+  const expected = `t=${t},s=${createHmac("sha256", (process.env.CLIENT_IP_KEYS ?? "").split(",")[0]).update(message).digest("hex")}`;
+  return signature === expected && Math.abs(Date.now() / 1000 - Number(t)) <= 30 ? address : `bad-signature:${address}`;
+};
+const noteCaller = (req) => {
+  if (req.headers["x-forwarded-for"]) lastForwardedFor = req.headers["x-forwarded-for"];
+  signedAddresses[req.url] = signedAddress(req);
+};
 const defaults = () => ({ attention: "items", profile: "found", totals: "money", unread: 3, busyOnce: false, deals: "full", names: true });
-const reset = () => { n = 0; valid = new Map(); used = new Set(); tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; refreshDelayMs = 0; scenario = defaults(); calls = {}; };
+const reset = () => { n = 0; valid = new Map(); used = new Set(); tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; signedAddresses = {}; refreshDelayMs = 0; scenario = defaults(); calls = {}; };
 reset();
 
 const send = (res, status, body, extra = {}) => { res.writeHead(status, { ...cors, "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...extra }); res.end(body === undefined ? undefined : JSON.stringify(body)); };
@@ -26,7 +42,7 @@ createServer((req, res) => {
   req.on("data", (c) => (raw += c));
   req.on("end", async () => {
     const body = raw ? JSON.parse(raw) : {};
-    if (req.url === "/__state") return send(res, 200, { reuseDetected, refreshCalls, lastForwardedFor, liveLogins: valid.size, calls });
+    if (req.url === "/__state") return send(res, 200, { reuseDetected, refreshCalls, lastForwardedFor, signedAddresses, liveLogins: valid.size, calls });
     if (req.url === "/__scenario") { scenario = { ...defaults(), ...body }; return send(res, 200, scenario); }
     if (req.url === "/__reset") { reset(); return send(res, 200, {}); }
     if (req.url === "/__slow-refresh") { refreshDelayMs = Number(body.ms ?? 0); return send(res, 200, {}); }
@@ -115,13 +131,14 @@ createServer((req, res) => {
       return send(res, 202, { expires_in_seconds: 300 });
     }
     if (req.url === "/api/v1/auth/otp/verify") {
-      lastForwardedFor = req.headers["x-forwarded-for"] ?? null;
+      noteCaller(req);
       if (scenario.verify === "hang") return; // never answers: the sign-in screen's time limit must end the wait
       if (body.code === "429429") return fail(res, 429, "rate_limited", { "Retry-After": "30" });
       if (body.code !== "123456") return fail(res, 400, "otp_invalid");
       return send(res, 200, grant(body.role, true));
     }
     if (req.url === "/api/v1/auth/refresh") {
+      noteCaller(req);
       refreshCalls += 1;
       if (scenario.refresh === "busy") return fail(res, 503, "service_busy", { "Retry-After": "1" });
       if (refreshDelayMs) await new Promise((r) => setTimeout(r, refreshDelayMs));
@@ -132,7 +149,7 @@ createServer((req, res) => {
       valid.delete(token); used.add(token);
       return send(res, 200, grant(role, false));
     }
-    if (req.url === "/api/v1/auth/logout") { valid.delete(body.refresh_token); res.writeHead(204, cors); return res.end(); }
+    if (req.url === "/api/v1/auth/logout") { noteCaller(req); valid.delete(body.refresh_token); res.writeHead(204, cors); return res.end(); }
     fail(res, 404, "not_found");
   });
 }).listen(port, () => console.log(`mock api on ${port}`));

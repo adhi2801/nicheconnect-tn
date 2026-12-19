@@ -324,6 +324,64 @@ def test_eleventh_verify_from_one_ip_gets_429(client, sender):
     assert response.headers["retry-after"] == "600"
 
 
+# --- the website's signed address, through the real API (D-231) ------------
+
+SIGNING_KEY = "k" * 40
+SIGNED_AT = 1_765_600_000
+
+
+@pytest.fixture
+def signing(monkeypatch):
+    """The API holds one key and a fixed wall clock; every request comes from
+    the website's server, so without a good signature every person would be
+    one address."""
+    from pydantic import SecretStr
+
+    from app.core import client_ip as client_ip_module
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "client_ip_keys", SecretStr(SIGNING_KEY))
+    monkeypatch.setattr(client_ip_module, "_now", lambda: SIGNED_AT)
+    monkeypatch.setattr(client_ip_module, "_last_alarm", {})
+
+
+def verify_as(client: TestClient, person: str, phone: str, code: str):
+    """A code check sent by the website for `person`, signed for the path the
+    API itself routes, so a gap between the two would show as a refusal."""
+    from app.core.client_ip import sign
+
+    signature = sign(SIGNING_KEY.encode(), SIGNED_AT, person, "POST", VERIFY_URL)
+    return client.post(
+        VERIFY_URL,
+        json={"phone": phone, "code": code, "role": "creator"},
+        headers={"X-Colyv-Client-IP": person, "X-Colyv-Client-Signature": signature},
+    )
+
+
+def test_the_eleventh_signed_check_from_one_person_gets_429(client, sender, signing):
+    phone = fake_phone()
+    code = request_code(client, sender, phone)
+    for _ in range(10):
+        assert verify_as(client, "203.0.113.9", phone, wrong(code)).status_code == 400
+
+    # Someone else still has their own ten: unsigned, this would be the 11th.
+    assert verify_as(client, "203.0.113.10", phone, wrong(code)).status_code == 400
+    assert_problem(verify_as(client, "203.0.113.9", phone, code), 429, "rate_limited")
+
+
+def test_eleven_signed_people_each_get_their_own_ten(client, sender, signing):
+    """Unsigned, all eleven would be the website's one address and the
+    eleventh would get 429."""
+    phone = fake_phone()
+    code = request_code(client, sender, phone)
+    statuses = [
+        verify_as(client, f"203.0.113.{n}", phone, wrong(code)).status_code
+        for n in range(1, 12)
+    ]
+
+    assert statuses == [400] * 11
+
+
 # --- privacy -------------------------------------------------------------
 
 
