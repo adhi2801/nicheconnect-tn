@@ -25,6 +25,28 @@ resource "random_password" "platform_token_key" {
   special = false
 }
 
+# Signs a person's address from the website's server to the API (D-231), so
+# the API's per-address limits count the person, not the website. In a secret
+# of its own: AWS grants a whole secret, never one key inside it, so the
+# website's server, once hosted, may read this and nothing of the app's other
+# keys (security.md section 9). Until then nothing signs, and the API counts
+# the website as one address.
+resource "random_password" "client_ip_key" {
+  length  = 64
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "client_ip" {
+  name                    = "${local.name}/client-ip-keys"
+  description             = "Keys the website's server signs a person's address with (D-231)"
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "client_ip" {
+  secret_id     = aws_secretsmanager_secret.client_ip.id
+  secret_string = random_password.client_ip_key.result
+}
+
 # The app's own database login, nicheconnect_app (item 97, D-100): it may
 # read and write rows and nothing more. Letters and digits only, so it can sit
 # in a URL and SCRAM computes the same verifier on both sides (app/db/roles.py).

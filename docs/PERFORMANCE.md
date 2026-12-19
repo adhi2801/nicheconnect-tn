@@ -16,6 +16,10 @@ whole deals, 5 bank bulk transfers of 25 rows, and 30 rounds of rate card
 edits. All from one run, on a developer laptop under Docker Desktop for
 Windows.
 
+## Added 13 December: the person's address, signed by the website's server (D-231, the outsider review's CO5)
+
+`client_ip()` runs once per rate-limited request. Timed alone by `scripts/measure_client_ip.py` (20,000 calls a case, `time.perf_counter_ns`, the development laptop, 18 December 2026): **no signed header** (the phone apps, every direct call) p50 8.5 µs, p95 13.0 µs; **signed, first key** p50 46.0 µs, p95 76.8 µs; **signed, second key** (the slowest valid path: two HMAC-SHA256 computations) p50 51.1 µs, p95 86.9 µs. That is under 0.03 % of the 300 ms read budget, paid only by requests that carry the signed header (the website server's three session calls, or anyone sending one). No query or network call is added. The whole-route run (`scripts/measure_performance.py`, seeded local data, 18 December 2026): 111 of 112 within budget, among them `POST /auth/refresh` p95 27.4 ms, `POST /auth/logout-all` p95 40.5 ms and `POST /auth/admin/login` p95 62.6 ms; the one over is the data-export job (p95 662 ms against 500), over by the same before this change.
+
 ## Added 13 December: every request's body read first (D-229, the outsider review's CO6)
 
 The new layer sits in front of every route, so every route was measured again: `scripts/measure_performance.py --runs 50` on `fix/body-deadline` (`main` at `6d554f6` plus the change), the shared local database, the same laptop under Docker Desktop for Windows. **111 of 112 timings within budget.** The slowest route is the bulk mark-paid of 25 rows, 279.6 ms p95 of its 500 ms. The one over is the background data-export job, 670.1 ms against 500 ms. It never passes through the HTTP layers, so this change cannot move it, and it was over before (686.4 ms on 6 November). It stays named in that section.

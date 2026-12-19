@@ -18,6 +18,7 @@ def valid_values(**overrides: Any) -> dict[str, Any]:
         "secret_key": secrets.token_urlsafe(32),
         "otp_hash_key": secrets.token_urlsafe(32),
         "second_factor_key": secrets.token_urlsafe(32),
+        "client_ip_keys": secrets.token_urlsafe(32),
     }
     values.update(overrides)
     return values

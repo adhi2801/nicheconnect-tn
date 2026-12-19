@@ -55,6 +55,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
       Action = ["secretsmanager:GetSecretValue"]
       Resource = [
         aws_secretsmanager_secret.app.arn,
+        aws_secretsmanager_secret.client_ip.arn,
         aws_secretsmanager_secret.msg91.arn,
         aws_secretsmanager_secret.anthropic.arn,
         aws_secretsmanager_secret.meta_app.arn,
@@ -166,6 +167,7 @@ locals {
       for key in ["DATABASE_URL", "REDIS_URL", "RATE_LIMIT_STORAGE_URI", "SECRET_KEY", "OTP_HASH_KEY", "SECOND_FACTOR_KEY", "PLATFORM_TOKEN_KEY"] :
       { name = key, valueFrom = "${aws_secretsmanager_secret.app.arn}:${key}::" }
     ],
+    [{ name = "CLIENT_IP_KEYS", valueFrom = aws_secretsmanager_secret.client_ip.arn }],
     [{ name = "MSG91_AUTH_KEY", valueFrom = aws_secretsmanager_secret.msg91.arn }],
     [{ name = "ANTHROPIC_API_KEY", valueFrom = aws_secretsmanager_secret.anthropic.arn }],
     [{ name = "META_APP_SECRET", valueFrom = aws_secretsmanager_secret.meta_app.arn }],
@@ -193,6 +195,10 @@ locals {
 # --- the API ------------------------------------------------------------------------------
 
 resource "aws_ecs_task_definition" "api" {
+  # The values exist before a task can start (D-231 point 6): the API refuses
+  # to start without CLIENT_IP_KEYS, and one apply also deploys the image.
+  depends_on = [aws_secretsmanager_secret_version.app, aws_secretsmanager_secret_version.client_ip]
+
   family                   = "${local.name}-api"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -266,6 +272,10 @@ resource "aws_ecs_service" "api" {
 # --- migrations: one task, run before each deploy -----------------------------------------
 
 resource "aws_ecs_task_definition" "migrate" {
+  # The values exist before a task can start (D-231 point 6): the API refuses
+  # to start without CLIENT_IP_KEYS, and one apply also deploys the image.
+  depends_on = [aws_secretsmanager_secret_version.app, aws_secretsmanager_secret_version.client_ip]
+
   family                   = "${local.name}-migrate"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -301,6 +311,10 @@ resource "aws_ecs_task_definition" "migrate" {
 # --- the embeddings refresh, daily ----------------------------------------------------------
 
 resource "aws_ecs_task_definition" "embeddings" {
+  # The values exist before a task can start (D-231 point 6): the API refuses
+  # to start without CLIENT_IP_KEYS, and one apply also deploys the image.
+  depends_on = [aws_secretsmanager_secret_version.app, aws_secretsmanager_secret_version.client_ip]
+
   family                   = "${local.name}-embeddings"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
