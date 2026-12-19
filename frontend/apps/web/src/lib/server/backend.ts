@@ -1,11 +1,13 @@
 // Server-side helpers for the session routes under app/api/session. The browser never receives the refresh token:
 // it lives in an httpOnly cookie that only these routes read (docs/standards/frontend.md section 10).
 import { SERVER_TIME_LIMIT_MS, fetchWithin, isTimeLimit, type components } from "@colyv/api";
+import { addressHeaders } from "./client-address.ts";
 
 export type LoginTokens = components["schemas"]["LoginTokens"];
 
 export const REFRESH_COOKIE = "colyv_rt";
-export const backendUrl = (): string => process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// `||`, not `??`: a variable set but empty means "not set", never the relative URL "".
+export const backendUrl = (): string => process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 /** Only the website's own pages may call these routes. SameSite=Strict on the cookie is the first defence; this is the second. */
 export function isSameOrigin(request: Request): boolean {
@@ -19,13 +21,16 @@ export function isSameOrigin(request: Request): boolean {
   }
 }
 
-/** Headers for a call to the backend. The person's address goes along so the backend's per-address limits count the person,
- *  not this server (app/core/client_ip.py reads X-Forwarded-For from the proxies in TRUSTED_PROXIES). */
-export function backendHeaders(request: Request): Headers {
-  const headers = new Headers({ "content-type": "application/json", accept: "application/json" });
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) headers.set("x-forwarded-for", forwarded);
-  return headers;
+/** One call to the backend: the URL it goes to and its headers, made while the browser's request is in hand. */
+export type BackendCall = { url: string; headers: Headers };
+
+/** A POST to the backend at `path`. The person's address goes along signed for the pathname actually fetched, so a prefix in
+ *  API_URL is signed too, and the backend's per-address limits count the person, not this server (D-231,
+ *  lib/server/client-address.ts). The browser's own X-Forwarded-For is never passed on: anyone can write it. */
+export function backendCall(request: Request, path: string): BackendCall {
+  const url = `${backendUrl()}${path}`;
+  const signed = addressHeaders(request.headers, "POST", new URL(url).pathname);
+  return { url, headers: new Headers({ "content-type": "application/json", accept: "application/json", ...signed }) };
 }
 
 export function refreshCookie(value: string, maxAge: number) {
@@ -53,8 +58,8 @@ export const unavailable = (): Response => {
  * like one that runs out before the headers, and the limit's timer stops once the answer is read. Throws when no full
  * answer came in time: pass that to `unanswered`.
  */
-export const askBackend = (path: string, headers: Headers, body: unknown, ms: number = SERVER_TIME_LIMIT_MS): Promise<Response> =>
-  fetchWithin(ms, `${backendUrl()}${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store" });
+export const askBackend = (call: BackendCall, body: unknown, ms: number = SERVER_TIME_LIMIT_MS): Promise<Response> =>
+  fetchWithin(ms, call.url, { method: "POST", headers: call.headers, body: JSON.stringify(body), cache: "no-store" });
 
 /** The backend gave no answer. Too slow is a 504: it may have acted, so it is not retried as "busy"; unreachable is "busy". */
 export const unanswered = (error: unknown): Response => (isTimeLimit(error) ? problem(504, "backend_timeout") : unavailable());

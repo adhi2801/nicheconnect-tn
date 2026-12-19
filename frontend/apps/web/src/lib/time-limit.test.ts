@@ -5,7 +5,10 @@ import type { AddressInfo } from "node:net";
 import { BROWSER_TIME_LIMIT_MS, REFRESH_BROWSER_TIME_LIMIT_MS, REFRESH_SERVER_TIME_LIMIT_MS, SERVER_TIME_LIMIT_MS, createApi, fetchWithin, isTimeLimit } from "@colyv/api";
 // Not part of the package's public face (callers use fetchWithin), so read from its file.
 import { withTimeLimit } from "../../../../packages/api/src/time-limit.ts";
-import { askBackend, unanswered } from "./server/backend.ts";
+import { askBackend, backendUrl, unanswered } from "./server/backend.ts";
+
+// A call with no signed address, as a server with no keys makes.
+const bare = (path: string) => ({ url: `${backendUrl()}${path}`, headers: new Headers() });
 
 // Settles only when `signal` aborts, as a real fetch does, and at once if it already has.
 const untilAborted = (signal: AbortSignal | null | undefined): Promise<never> =>
@@ -38,7 +41,7 @@ test("a backend that sends its headers and then stalls is cut off by the same li
   await new Promise<void>((resolve) => server.listen(0, resolve));
   process.env.API_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
-    await assert.rejects(askBackend("/api/v1/auth/refresh", new Headers(), {}, 50), (error: unknown) => isTimeLimit(error) && unanswered(error).status === 504);
+    await assert.rejects(askBackend(bare("/api/v1/auth/refresh"), {}, 50), (error: unknown) => isTimeLimit(error) && unanswered(error).status === 504);
   } finally {
     server.closeAllConnections();
     server.close();
@@ -51,7 +54,7 @@ test("an answer with no body, such as a 204, comes back whole", async () => {
   await new Promise<void>((resolve) => server.listen(0, resolve));
   process.env.API_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
-    assert.equal((await askBackend("/api/v1/auth/logout", new Headers(), {})).status, 204);
+    assert.equal((await askBackend(bare("/api/v1/auth/logout"), {})).status, 204);
   } finally {
     server.close();
     delete process.env.API_URL;
@@ -130,7 +133,7 @@ test("every way the website asks leaves no timer running once the answer is read
   // The browser's own routes (the sign-in code check, the renewal) and the website's server calling the backend.
   await withFetch(answer, async () => {
     assert.equal((await fetchWithin(REFRESH_BROWSER_TIME_LIMIT_MS, "http://web.test/api/session/refresh", { method: "POST" })).status, 200);
-    assert.equal((await askBackend("/api/v1/auth/refresh", new Headers(), {})).status, 200);
+    assert.equal((await askBackend(bare("/api/v1/auth/refresh"), {})).status, 200);
   });
   // The typed client, and the call it sends again after a renewed sign-in.
   let first = true;

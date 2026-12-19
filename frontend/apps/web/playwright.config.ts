@@ -2,7 +2,16 @@ import { defineConfig } from "@playwright/test";
 
 const WEB = 3131;
 const MOCK = 8098;
-const env = { API_URL: `http://localhost:${MOCK}`, NEXT_PUBLIC_API_URL: `http://localhost:${MOCK}`, NEXT_DIST_DIR: ".next-e2e", PORT: String(MOCK) };
+// The website signs the person's address as it would behind an AWS load balancer (D-231); the stand-in API checks it with the
+// same key. Not a secret: a test value, the same letter repeated.
+const env = {
+  API_URL: `http://localhost:${MOCK}`,
+  NEXT_PUBLIC_API_URL: `http://localhost:${MOCK}`,
+  NEXT_DIST_DIR: ".next-e2e",
+  PORT: String(MOCK),
+  CLIENT_IP_SOURCE: "edge-appended",
+  CLIENT_IP_KEYS: "a".repeat(40),
+};
 
 // Runs against the website built for production plus a stand-in for the backend's login endpoints (e2e/mock-api.mjs).
 // Uses the Chrome already installed on the machine, so no browser is downloaded.
