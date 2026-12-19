@@ -52,7 +52,7 @@ Rules: one accent per screen region; meaning is never carried by colour alone; t
 
 ## 4. Type
 
-- **Display: a contemporary high-contrast serif** for headlines, for the editorial, crafted feel (candidates, all free: Fraunces, Instrument Serif, Newsreader). Large, tight, few words.
+- **Display: a contemporary high-contrast serif** for headlines, for the editorial, crafted feel (candidates, all free: Fraunces, Instrument Serif, Newsreader). Large, tight, few words. (Since D-224, 13 December 2026: the working display face is Plus Jakarta Sans, a sans, which the landing page also draws; final at B5.)
 - **Interface: a clean, neutral sans** for everything else (candidates, free: Geist, Inter). Tabular figures for every amount and date, so ₹ columns line up.
 - Self-hosted, subset, preloaded, with metric-matched fallbacks (frontend standard, section 4). Final pick by testing at 360 px on the budget Android device, at 200% text size.
 - A commissioned typeface or logo is later and within the founders' budget: free fonts first.

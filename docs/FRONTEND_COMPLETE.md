@@ -105,7 +105,7 @@ Each is a founder's choice, recorded in `docs/DECISIONS.md` before the work it s
 | F12 | **3D stack**: three.js WebGPU renderer with WebGL 2, plain or through React Three Fiber | Decision entry (`FRONTEND_RESEARCH_2026.md` B5) | Dependency | Open |
 | F13 | **The byte budgets**: per frame-sequence scene, per 3D scene, fonts per page | Set by benchmark on the budget Android | Decision | Open |
 | F14 | **The reference phones and laptop**: a Galaxy A07, a Galaxy A17 or A27, a second-hand iPhone 11 or SE (2nd generation), a founder's laptop | Bought, as `docs/research/REFERENCE_DEVICES_2026.md` section 2 recommends | Decision | Open |
-| F15 | **The typefaces**: interface sans, display, mono, Tamil companion | Tests in `docs/research/TYPOGRAPHY_2026.md` section 7 run; decision entry | Decision | Started (Inter, Plus Jakarta Sans and JetBrains Mono in use; the typography tests and a decision entry are owed) |
+| F15 | **The typefaces**: interface sans, display, mono, Tamil companion | Tests in `docs/research/TYPOGRAPHY_2026.md` section 7 run; decision entry | Decision | Started (Inter, Plus Jakarta Sans and JetBrains Mono loaded; until 14 December 2026 a wrong variable name left every page in the system face, fixed and tested in `apps/web/e2e/fonts.spec.ts`; Plus Jakarta Sans is the working display face, D-224, final at B5; the typography tests are owed) |
 | F16 | **Analytics tool**, privacy-respecting, events tied to success measures | Decision entry (`frontend.md` section 13) | Dependency | Open |
 | F17 | **Which offline actions queue** in the apps | Decision entry (`frontend.md` section 5) | Decision | Open |
 | F18 | **Who judges "better than the reference"** | Decision entry (`docs/research/AESTHETICS_2026.md` section 6) | Decision | Open |
@@ -123,7 +123,7 @@ The look, as a system. Research: `docs/research/AESTHETICS_2026.md`, `COLOUR_PSY
 | F23 | **Dark theme** (temple dusk), designed not inverted | Screenshots of every component in both themes; contrast gate | — | Started (the dark theme and its contrast gate are on main; no screenshots of every component, dark is opt-in) |
 | F24 | **High contrast and forced colours** (Windows high contrast, `forced-colors`) | Browser test in forced-colours mode | — | Open |
 | F25 | **Type system**: three or four steps, tabular figures, Indian grouping | Type-scale visual test; lint on number components | — | Started (type-scale tokens, tabular figures, Indian grouping in `format.ts`; no type-scale test) |
-| F26 | **The display face** in the landing opening and signature moments | Founder judges against the references | Judged | Open |
+| F26 | **The display face** in the landing opening and signature moments | Founder judges against the references | Judged | Open (the landing draws Plus Jakarta Sans; D-224 makes it the signed-in product's working display face, final at B5) |
 | F27 | **The mark (logo)**, within the ₹5,000 budget | Waits on the name and domain (backend item 4) | Decision | Blocked |
 | F28 | **Icon set** on a 24 grid, one stroke | Icon-sheet visual test | — | Started |
 | F29 | **Our own glyphs**: memo, proof, seal, UPI, record, stage, payment | Each drawn, named and in the sheet | Judged | Open |

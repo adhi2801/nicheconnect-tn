@@ -88,6 +88,30 @@ D-224 is in `docs/DECISIONS.md` (13 December 2026), word for word as drafted her
 ## What happens on a yes
 
 1. The decisions are written in `docs/DECISIONS.md` on `main` with their numbers, Adhi's words (or "relayed"), and `CLAUDE.md` section 0b's "where the order stands" updated in the same commit.
-2. D-224 is on `main` (13 December 2026): the Heritage tokens first, proposed with every changed value listed; then Brand: Deals, built to the guardrails above, shown to Erode Harish before the next screen.
+2. D-224 is on `main` (13 December 2026): the Heritage tokens first (below, approved 14 December 2026); then Brand: Deals, built to the guardrails above, shown to Erode Harish before the next screen.
 
 Not reviewed by anyone else yet.
+
+---
+
+## The Heritage tokens (D-224 point 1), approved 14 December 2026
+
+**Erode Harish approved this list in his session on 14 December 2026** ("Approve", to the proposal shown with every value). It reaches `main` as a pull request Adhi reviews (D-230).
+
+**Every value, and what changed:**
+
+| Token | Before | After | Why |
+|---|---|---|---|
+| The 28 Heritage Light colours (ground, surfaces, ink, lines, focus, the six state colours, the four seal colours, the nine accent colours) | `theme.light` plus `brand.burgundy.light` | **Unchanged** | Each of Figma's 28 "Heritage · Light" values converts to exactly the colour these tokens already give (0 differences, checked in session against the Figma file; the independent review checked the same 28 values, as listed here, against the generated tokens). Burgundy was already the default brand |
+| `font.display` | Fraunces, Iowan Old Style, Palatino Linotype, Georgia, serif | **Plus Jakarta Sans, system-ui, -apple-system, Segoe UI, Roboto, sans-serif** | The face Figma and the website already draw (D-224) |
+| `font` description | "Display serif for headlines only…" | "Display face for headlines and large figures (Plus Jakarta Sans…)" | The website uses it for amounts and figures too |
+
+**A fault fixed with it, and what a person sees.** `apps/web/src/app/globals.css` fell back to `--f-sans` and `--f-numeric`, which the tokens dropped on 30 October 2026 (3bc70b5). A `var()` naming an undefined variable makes its whole declaration invalid, so since then **no page showed Inter or JetBrains Mono**: every page used the device's system face. Now it reads `--f-ui` and `--f-mono`, and **every page shows Inter for text and JetBrains Mono for codes and figures, the landing page included**. Proved by a unit test on the stylesheet's names (`src/lib/css-vars.test.ts`) and a browser test of the faces drawn (`e2e/fonts.spec.ts`), each seen failing with the old names.
+
+**D-pending, for Adhi:** D-224 point 4 keeps the landing page as built and sends any change to it to both founders. This fix changes its text face from the system face to Inter (the face its build always loaded). Erode Harish chose on 14 December 2026 to keep the fix on every page and ask Adhi ("Every page, ask Adhi"). The pull request asks for that yes, with Lighthouse run as CI runs it on the landing page and sign-in. If Adhi says no, the three changed lines of `globals.css` are reverted, which leaves every page in the system face as before, and the rest of the change stands.
+
+**Left out on purpose, each for the screen or step that needs it:**
+- Figma-only colours (`bg/sage`, the wash, `highlight/lime`) and the lattice tile: added when a screen being built needs one. Figma's `highlight/lime` and the code's `--c-highlight` (the pink `accent-soft`) share a name for different colours; the Figma name changes when Figma follows the tokens. The tokens' `accent-ink` has no Figma variable yet.
+- The type scale still carries values tuned for a serif display (weight 500, line height down to 0.98); the website draws display at 600. To be compared with Figma's text styles, with radii, spacing and shadows, before the first screen relies on them.
+- The Flutter app's Dart tokens carry no font families (its face is set by hand); named until the apps' framework is decided.
+- Leftovers of the green look: the browser bar colour (`themeColor` in `layout.tsx`), raw shadow values in `globals.css` and two "deep green" comments. Proposed as the next small piece.

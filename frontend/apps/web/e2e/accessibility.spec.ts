@@ -75,7 +75,15 @@ async function settled(page: Page) {
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   // Judged at rest: an element still fading in has a lower contrast than the one people read.
   // Endless animations (a loading shimmer) are left out; they never finish.
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
+  // The page's data first (its skeletons carry aria-busy until it arrives), then the web fonts, then "nothing
+  // running" must still hold two frames later: a block that fades in only once its data arrives can begin just
+  // after a single check (one such run failed on 16 December 2026).
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const atRest = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
+  await atRest();
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await atRest();
 }
 
 async function violations(page: Page) {
