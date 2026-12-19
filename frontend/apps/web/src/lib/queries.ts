@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { ApiError, apiErrorFrom, unansweredKind } from "./errors";
 import type { Memo } from "./deals";
@@ -44,15 +44,18 @@ export const usePaymentTotals = () => useQuery({ queryKey: ["payment-totals"], q
 export const useUnreadCount = () =>
   useQuery({ queryKey: ["unread"], queryFn: () => unwrap(api.GET("/api/v1/notifications/unread-count")), refetchInterval: 60_000, refetchIntervalInBackground: false });
 
-/** Every deal the person is in. Pilot scale: up to five pages of a hundred, then it stops. */
-export const useDeals = () =>
+/** Every deal the person is in, or only one campaign's. Pilot scale: up to five pages of a hundred, then it stops. */
+export const useDeals = (campaignId: string | null = null) =>
   useQuery({
-    queryKey: ["deals"],
-    queryFn: async () => {
+    queryKey: ["deals", campaignId],
+    // Choosing another campaign keeps the last list in view until the new one arrives, and stops the call it replaced.
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
       const memos: Memo[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 5; page++) {
-        const result = await unwrap(api.GET("/api/v1/deal-memos/mine", { params: { query: { limit: 100, cursor } } }));
+        const query = campaignId ? { limit: 100, cursor, campaign_id: campaignId } : { limit: 100, cursor };
+        const result = await unwrap(api.GET("/api/v1/deal-memos/mine", { params: { query }, signal }));
         memos.push(...result.items);
         if (!result.next_cursor) break;
         cursor = result.next_cursor;
@@ -63,3 +66,7 @@ export const useDeals = () =>
 
 /** The newest payments, each with its campaign, brand and creator, so a table needs no call per row. */
 export const usePayments = () => useQuery({ queryKey: ["payments"], queryFn: async () => (await unwrap(api.GET("/api/v1/payments/mine", { params: { query: { limit: 100 } } }))).items });
+
+/** A brand's own campaigns, for choosing which one's deals to show. Asked for only once the page has its deals. */
+export const useMyCampaigns = (enabled: boolean) =>
+  useQuery({ queryKey: ["my-campaigns"], enabled, queryFn: async () => (await unwrap(api.GET("/api/v1/campaigns", { params: { query: { limit: 100 } } }))).items });

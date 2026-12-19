@@ -8,7 +8,8 @@
     "slow": "Colyv took too long to answer. Try again in a moment.",
     "busy": "Colyv is busy right now. Nothing was changed. Try again in a few seconds.",
     "reference": "Reference {id}",
-    "close": "Close"
+    "close": "Close",
+    "dot": "  ·  "
   },
   "session": {
     "uncheckedTitle": "We could not check that you are signed in"
@@ -48,27 +49,6 @@
     "roleConflict": "This number cannot sign in as a {role} right now. Check the number, or try the other role.",
     "phoneChangeWaiting": "An account is waiting to move onto this number. Sign in with that account's current number until the change is made.",
     "safety": "Colyv never asks you to share this code with anyone."
-  },
-  "nav": {
-    "label": "Main",
-    "today": "Today",
-    "discover": "Discover",
-    "campaigns": "Campaigns",
-    "deals": "Deals",
-    "inbox": "Inbox",
-    "me": "Me",
-    "skip": "Skip to content",
-    "unread": "{count} unread notifications",
-    "notifications": "Notifications",
-    "yourAccount": "Your account",
-    "menu": "Menu",
-    "general": "General",
-    "account": "Account",
-    "signOut": "Sign out",
-    "role": {
-      "creator": "Creator",
-      "brand": "Brand"
-    }
   },
   "today": {
     "greeting": {
@@ -294,14 +274,16 @@
   },
   "next": {
     "title": "This screen is being built",
-    "body": "It is next on the list. Your Today screen already shows what needs you.",
-    "back": "Back to Today"
+    "body": "It is next on the list. Your Home screen already shows what needs you.",
+    "back": "Back to Home"
   },
   "me": {
     "title": "Your account",
     "signedInAs": "Signed in as a {role}.",
     "signOut": "Sign out",
-    "signingOut": "Signing out"
+    "signingOut": "Signing out",
+    "record": "Your record",
+    "recordHint": "Every deal you finished or closed"
   },
   "deals": {
     "title": "Deals",

@@ -66,15 +66,29 @@ createServer((req, res) => {
           ["m-8", "cancelled", null, 300_000, null, "Erode Textiles", "Kavya Plates", "Saree styling", false],
           ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
         ];
-        if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
+        if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false], ["m-12", "payment", "brand", 650_000, "2026-10-19", "Chennai Bakes", "Suresh Snaps", "Diwali sweets reel", false]);
+        // allClosed: a brand whose every deal has ended
+        if (scenario.allClosed) rows.splice(0, rows.length, ...rows.filter((r) => ["finished", "declined", "cancelled"].includes(r[1])));
         // noFeeCounter: m-3 as a commission memo with no fee, whose counter-offer had agreed ₹5,500
         if (scenario.noFeeCounter) { const m3 = rows.find((r) => r[0] === "m-3"); m3[3] = null; m3[9] = 550_000; }
         const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute, agreed]) => ({
           id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
           waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: agreed ?? null, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
-          ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName } : {}),
+          // the contract: a brand reads the creator's handle, a creator the brand's name
+          ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName.toLowerCase().replace(/ /g, ".") } : {}),
         }));
-        return send(res, 200, { items, next_cursor: null });
+        // ?campaign_id= keeps one campaign's deals (the stand-in's two campaigns, below, by title).
+        const only = new URL(req.url, "http://stand-in").searchParams.get("campaign_id");
+        const titles = { "c-1": "Diwali sweets reel", "c-2": "Filter coffee tasting", "c-3": "Combo meal reels", "c-4": "Protein laddu launch", "c-6": "Kolu set styling" };
+        // slowFiltered: one campaign's deals take this long, so a test can see the page while they load
+        if (only && scenario.slowFiltered) await new Promise((r) => setTimeout(r, scenario.slowFiltered));
+        return send(res, 200, { items: only ? items.filter((m) => m.campaign_title === titles[only]) : items, next_cursor: null });
+      }
+      if (path === "/api/v1/campaigns") {
+        if (scenario.campaigns === "error") return fail(res, 500, "unexpected_error");
+        const campaign = (id, title) => ({ id, title, status: "open", brand_name: "Chennai Bakes" });
+        // c-5 has no deals yet
+        return send(res, 200, { items: [campaign("c-1", "Diwali sweets reel"), campaign("c-2", "Filter coffee tasting"), campaign("c-3", "Combo meal reels"), campaign("c-4", "Protein laddu launch"), campaign("c-5", "Pongal hampers"), campaign("c-6", "Kolu set styling")], next_cursor: null });
       }
       if (path === "/api/v1/payments/mine") {
         const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
@@ -100,14 +114,19 @@ createServer((req, res) => {
           item("answer_invitation", { application_id: "a-1", counterparty: "Karur Kitchenware", campaign_title: "Kolu set styling" }),
           item("upi_change_pending", { days_left: 1, due_on: "2026-10-29" }),
         ];
+        // The brand's to-dos match its deals below (m-3, m-11, m-12, m-9), as the real API's would.
         const brand = [
           item("review_applications", { campaign_id: "c-1", campaign_title: "Diwali sweets reel", count: 3 }),
-          item("review_proof", { memo_id: "m-5", counterparty: "priya", campaign_title: "Diwali sweets reel", days_left: 2, due_on: "2026-10-30" }),
-          item("pay_creator", { memo_id: "m-6", counterparty: "suresh", campaign_title: "Spice box unboxing", amount_paise: 650_000, currency: "INR", days_left: -2, due_on: "2026-10-26" }),
-          item("draft_memo", { application_id: "a-2", campaign_id: "c-2", counterparty: "karthik", campaign_title: "Filter coffee tasting" }),
+          item("review_proof", { memo_id: "m-3", campaign_id: "c-2", counterparty: "priya.eats", campaign_title: "Filter coffee tasting", days_left: 2, due_on: "2026-10-30" }),
+          item("pay_creator", { memo_id: "m-12", campaign_id: "c-1", counterparty: "suresh.snaps", campaign_title: "Diwali sweets reel", amount_paise: 650_000, currency: "INR", days_left: -2, due_on: "2026-10-26" }),
+          item("respond_to_dispute", { memo_id: "m-11", campaign_id: "c-3", counterparty: "suresh.snaps", campaign_title: "Combo meal reels" }),
+          // the real API keeps the payment open during a dispute (payment_status/attention.py): two to-dos, one deal
+          item("pay_creator", { memo_id: "m-11", campaign_id: "c-3", counterparty: "suresh.snaps", campaign_title: "Combo meal reels", amount_paise: 650_000, currency: "INR", days_left: 3, due_on: "2026-10-31" }),
+          item("draft_memo", { application_id: "a-m-9", memo_id: "m-9", campaign_id: "c-4", counterparty: "anand.cuts", campaign_title: "Protein laddu launch" }),
+          item("draft_memo", { application_id: "a-2", campaign_id: "c-2", counterparty: "karthik.bites", campaign_title: "Filter coffee tasting" }),
         ];
         const items = scenario.attention === "empty" ? [] : role === "creator" ? creator : brand;
-        return send(res, 200, { role, as_of: "2026-10-28", total: items.length, truncated: false, counts: {}, items });
+        return send(res, 200, { role, as_of: "2026-10-28", total: items.length, truncated: !!scenario.truncated, counts: {}, items });
       }
     }
     if (req.url === "/api/v1/auth/otp/request") {

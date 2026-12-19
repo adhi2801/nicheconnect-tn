@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BrandDeals } from "@/components/deals/brand-deals";
 import { FilterBar } from "@/components/deals/filter-bar";
 import { JourneyBoard } from "@/components/deals/journey-board";
 import { PaymentsTable } from "@/components/deals/payments-table";
@@ -16,10 +17,15 @@ import { t } from "@/lib/messages";
 import { useDeals, usePayments } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
 
-// Deals (frontend/design/screen-plan.md C6 and B9): every deal as a journey, so a creator and a brand can both see where each one is.
+// Deals. A brand's is the Figma page (HD-012, components/deals/brand-deals.tsx); a creator's is still the journey
+// board (screen-plan.md C6) until the creator's Deals is built from its own Figma frame.
 export default function DealsPage() {
   const state = useSession();
   const role = state.status === "signedIn" ? state.session.role : "creator";
+  return role === "brand" ? <BrandDeals /> : <CreatorDeals role={role} />;
+}
+
+function CreatorDeals({ role }: { role: "creator" | "brand" }) {
   const deals = useDeals();
   const payments = usePayments();
   const [filter, setFilter] = useState<Filter>("all");

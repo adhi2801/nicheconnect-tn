@@ -222,3 +222,18 @@ Started 27 November 2026. Earlier choices he made in sessions before this file e
 - Date: 2026-12-11
 - Where: Figma, page "Colyv · Brands", screen "Brand: more states · phone" (node 348:1776).
 - He approved, as shown: the phone versions of HD-020 (a creator with no record yet: "First deal / Ahead. No finished deals yet, which says nothing good or bad.", "Not yet" facts), HD-022 (the invitation banner with Undo; "Invited · waiting for …"; Withdraw invitation) and HD-021 (nothing matches, with the unread word and three full-width ways on).
+
+## HD-032: Brand: Deals, four choices after the independent review
+
+- Date: 2026-12-16
+- Where: the coded Brand: Deals page (Figma frame 300:1095, phone 335:1581); asked in session after the independent review.
+- He chose:
+  1. **An offer written but never sent is a to-do**: "Finish and send your offer to @handle", button "Finish the offer". It no longer sits under "Nothing for you to do yet".
+  2. **Late first**: anything already late comes first, then the most serious, then the soonest (the API's own order, as on Home).
+  3. **"Open the payment"** on the payment to-do until the deal page is built, because "I've paid" would record nothing yet. It goes back to "I've paid" when the deal page really records it.
+  4. **Brand: Payments is the next page.** Until then brands have no payment list on the website (the old Deals page's table is gone with HD-012); the pull request says so.
+  5. **A draft or post under review says when it approves itself**: "Look today, then it approves itself", "Check by 18 Dec, then it approves itself" (ux.md: the approval window always visible; silence approves, trust-and-safety.md). Figma's verbs kept.
+  6. **Two lines corrected**: the payment's context reads "pay by UPI or bank transfer" (nothing can be recorded here yet), and the empty page "When you write a creator an offer, the deal shows here."
+  7. **Figma's brand laptop frames get the clean top bar** (role chip, Search, bell), matching the code ("Clean it", 16 December 2026).
+- Also, as Figma has it: the kolam and "Made in Tamil Nadu" stay in the sidebar on every laptop; the sidebar scrolls on a short screen rather than hiding them. Every to-do button is 184 px so each label fits on one line (Figma updated to match).
+

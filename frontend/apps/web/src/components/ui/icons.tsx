@@ -23,3 +23,6 @@ export const LogoutIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}
 export const PlusIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><path d="M12 5v14M5 12h14" /></svg>);
 export const ChevronLeftIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><path d="m14 6-6 6 6 6" /></svg>);
 export const ChevronRightIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><path d="m10 6 6 6-6 6" /></svg>);
+export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>);
+export const ListIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><path d="M4 6.5h16M4 12h16M4 17.5h10" /></svg>);
+export const ChevronDownIcon = (p: SVGProps<SVGSVGElement>) => (<svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>);

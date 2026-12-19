@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ChevronRightIcon } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
 import { initials } from "@/lib/format";
 import { t } from "@/lib/messages";
@@ -23,6 +25,14 @@ export default function MePage() {
           <p className="text-sm text-muted">{t("me.signedInAs", { role })}</p>
         </div>
       </div>
+      {/* Record is not a phone tab (HD-025), so it is reached from here until the Me sheet (HD-030) is built. */}
+      <Link href="/app/record" className="t-base flex min-h-14 items-center gap-3 rounded-2xl border border-line px-4 hover:bg-sunk">
+        <span className="grid flex-1 gap-0.5">
+          <span className="text-[15px] font-semibold leading-[1.2]">{t("me.record")}</span>
+          <span className="text-footnote text-muted">{t("me.recordHint")}</span>
+        </span>
+        <ChevronRightIcon aria-hidden width={20} height={20} className="text-muted" />
+      </Link>
       <Button variant="secondary" onClick={() => void signOut()}>{t("me.signOut")}</Button>
     </Card>
   );
