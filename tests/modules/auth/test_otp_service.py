@@ -381,3 +381,14 @@ def test_a_correct_code_still_works_below_the_limit(db):
     )
 
     assert result.is_new_account is True
+
+
+@pytest.mark.parametrize("purpose", ["", "step_up", "LOGIN"])
+def test_a_code_of_an_unknown_purpose_is_refused_before_anything(db, purpose):
+    """D-235: no caller can fall back on the login's caps by a typo."""
+    from app.modules.auth import service as login
+
+    with pytest.raises(ValueError, match="purpose"):
+        login.send_limits(purpose)
+    with pytest.raises(ValueError, match="purpose"):
+        login.check_phone_code(db, fake_phone(), "123456", FIXED_NOW, purpose=purpose)

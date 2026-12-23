@@ -26,7 +26,12 @@ success, the rest clean domain errors, and a consistent final state.
   is killed as a deadlock (D-207), driven by a held row and
   `pg_blocking_pids`;
 - a code asked for after a withdrawal or the job's expiry committed: the
-  offer read again under the code's locks (D-207).
+  offer read again under the code's locks (D-207);
+- an offer's third code, asked several times at once: the number's lock,
+  which every code at the link takes (D-235);
+- a creator's tenth code of the day, asked at their links to different
+  numbers at once: the creator's codes' advisory lock (D-235), the only
+  lock those requests share.
 """
 
 import threading
@@ -50,9 +55,15 @@ from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
 from app.modules.deal_memo import direct_offer_notices as notices
 from app.modules.deal_memo import direct_offer_rules as rules
 from app.modules.deal_memo import direct_offer_service as offers
-from app.modules.deal_memo.direct_offer_models import DIRECT_OFFER_LIFETIME, DirectOffer
+from app.modules.deal_memo.direct_offer_models import (
+    DIRECT_OFFER_LIFETIME,
+    DirectOffer,
+    DirectOfferCode,
+)
 from app.modules.deal_memo.exceptions import (
     DirectOfferAlreadyAccepted,
+    DirectOfferCodeDailyLimit,
+    DirectOfferCodesUsedUp,
     DirectOfferCreatorNumberLimit,
     DirectOfferDailyLimit,
     DirectOfferExpired,
@@ -143,6 +154,10 @@ class World:
             connection.execute(text("SET LOCAL session_replication_role = replica"))
             params = {"creators": self.creators, "phones": self.phones, "memos": memo_ids}
             for statement in (
+                # Before the offers: with triggers set aside, so is ON
+                # DELETE CASCADE, a trigger too.
+                "DELETE FROM direct_offer_code WHERE direct_offer_id IN"
+                " (SELECT id FROM direct_offer WHERE creator_id = ANY(:creators))",
                 "DELETE FROM direct_offer WHERE creator_id = ANY(:creators)",
                 "DELETE FROM memo_deliverable WHERE deal_memo_id = ANY(:memos)",
                 "DELETE FROM notification WHERE account_id IN"
@@ -196,11 +211,32 @@ def send(creator: Creator, phone: str, at=NOW) -> offers.SentOffer:
         return offers.send(session, creator, terms(phone), at)
 
 
-def code_for(phone: str) -> str:
+def code_for(sent: offers.SentOffer) -> str:
+    """The code that accepts `sent`, asked at its link as a brand asks for it
+    (D-235: only the latest code recorded for an offer accepts it)."""
     with SessionLocal() as session:
-        pending = login.request_otp(session, phone, NOW, address=None)
-        session.commit()
-        return pending.code
+        asked = offers.request_code(session, sent.link_token, NOW, address=None)
+        assert asked.to_deliver is not None
+        return asked.to_deliver.code
+
+
+def ask_code(sent: offers.SentOffer) -> Callable[[Any], Any]:
+    def work(session: Any) -> offers.CodeRequest:
+        return offers.request_code(session, sent.link_token, NOW, address=None)
+
+    return work
+
+
+def codes_of(offer_ids: list[uuid.UUID]) -> int:
+    with SessionLocal() as session:
+        return (
+            session.scalar(
+                select(func.count())
+                .select_from(DirectOfferCode)
+                .where(DirectOfferCode.direct_offer_id.in_(offer_ids))
+            )
+            or 0
+        )
 
 
 def accept_with(token: str, code: str, sha: str) -> Callable[[Any], Any]:
@@ -240,7 +276,7 @@ def offer_status(offer_id: uuid.UUID) -> str:
 def test_two_acceptances_of_one_link_make_one_brand_and_one_deal(world, slow_writes):
     creator, phone = world.creator(), world.number()
     sent = send(creator, phone)
-    code = code_for(phone)
+    code = code_for(sent)
     accept = accept_with(sent.link_token, code, sent.offer.terms_sha256)
 
     results = run_together(accept, accept, accept)
@@ -279,7 +315,7 @@ def test_an_acceptance_and_an_ending_never_both_land(world, slow_writes, ending)
     for _ in range(3):
         creator, phone = world.creator(), world.number()
         sent = send(creator, phone)
-        code = code_for(phone)
+        code = code_for(sent)
 
         results = run_together(
             accept_with(sent.link_token, code, sent.offer.terms_sha256),
@@ -688,7 +724,7 @@ def test_an_offer_erased_while_an_acceptance_waits_is_not_found(world, monkeypat
     the offer gone and answers not found, never a raw error."""
     creator, phone = world.creator(), world.number()
     sent = send(creator, phone)
-    code = code_for(phone)
+    code = code_for(sent)
     real_check = login.check_phone_code
 
     def check_then_erase(db, *args, **kwargs):
@@ -712,7 +748,7 @@ def test_a_creator_suspended_while_an_acceptance_waits_is_not_found(world, monke
     lock, so no deal is made with a suspended creator."""
     creator, phone = world.creator(), world.number()
     sent = send(creator, phone)
-    code = code_for(phone)
+    code = code_for(sent)
     real_check = login.check_phone_code
 
     def check_then_suspend(db, *args, **kwargs):
@@ -879,6 +915,41 @@ def test_a_code_after_an_ending_committed_meanwhile_is_refused(
             )
             == 0
         )
+
+
+def test_an_offer_s_third_code_is_made_once(world, slow_writes):
+    creator, phone = world.creator(), world.number()
+    sent = send(creator, phone)
+    for _ in range(rules.CODES_PER_OFFER - 1):
+        with SessionLocal() as session:
+            offers.request_code(session, sent.link_token, NOW, address=None)
+
+    results = run_together(*(ask_code(sent) for _ in range(4)))
+
+    assert sum(isinstance(r, offers.CodeRequest) for r in results) == 1, results
+    assert sum(isinstance(r, DirectOfferCodesUsedUp) for r in results) == 3, results
+    assert codes_of([sent.offer.id]) == rules.CODES_PER_OFFER
+
+
+def test_a_creator_s_tenth_code_of_the_day_is_made_once(world, slow_writes):
+    """Four links to four numbers share no lock but the creator's codes'
+    lock, so without it all four count nine and all four are made."""
+    creator = world.creator()
+    sent = [send(creator, world.number()) for _ in range(rules.DAILY_OFFERS_PER_CREATOR)]
+    first, racing = sent[:6], sent[6:]
+    asked = 0
+    for one in first:
+        for _ in range(2):
+            if asked < rules.DAILY_CODES_PER_CREATOR - 1:
+                with SessionLocal() as session:
+                    offers.request_code(session, one.link_token, NOW, address=None)
+                asked += 1
+
+    results = run_together(*(ask_code(one) for one in racing))
+
+    assert sum(isinstance(r, offers.CodeRequest) for r in results) == 1, results
+    assert sum(isinstance(r, DirectOfferCodeDailyLimit) for r in results) == 3, results
+    assert codes_of([one.offer.id for one in sent]) == rules.DAILY_CODES_PER_CREATOR
 
 
 def test_the_cleanup_leaves_nothing(world):

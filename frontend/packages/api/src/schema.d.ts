@@ -763,7 +763,7 @@ export interface paths {
         put?: never;
         /**
          * Send the code that accepts an offer
-         * @description Sends a 6-digit code to the number the creator named, never to any other: the number is not shown, and needs no typing. It goes as the direct offer's own WhatsApp message, carrying its notice, never the login message. The same caps as a login code: 3 codes in 10 minutes and 10 a day per number, and 3 requests in 10 minutes per address. Nothing is sent to a number whose account and the creator have blocked each other, and the answer is the same as for any number.
+         * @description Sends a 6-digit code to the number the creator named, never to any other: the number is not shown, and needs no typing. It goes as the direct offer's own WhatsApp message, carrying its notice, never the login message, from a WhatsApp number of its own. The code accepts this offer and nothing else, and signs no existing account in. Its own limits, never the number's login codes, which it leaves untouched: 3 codes for the offer's whole life, 3 in any 24 hours to the number from every offer, 10 a day from all of one creator's offers, and 3 requests in 10 minutes per address. Nothing is sent to a number whose account and the creator have blocked each other, and the answer is the same as for any number.
          */
         post: operations["request_offer_code_api_v1_auth_direct_offer_link_code_post"];
         delete?: never;
@@ -3063,7 +3063,7 @@ export interface paths {
         put?: never;
         /**
          * Stop offers from this creator to my number
-         * @description Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased. A number's login codes are deleted once older than 24 hours, by the first hourly run that completes after that (up to 1,000 a run, oldest first), unless an account holds the number. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.
+         * @description Public, no account needed: the link proves its holder received it. This creator can send this number no more direct offers, and this offer ends, with every other offer from this creator still waiting at this number. Each keeps only what the block needs: its id, the creator, keyed hashes of the number and the link, its status, its times (sent, changed, due to expire, ended) and its currency; the number, the brand's name, every term and when it was opened are erased. A number's codes are deleted once older than 24 hours, by the first hourly run that completes after that (up to 1,000 a run, oldest first): its login codes unless an account holds the number, a direct offer's codes whoever holds it. Other creators' offers, and this creator's accepted or withdrawn ones, are untouched. Works on a waiting, withdrawn or expired offer, whatever became of the creator's account, and while direct offers are switched off; a second tap changes nothing, and it takes no `Idempotency-Key`, needing none. Limit: 10 in 10 minutes per address.
          */
         post: operations["stop_offers_api_v1_direct_offer_link_stop_post"];
         delete?: never;
@@ -3087,7 +3087,7 @@ export interface paths {
         put?: never;
         /**
          * Send a direct offer to a brand not on the platform
-         * @description Writes the terms a memo carries, for a brand named by its WhatsApp number, and answers with the link's token, shown this once: send the brand the link. It works for 14 days, until you withdraw it, or until the number's holder stops your offers. Only that number can accept, with a code we send it when they ask. Limits: 10 offers a Tamil Nadu day; in any 7 days, 3 from you to one number and 10 to one number from everyone, a withdrawn offer counting in neither and a stopped one not in the number's 10; 5 a minute. Never replayed for an `Idempotency-Key`: the answer carries the token, which is never kept.
+         * @description Writes the terms a memo carries, for a brand named by its WhatsApp number, and answers with the link's token, shown this once: send the brand the link. It works for 14 days, until you withdraw it, or until the number's holder stops your offers. Only that number can accept, with a code we send it when they ask. Limits: 10 offers a Tamil Nadu day; in any 7 days, 3 from you to one number and 10 to one number from everyone, a withdrawn offer counting in both and a stopped one not in the number's 10; 5 a minute. Never replayed for an `Idempotency-Key`: the answer carries the token, which is never kept.
          */
         post: operations["send_direct_offer_api_v1_direct_offers_post"];
         delete?: never;
@@ -3127,7 +3127,7 @@ export interface paths {
         put?: never;
         /**
          * Withdraw a direct offer
-         * @description Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased. A number's login codes are deleted once older than 24 hours, by the first hourly run that completes after that (up to 1,000 a run, oldest first), unless an account holds the number, so its caps on codes still count them meanwhile.
+         * @description Takes back an offer still waiting: its link stops working at once, and the brand's number and name are erased. The number's codes stay until they are older than 24 hours, so its caps still count them, and the offer keeps its place in the creator's weekly limits. They are deleted by the first hourly run after that (up to 1,000 a run, oldest first): its login codes unless an account holds the number, a direct offer's codes whoever holds it.
          */
         post: operations["withdraw_direct_offer_api_v1_direct_offers__direct_offer_id__withdraw_post"];
         delete?: never;
@@ -15979,7 +15979,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description The offer no longer waits: `direct_offer_expired` (its 14 days ran out), `direct_offer_withdrawn`, `direct_offer_stopped` or `direct_offer_already_accepted` */
+            /** @description The offer no longer waits: `direct_offer_expired` (its 14 days ran out), `direct_offer_withdrawn`, `direct_offer_stopped` or `direct_offer_already_accepted`; or `direct_offer_codes_used_up`: the offer has had its 3 codes, and no wait frees another */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15999,7 +15999,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Too many codes requested; see the Retry-After header */
+            /** @description `otp_send_limit_reached`: the number has had 3 offer codes in the last 24 hours; `direct_offer_code_daily_limit`: no more codes today for this creator's offers; or too many requests. Wait the seconds in Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;

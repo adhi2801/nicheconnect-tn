@@ -85,9 +85,10 @@ def left_handle() -> str:
 
 
 def erase_for_account(db: Session, account: Account) -> None:
-    """Delete auth's rows for the account, its login codes included. Never commits.
+    """Delete auth's rows for the account, its number's one-time codes (login
+    and direct offer) included. Never commits.
 
-    Called while the account still has its phone: login codes are kept by
+    Called while the account still has its phone: codes are kept by
     number, not by account.
     """
     account_id = account.id
@@ -98,7 +99,7 @@ def erase_for_account(db: Session, account: Account) -> None:
     db.execute(delete(PasskeyReset).where(PasskeyReset.account_id == account_id))
     db.execute(delete(Passkey).where(Passkey.account_id == account_id))
     db.execute(delete(StepUpChallenge).where(StepUpChallenge.account_id == account_id))
-    # The number's login codes go with it, unless its other side stays
+    # The number's codes, of both kinds, go with it, unless its other side stays
     # (D-126): they are the number's, and still serve that account.
     if account.phone is not None and not db.scalar(
         select(exists().where(Account.phone == account.phone, Account.id != account_id))

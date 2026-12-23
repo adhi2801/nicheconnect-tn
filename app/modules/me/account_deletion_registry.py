@@ -67,6 +67,10 @@ ERASED: frozenset[str] = frozenset(
         # campaigns
         "campaign_alert",
         "campaign_brief_draft",
+        # deal_memo (direct_offer_service.erase_for_creator): when each code
+        # was asked at a creator's links (D-235), also those of offers kept
+        # as deals.
+        "direct_offer_code",
         # matching
         "creator_embedding",
         "creator_list",

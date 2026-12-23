@@ -126,8 +126,15 @@ NOT_EXPORTED: dict[str, str] = {
         "once for 5 minutes and deleted a day after. Random numbers, holding "
         "nothing about you; your passkeys themselves are in this file."
     ),
+    "direct_offer_code": (
+        "When a code was asked for at the link of one of your direct offers, so "
+        "no link can be used to message its number again and again. It holds "
+        "the offer and the time, nothing else: not the code, the number or who "
+        "asked; your offers themselves are in this file. Deleted by the first "
+        "hourly run after the offer has ended and the code is a day old."
+    ),
     "otp_challenge": (
-        "One-time login codes. We store only an unreadable hash of each code, "
+        "One-time codes, for signing in and for accepting a direct offer. We store only an unreadable hash of each code, "
         "never the code itself, and the record is tied to a phone number rather "
         "than an account. Releasing it would tell you nothing you don't know."
     ),

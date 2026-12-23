@@ -11,8 +11,9 @@ every deal already takes.
 Threat model (security.md section 4, STRIDE):
 
 - **Spoofing**: only the holder of the number the creator typed can accept;
-  the code is a login code, under the phone's own caps on sending and
-  guessing (security.md section 1), and the link alone accepts nothing.
+  the code is sent for accepting offers alone, bound to this offer, under
+  limits of its own on sending and guessing (D-235; security.md section 1),
+  and the link alone accepts nothing.
 - **Tampering**: the terms' fingerprint is fixed when the offer is sent; an
   offer cannot be changed, only withdrawn, and the brand accepts by naming
   that fingerprint, which the memo's own fingerprint must equal.
@@ -22,14 +23,20 @@ Threat model (security.md section 4, STRIDE):
   the terms, nothing else; the link's token is kept only as an HMAC; the
   number and the name are erased when the offer ends; whether a number has
   a brand account is said only after its own code was right; a stop keeps
-  no terms (D-207); a number's login codes are deleted once older than 24
-  hours, by the first hourly run that completes after that (up to 1,000 a
-  run, oldest first), unless an account holds the number (D-207, "purge
-  after 24 h", and its addendum of 3 December 2026).
-- **Denial of service**: rate limits on every route, the phone's code caps,
-  10 offers a Tamil Nadu day per creator, and in any 7 days 3 from one
-  creator to one number and 10 to one number from everyone (a withdrawn
-  offer counted in neither, a stopped one in no number's 10).
+  no terms (D-207); a number's codes are deleted once older than 24 hours,
+  by the first hourly run that completes after that (up to 1,000 a run,
+  oldest first): its login codes unless an account holds the number (D-207,
+  "purge after 24 h", and its addendum of 3 December 2026), a direct
+  offer's codes whoever holds it (D-235).
+- **Denial of service**: rate limits on every route; 10 offers a Tamil
+  Nadu day per creator, and in any 7 days 3 from one creator to one number
+  and 10 to one number from everyone (a withdrawn offer counted in both
+  since D-235, a stopped one in no number's 10); and an offer's codes under
+  limits of their own (D-235, the outsider review's DM1 and DM10): 3 for
+  an offer's whole life, 10 a Tamil Nadu day from one creator's offers
+  across every number, 3 a day to one number from everyone's, never the
+  number's login codes, so a link cannot be used to message a stranger
+  again and again, or to lock its number out of signing in.
 - **Elevation of privilege**: accepting makes an ordinary brand account, on
   a number that has none, after the checks a second side on a number takes
   (D-126); never on an admin's number, a suspended side or a moving one,
@@ -44,7 +51,8 @@ of them only ever in one statement, oldest id first:
 
 - sending: the creator's row, then the number's lock;
 - asking for the code: the brand's phone, then the number's lock, then the
-  offer's row, shared, read again under it;
+  creator's codes' lock (an advisory lock on the creator's id, D-235), then
+  the offer's row, shared, read again under it;
 - accepting: the brand's phone, then the creator's row, then the offer's;
 - withdrawing: the offer's row;
 - "stop these": the number's lock, then the offer tapped and every offer
@@ -66,10 +74,10 @@ rows it deletes, skipping any held. Every refusal after a lock rolls back before
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy import CursorResult, delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -93,6 +101,7 @@ from app.modules.auth.exceptions import PhoneChangeWaiting
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
+from app.modules.auth.models.otp_challenge import DIRECT_OFFER_PURPOSE
 from app.modules.campaigns.models import (
     DIRECT_CAMPAIGN_TYPE,
     DIRECT_ORIGIN,
@@ -109,11 +118,14 @@ from app.modules.deal_memo.direct_offer_models import (
     OPTIONAL_ERASED_ON_STOP,
     TERMS_ERASED_ON_STOP,
     DirectOffer,
+    DirectOfferCode,
 )
 from app.modules.deal_memo.exceptions import (
     BrandAccountExists,
     CreatorLeft,
     DirectOfferAlreadyAccepted,
+    DirectOfferCodeDailyLimit,
+    DirectOfferCodesUsedUp,
     DirectOfferCreatorNumberLimit,
     DirectOfferDailyLimit,
     DirectOfferExpired,
@@ -154,6 +166,9 @@ DIRECT_CAMPAIGN_TITLE = "Direct offer"
 ARRIVAL = Arrival(source="other", campaign_tag="direct-offer")
 # How many offers the job empties or deletes in one transaction.
 JOB_BATCH = 1000
+# How long a row counting an offer's codes is kept once its offer no longer
+# waits (D-235): the longest any limit counts it, a Tamil Nadu day.
+OFFER_CODES_KEPT_FOR = timedelta(days=1)
 
 EXPORT_FIELDS = allow(
     "id",
@@ -257,7 +272,8 @@ def send(
     keyed hash, the lock "stop these" takes too, so a stop and a send to one
     number land one after the other, and offers from everyone are counted
     one at a time against the week's ceilings (3 from this creator, 10 from
-    everyone, a withdrawn offer in neither and a stopped one not in the 10).
+    everyone, a withdrawn offer in both since D-235 and a stopped one not in
+    the 10).
     Raises DueDateHasPassed,
     DueDateTooFar, CreatorLeft, DirectOfferOwnNumber,
     DirectOfferStoppedByRecipient, and DirectOfferDailyLimit,
@@ -369,6 +385,50 @@ def _lock_number(db: Session, phone_hash: str) -> None:
     )
 
 
+def _lock_creator_codes(db: Session, creator_id: uuid.UUID) -> None:
+    """Lock one creator's offer codes for this transaction (D-235), so codes
+    asked at their links to different numbers at once are counted one at a
+    time against the day's 10. Taken after the number's lock and before any
+    row lock, and only by asking for a code, so it never waits in a circle."""
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"direct-offer-codes:{creator_id}"},
+    )
+
+
+def _codes_for_offer(db: Session, offer_id: uuid.UUID) -> int:
+    """How many codes were asked at this offer's link, in its whole life."""
+    return (
+        db.scalar(
+            select(func.count(DirectOfferCode.id)).where(
+                DirectOfferCode.direct_offer_id == offer_id
+            )
+        )
+        or 0
+    )
+
+
+def _codes_today_for_creator(db: Session, creator_id: uuid.UUID, now: datetime) -> int:
+    """How many codes were asked at this creator's links, to every number, in
+    `now`'s Tamil Nadu day. One query, by each offer's creator."""
+    return (
+        db.scalar(
+            select(func.count(DirectOfferCode.id))
+            .join(DirectOffer, DirectOffer.id == DirectOfferCode.direct_offer_id)
+            .where(
+                DirectOffer.creator_id == creator_id,
+                # Only a waiting offer is asked for a code, and none waits
+                # past its lifetime, so only offers made since then are read,
+                # never every offer the creator ever sent.
+                DirectOffer.created_at
+                > rules.start_of_india_day(now) - DIRECT_OFFER_LIFETIME,
+                DirectOfferCode.created_at >= rules.start_of_india_day(now),
+            )
+        )
+        or 0
+    )
+
+
 def list_mine(
     db: Session, creator: Creator, *, limit: int, cursor: str | None = None
 ) -> Slice[DirectOffer]:
@@ -410,15 +470,13 @@ def _end(offer: DirectOffer, status: str, now: datetime) -> None:
 
 
 def _forget_old_codes(db: Session, now: datetime) -> int:
-    """Delete up to `JOB_BATCH` login codes older than every cap's 24 hours
-    of numbers no account holds (D-207, "purge after 24 h", Adhi, 29
-    November 2026, and its addendum of 3 December 2026: whether or not an
-    offer to the number still waits); return how many. Run by the hourly
+    """Delete up to `JOB_BATCH` codes older than every cap's 24 hours: the
+    login codes of numbers no account holds (D-207, "purge after 24 h",
+    Adhi, 29 November 2026, and its addendum of 3 December 2026: whether or
+    not an offer to the number still waits), and a direct offer's codes
+    whoever holds the number (D-235); return how many. Run by the hourly
     job, never when an offer ends, so the caps on a number's codes hold
-    exactly across a withdrawal and a new offer. So a number's login codes
-    are deleted once older than 24 hours, by the first hourly run that
-    completes after that (up to 1,000 a run, oldest first), unless an
-    account holds the number. The caller commits.
+    exactly across a withdrawal and a new offer. The caller commits.
     """
     return login.forget_old_codes_of_unheld_numbers(db, now, limit=JOB_BATCH)
 
@@ -532,45 +590,83 @@ class CodeRequest:
 def request_code(
     db: Session, token: str, now: datetime, *, address: str | None
 ) -> CodeRequest:
-    """A code to the offer's number, through the login's own code and caps.
+    """A code to the offer's number, made for accepting that offer and nothing
+    else, under the offer codes' own limits (D-235).
 
     The brand's phone is locked first, as login locks it, then the number's
     lock, the one "stop these" holds while it ends the offers: so a stop
     landing at the same moment is either seen here, and the code refused, or
     waits until the code is made. Under it, any stop from this creator to
     this number refuses the code (DirectOfferStopped), whether it ended this
-    offer or only another of theirs to the number. Then the offer's own row,
-    shared, read again: a withdrawal or the job's expiry committed since the
-    link was read refuses the code too, and neither can land until the code
-    is made (D-207).
+    offer or only another of theirs to the number. Then the creator's codes'
+    lock, so their codes to every number are counted one at a time; then the
+    offer's own row, shared, read again: a withdrawal or the job's expiry
+    committed since the link was read refuses the code too, and neither can
+    land until the code is made (D-207).
+
+    The limits, in the order they are asked (D-235, the outsider review's
+    DM1 and DM10): 3 codes for the offer's whole life
+    (DirectOfferCodesUsedUp); 10 in a Tamil Nadu day from the creator's
+    offers across every number (DirectOfferCodeDailyLimit, the founders
+    alarmed when the tenth is made); 3 in any 24 hours to the number from
+    everyone's offers (OtpSendLimitReached, `auth.service`). None of them
+    is the number's login allowance, so asking here never stops its holder
+    signing in. A code refused by any limit is never counted.
 
     An account on the number blocked from or by the creator (item 59) is
     sent nothing, and the answer is exactly as for any other number: the
-    code is still made and counted against the number's caps, so neither
-    the 202, nor its expiry, nor a later 429 tells the creator, who holds
-    the link too, that a block exists. Only its delivery is left out.
+    code is still made and counted against every limit, so neither the 202,
+    nor its expiry, nor a later refusal tells the creator, who holds the
+    link too, that a block exists. Only its delivery is left out.
 
     Raises DirectOfferNotFound, the ended errors, DirectOfferStopped,
-    OtpSendLimitReached and CodesResting (the budget across every number,
-    D-227).
+    DirectOfferCodesUsedUp, DirectOfferCodeDailyLimit, OtpSendLimitReached
+    and CodesResting (the budget across every number, D-227).
     """
     view = _find_by_token(db, token)
     ensure_on()
     _ensure_waiting(db, view.offer, now)
     phone = cast("str", view.offer.recipient_phone)
+    creator_id = view.offer.creator_id
     login.lock_phone(db, phone)
     _lock_number(db, view.offer.recipient_phone_hash)
-    if _stopped(db, view.offer.creator_id, view.offer.recipient_phone_hash):
+    if _stopped(db, creator_id, view.offer.recipient_phone_hash):
         db.rollback()
         raise DirectOfferStopped()
+    _lock_creator_codes(db, creator_id)
     _lock(db, view.offer, shared=True)
     _ensure_waiting(db, view.offer, now)
+    if _codes_for_offer(db, view.offer.id) >= rules.CODES_PER_OFFER:
+        db.rollback()
+        raise DirectOfferCodesUsedUp()
+    today = _codes_today_for_creator(db, creator_id, now)
+    if today >= rules.DAILY_CODES_PER_CREATOR:
+        db.rollback()
+        raise DirectOfferCodeDailyLimit(
+            headers={"Retry-After": str(rules.seconds_until_tomorrow(now))}
+        )
     blocked = _number_blocks_creator(db, phone, view.creator.account_id)
-    # Counted against the budget whether or not it is delivered: skipping a
-    # blocked number would answer it differently once the budget is spent,
-    # and so reveal the block (item 59). `address` is whoever opened the
-    # link, for the budget's per-network cap (D-227).
-    pending = login.request_otp(db, phone, now, address=address)
+    # `address` is whoever opened the link, for the budget's per-network cap
+    # (D-227). Refused by the number's cap or the budget, it has rolled back,
+    # and nothing is recorded or counted.
+    pending = login.request_offer_code(db, phone, now, address=address)
+    # Recorded, and so counted, whether or not it is delivered: skipping a
+    # blocked number would answer it differently once a limit is reached,
+    # and so reveal the block (item 59). The record names the code, the only
+    # one that can accept this offer (`accept`).
+    db.add(
+        DirectOfferCode(
+            direct_offer_id=view.offer.id,
+            otp_challenge_id=pending.challenge_id,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    db.commit()
+    if today + 1 == rules.DAILY_CODES_PER_CREATOR:
+        # Once a day at most per creator: the code that reaches the ceiling.
+        # An id only, never the number (backend.md section 9).
+        logger.error("direct_offer.code_daily_limit_reached creator_id=%s", creator_id)
     return CodeRequest(
         expires_at=pending.expires_at, to_deliver=None if blocked else pending
     )
@@ -706,7 +802,8 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
 
     `fields` holds `brand_name`, `email`, `date_of_birth`, `code` and
     `terms_sha256`. The code is checked first, under the phone's lock and
-    caps; every refusal after it leaves the code unused. A number whose
+    caps, and only the latest code asked at this offer's link counts (D-235:
+    a login code, or another offer's, accepts nothing); every refusal after it leaves the code unused. A number whose
     account and the creator have blocked each other, either way (item 59),
     is refused exactly as an expired offer is (D-207): the creator holds
     the link too, and must not learn that a block exists. Raises
@@ -719,7 +816,21 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
     ensure_on()
     _ensure_waiting(db, view.offer, now)
     phone = cast("str", view.offer.recipient_phone)
-    challenge = login.check_phone_code(db, phone, fields["code"], now)
+    # The phone's lock first, as check_phone_code takes it, so the offer's
+    # latest code is read under it and no code asked meanwhile is missed.
+    login.lock_phone(db, phone)
+    latest = db.scalar(
+        select(DirectOfferCode.otp_challenge_id)
+        .where(
+            DirectOfferCode.direct_offer_id == view.offer.id,
+            DirectOfferCode.otp_challenge_id.is_not(None),
+        )
+        .order_by(DirectOfferCode.created_at.desc(), DirectOfferCode.id.desc())
+        .limit(1)
+    )
+    challenge = login.check_phone_code(
+        db, phone, fields["code"], now, purpose=DIRECT_OFFER_PURPOSE, challenge_id=latest
+    )
 
     # The creator, then the offer, each read again under its lock.
     creator = db.scalars(
@@ -916,13 +1027,18 @@ class JobRun:
     expired: int
     deleted: int
     codes_deleted: int
+    # Rows of `direct_offer_code` let go (D-235); 0 where a test builds one.
+    offer_codes_deleted: int = 0
 
 
 def expire_and_erase(db: Session, now: datetime) -> JobRun:
     """Empty offers whose 14 days ran out, delete those that ended without a
-    deal 30 days ago, and delete up to 1,000 login codes of numbers nobody
-    holds once they are older than 24 hours (`_forget_old_codes`). Commits;
-    safe to run twice.
+    deal 30 days ago, delete up to 1,000 codes once they are older than 24
+    hours, login codes of numbers nobody holds and every direct offer's
+    code (`_forget_old_codes`), and up
+    to 1,000 rows counting an offer's codes once they are older than 24
+    hours and their offer no longer waits (`_forget_old_offer_codes`).
+    Commits; safe to run twice.
 
     An expired offer's number and name are erased in the statement that
     marks it expired. An offer an acceptance holds is skipped (SKIP
@@ -961,27 +1077,72 @@ def expire_and_erase(db: Session, now: datetime) -> JobRun:
     if old:
         db.execute(delete(DirectOffer).where(DirectOffer.id.in_(old)))
     codes = _forget_old_codes(db, now)
+    offer_codes = _forget_old_offer_codes(db, now)
     db.commit()
     # Counts only: an offer's number or name never reaches a log line.
     logger.info(
-        "direct_offers.run expired=%d deleted=%d codes_deleted=%d",
+        "direct_offers.run expired=%d deleted=%d codes_deleted=%d offer_codes_deleted=%d",
         len(ran_out),
         len(old),
         codes,
+        offer_codes,
     )
-    return JobRun(expired=len(ran_out), deleted=len(old), codes_deleted=codes)
+    return JobRun(
+        expired=len(ran_out),
+        deleted=len(old),
+        codes_deleted=codes,
+        offer_codes_deleted=offer_codes,
+    )
+
+
+def _forget_old_offer_codes(db: Session, now: datetime) -> int:
+    """Delete up to `JOB_BATCH` rows counting an offer's codes, oldest first,
+    once older than 24 hours and their offer no longer waits (D-235); return
+    how many. The caller commits.
+
+    By then a row counts for no limit: an offer that no longer waits is
+    asked for no code, so its life's 3 is moot, and a Tamil Nadu day is
+    never longer than 24 hours, so the creator's day no longer includes it.
+    Never sooner: a withdrawal must not hand back the day's codes. Each row
+    is asked that in the one statement that deletes it; rows another
+    transaction holds are skipped for the next run.
+    """
+    old = (
+        select(DirectOfferCode.id)
+        .join(DirectOffer, DirectOffer.id == DirectOfferCode.direct_offer_id)
+        .where(
+            DirectOfferCode.created_at <= now - OFFER_CODES_KEPT_FOR,
+            DirectOffer.status != "sent",
+        )
+        .order_by(DirectOfferCode.created_at)
+        .limit(JOB_BATCH)
+        .with_for_update(of=DirectOfferCode, skip_locked=True)
+        # Materialized, so it runs once and the run deletes no more than its
+        # batch (the plan D-226 found deleting past its limit).
+        .cte("old_offer_codes")
+        .prefix_with("MATERIALIZED")
+    )
+    return cast(
+        "CursorResult[Any]",
+        db.execute(
+            delete(DirectOfferCode).where(DirectOfferCode.id.in_(select(old.c.id)))
+        ),
+    ).rowcount
 
 
 def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
-    """Delete a departing creator's offers that never became a deal (D-122).
+    """Delete a departing creator's offers that never became a deal (D-122),
+    and the record of every code asked at any of their links (D-235).
 
     The erasure holds the creator's row, which every acceptance reads under
     a lock first, so none lands meanwhile. The offers are locked first,
     oldest id first, as "stop these" locks them, so the two wait one for
-    the other and never each for the other (D-207); then deleted. Their
-    numbers' codes stay until the hourly job finds them older than 24 hours
-    (`_forget_old_codes`). Offers that became deals stay, their number and
-    name already erased, as deal history. Never commits.
+    the other and never each for the other (D-207); then deleted, their
+    codes' records with them (ON DELETE CASCADE). The codes' records of the
+    offers that became deals go too: those offers stay, their number and
+    name already erased, as deal history, which a code's time is no part
+    of. The numbers' codes themselves stay until the hourly job finds them
+    older than 24 hours (`_forget_old_codes`). Never commits.
     """
     erased = db.scalars(
         select(DirectOffer.id)
@@ -991,6 +1152,13 @@ def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
     ).all()
     if erased:
         db.execute(delete(DirectOffer).where(DirectOffer.id.in_(erased)))
+    db.execute(
+        delete(DirectOfferCode).where(
+            DirectOfferCode.direct_offer_id.in_(
+                select(DirectOffer.id).where(DirectOffer.creator_id == creator_id)
+            )
+        )
+    )
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:

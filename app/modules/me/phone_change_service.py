@@ -75,6 +75,7 @@ from app.modules.auth.models.account_phone_change import (
     AccountPhoneChange,
     wait_for,
 )
+from app.modules.auth.models.otp_challenge import LOGIN_PURPOSE
 from app.modules.notifications import service as notifications
 
 logger = logging.getLogger(__name__)
@@ -275,7 +276,9 @@ def _claim(
         db.rollback()
         raise DeletionWaitingOnNumber()
 
-    new_number = login.check_phone_code(db, new_phone, new_phone_code, now)
+    new_number = login.check_phone_code(
+        db, new_phone, new_phone_code, now, purpose=LOGIN_PURPOSE
+    )
     if step_up_code is not None:
         step_ups.consume(db, account, "change_phone", new_phone, step_up_code, now)
     if db.scalar(select(exists().where(Account.phone == new_phone))):

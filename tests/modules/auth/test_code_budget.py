@@ -24,7 +24,7 @@ from app.main import app
 from app.modules.auth import code_budget, known_device
 from app.modules.auth.code_budget import block_of, network_of, note_used
 from app.modules.auth.exceptions import CodesResting, OtpSendLimitReached, RoleMismatch
-from app.modules.auth.models.otp_challenge import OtpChallenge
+from app.modules.auth.models.otp_challenge import LOGIN_PURPOSE, OtpChallenge
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
 from app.modules.auth.service import (
     check_phone_code,
@@ -516,7 +516,9 @@ def test_a_right_code_counts_as_used_only_once_spent(db):
     phone = spread_phone(0)
     pending = request_otp(db, phone, FIXED_NOW, address=None)
 
-    check_phone_code(db, phone, pending.code, FIXED_NOW)  # matched, not spent
+    check_phone_code(
+        db, phone, pending.code, FIXED_NOW, purpose=LOGIN_PURPOSE
+    )  # matched, not spent
     assert count("used") == 0
 
     verify_otp(db, phone, pending.code, "creator", FIXED_NOW)

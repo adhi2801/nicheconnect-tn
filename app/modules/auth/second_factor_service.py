@@ -32,7 +32,7 @@ from app.modules.auth import second_factor, second_factor_secrets
 from app.modules.auth import service as login
 from app.modules.auth.exceptions import AccountSuspended
 from app.modules.auth.models.account import Account
-from app.modules.auth.models.otp_challenge import OtpChallenge
+from app.modules.auth.models.otp_challenge import LOGIN_PURPOSE, OtpChallenge
 from app.modules.auth.models.totp_factor import MAX_CONSECUTIVE_FAILURES, TotpFactor
 from app.modules.auth.service import LoginResult
 
@@ -194,7 +194,7 @@ def check_authenticator_code(
 def _admin_with_right_phone_code(
     db: Session, phone: str, code: str, now: datetime
 ) -> tuple[OtpChallenge, Account]:
-    challenge = login.check_phone_code(db, phone, code, now)
+    challenge = login.check_phone_code(db, phone, code, now, purpose=LOGIN_PURPOSE)
     # The admin account on the number; an admin's number holds no other (D-126).
     account = db.scalars(
         select(Account).where(Account.phone == phone, Account.role == "admin")

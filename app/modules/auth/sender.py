@@ -77,42 +77,49 @@ def _msg91_sender() -> Msg91WhatsAppSender:
 
 
 @cache
-def _msg91_sender_for(template: str) -> Msg91WhatsAppSender:
-    """One sender per template for the process, as `_msg91_sender`."""
-    if settings.msg91_auth_key is None or settings.msg91_whatsapp_number is None:
+def _msg91_sender_for(template: str, number: str) -> Msg91WhatsAppSender:
+    """One sender per template and WhatsApp number for the process, as
+    `_msg91_sender`."""
+    if settings.msg91_auth_key is None:
         raise OtpSenderNotConfigured("otp_sender is msg91 but MSG91 is not configured")
     return Msg91WhatsAppSender(
         auth_key=settings.msg91_auth_key.get_secret_value(),
-        integrated_number=settings.msg91_whatsapp_number,
+        integrated_number=number,
         template=template,
         language=settings.msg91_template_language,
     )
 
 
 class _NoTemplateSender:
-    """Stands in while a purpose's template is unnamed: refuses to send.
+    """Stands in while a purpose's template or number is unnamed: refuses to send.
 
     Never reached in practice: the feature that would send is off until its
-    template is named (direct offers, D-189).
+    template (direct offers, D-189) and its own number (D-235) are named.
     """
 
     def send_code(self, phone: str, code: str) -> None:
-        raise OtpSenderNotConfigured("no WhatsApp template is named for this code")
+        raise OtpSenderNotConfigured(
+            "no WhatsApp template, or no number of its own, is named for this code"
+        )
 
 
 def direct_offer_code_sender(login_sender: OtpSender) -> OtpSender:
     """The sender for a direct offer's code (D-189), given login's.
 
     With MSG91 it carries the template registered for that message, whose
-    words are the validation pack's notice, never the login template.
+    words are the validation pack's notice, never the login template, from
+    the WhatsApp number registered for offer codes alone, never the login's
+    (D-235: their blocks and reports then count against that number's own
+    quality rating, not sign-in's).
     Locally and in tests it is login's own sender (the fake), which keeps
     the code.
     """
     if settings.otp_sender == "msg91":
         template = settings.msg91_direct_offer_template
-        if template is None:
+        number = settings.msg91_direct_offer_whatsapp_number
+        if template is None or number is None or number == settings.msg91_whatsapp_number:
             return _NoTemplateSender()
-        return _msg91_sender_for(template)
+        return _msg91_sender_for(template, number)
     return login_sender
 
 

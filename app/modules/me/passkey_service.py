@@ -44,6 +44,7 @@ from app.modules.auth.exceptions import (
 )
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
+from app.modules.auth.models.otp_challenge import LOGIN_PURPOSE
 from app.modules.auth.models.passkey import PASSKEY_RESET_WAIT, Passkey, PasskeyReset
 from app.modules.notifications import service as notifications
 
@@ -238,7 +239,7 @@ def request_reset(db: Session, phone: str, code: str, now: datetime) -> PasskeyR
     and NoPasskeyToReset (no account on the number has a passkey; told only
     to someone whose code was right).
     """
-    challenge = login.check_phone_code(db, phone, code, now)
+    challenge = login.check_phone_code(db, phone, code, now, purpose=LOGIN_PURPOSE)
     with_passkeys = [
         account
         for account in sides.on_number(db, phone)

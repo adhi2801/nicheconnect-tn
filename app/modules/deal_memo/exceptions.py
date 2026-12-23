@@ -345,6 +345,23 @@ class DirectOfferCreatorNumberLimit(DomainError):
     title = "You have sent this number 3 direct offers this week. Try again later"
 
 
+class DirectOfferCodesUsedUp(DomainError):
+    # An offer's codes for its whole life (D-235, the outsider review's DM1):
+    # 3, however many days it waits, so a link cannot be used to message its
+    # number again and again. Not a 429: waiting never frees one.
+    status_code = HTTPStatus.CONFLICT
+    code = "direct_offer_codes_used_up"
+    title = "This offer has had all its codes. Ask whoever sent it to send it again"
+
+
+class DirectOfferCodeDailyLimit(DomainError):
+    # A Tamil Nadu day's codes from one creator's offers, across every number
+    # (D-235): 10. Said of the offer, never the creator's count or numbers.
+    status_code = HTTPStatus.TOO_MANY_REQUESTS
+    code = "direct_offer_code_daily_limit"
+    title = "No more codes can be sent for this offer today. Try again tomorrow"
+
+
 class DirectOfferStoppedByRecipient(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "direct_offer_stopped_by_recipient"

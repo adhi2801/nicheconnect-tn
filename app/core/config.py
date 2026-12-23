@@ -219,6 +219,15 @@ class Settings(BaseSettings):
     msg91_direct_offer_template: str | None = Field(
         default=None, pattern=r"^[a-z0-9_]{1,512}$"
     )
+    # The WhatsApp number a direct offer's codes go out from (D-235, the
+    # outsider review's DM1), registered with MSG91 as its own sender, never
+    # the login's: blocks and reports against offer codes then count against
+    # that number's own quality rating and throughput, not the login's. Meta
+    # sets messaging limits per business portfolio, so only a portfolio of
+    # its own keeps those apart too, a choice made outside the code. With
+    # MSG91 as the sender, direct offers stay off until it is set, and the
+    # app refuses to start with it equal to MSG91_WHATSAPP_NUMBER.
+    msg91_direct_offer_whatsapp_number: str | None = None
     # Proof files (D-065): the private bucket infra/ creates, and its region.
     # Unset in local and test, which use the in-memory store instead.
     uploads_bucket: str | None = Field(
@@ -368,6 +377,7 @@ class Settings(BaseSettings):
         "retention_takedown_days",
         "retention_admin_log_days",
         "msg91_direct_offer_template",
+        "msg91_direct_offer_whatsapp_number",
         "restore_check_source_db",
         "restore_check_subnet_group",
         "restore_check_security_group",
@@ -575,6 +585,18 @@ class Settings(BaseSettings):
             raise ValueError(
                 "MSG91_OTP_TEMPLATE must be a WhatsApp template name: "
                 "lower case letters, digits and underscores"
+            )
+        offer_number = self.msg91_direct_offer_whatsapp_number
+        if offer_number is not None and not MSG91_NUMBER.fullmatch(offer_number):
+            raise ValueError(
+                "MSG91_DIRECT_OFFER_WHATSAPP_NUMBER must be the registered "
+                "number as digits, e.g. 919876543210"
+            )
+        if offer_number is not None and offer_number == self.msg91_whatsapp_number:
+            raise ValueError(
+                "MSG91_DIRECT_OFFER_WHATSAPP_NUMBER must be a sender of its own, "
+                "not MSG91_WHATSAPP_NUMBER: a direct offer's codes on the login's "
+                "number would count their spam reports against sign-in's (D-235)"
             )
         return self
 
