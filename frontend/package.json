@@ -1,7 +1,7 @@
 {
   "name": "colyv-frontend",
   "private": true,
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.10.1",
   "scripts": {
     "api:types": "pnpm --filter @colyv/api generate",
     "tokens": "node scripts/build-tokens.mjs",
