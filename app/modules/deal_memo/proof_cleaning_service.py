@@ -67,6 +67,11 @@ DETECTED_TYPES = {
     "WEBP": "image/webp",
 }
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+# Pillow is told to try only these, so a file of any other kind (TIFF, BMP,
+# GIF, PSD...) is never parsed at all, not parsed and then refused: Pillow's
+# other decoders stay out of reach of anything a creator uploads (D-237).
+# Pillow has no reader named MPO: its JPEG reader opens an MPO too.
+PILLOW_FORMATS = ("JPEG", "PNG", "WEBP")
 
 CLEANED = "cleaned"
 REJECTED = "rejected"
@@ -97,7 +102,7 @@ def clean_image(data: bytes, content_type: str) -> Cleaned:
         with warnings.catch_warnings():
             # Pillow only warns about a large image; here that is a refusal.
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as opened:
+            with Image.open(io.BytesIO(data), formats=PILLOW_FORMATS) as opened:
                 if DETECTED_TYPES.get(opened.format or "") != content_type:
                     raise Refused("not_an_image")
                 width, height = opened.size

@@ -17,7 +17,7 @@ from typing import Any
 import anthropic
 import httpx2
 import pytest
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from app.core.claude_calls import call_claude
 from app.core.config import settings
@@ -293,6 +293,26 @@ def test_a_heavy_image_is_scaled_to_what_the_model_reads_at_full_sharpness(monke
     assert media_type == "image/png"
     with Image.open(io.BytesIO(data)) as opened:
         assert max(opened.size) == proof_reader.FIT_LONG_SIDE
+
+
+def test_a_heavy_file_of_another_kind_is_never_parsed(monkeypatch):
+    """Only what cleaning writes is opened; a TIFF never reaches its decoder (D-237)."""
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(out, "TIFF")
+    monkeypatch.setattr(proof_reader, "MAX_IMAGE_BYTES", 1)
+    Image.init()  # registers every decoder, so the spy below replaces a real one
+    tiff_reader = Image.OPEN["TIFF"]
+    opened_by_pillow = []
+
+    def spy(*args, **kwargs):
+        opened_by_pillow.append("TIFF")
+        return tiff_reader[0](*args, **kwargs)
+
+    monkeypatch.setitem(Image.OPEN, "TIFF", (spy, tiff_reader[1]))
+
+    with pytest.raises(UnidentifiedImageError):
+        proof_reader.fit_for_api(out.getvalue(), "image/png")
+    assert opened_by_pillow == []
 
 
 def test_an_image_that_cannot_be_made_small_enough_is_never_sent(monkeypatch):

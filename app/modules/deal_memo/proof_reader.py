@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.claude_calls import ClaudeCall, call_claude, claude_http_client
 from app.core.config import settings
+from app.modules.deal_memo.proof_cleaning_service import PILLOW_FORMATS
 
 # Changed whenever the instructions or the shape change, and stored with every
 # reading, so a reading can always be traced to what produced it.
@@ -148,7 +149,10 @@ def fit_for_api(image: bytes, content_type: str) -> tuple[bytes, str] | None:
     """
     if len(image) <= MAX_IMAGE_BYTES:
         return image, content_type
-    with Image.open(io.BytesIO(image)) as opened:
+    # Only what cleaning writes: no other Pillow decoder ever runs on a proof
+    # file (D-237). The reader is handed cleaned copies alone
+    # (proof_reading_service), so a refusal here cannot happen today.
+    with Image.open(io.BytesIO(image), formats=PILLOW_FORMATS) as opened:
         opened.thumbnail((FIT_LONG_SIDE, FIT_LONG_SIDE))
         for fmt, media_type, options in (
             ("PNG", "image/png", {"optimize": True}),
