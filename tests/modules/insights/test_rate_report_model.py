@@ -6,7 +6,6 @@ second row for a quarter is refused unless it supersedes the newest,
 withdrawn one under a higher method version.
 """
 
-import random
 from collections.abc import Callable
 
 import pytest
@@ -15,7 +14,7 @@ from sqlalchemy import delete, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from tests.factories import FIXED_NOW, create_account
+from tests.factories import FIXED_NOW, create_account, unused_quarter
 
 SHA = "b" * 64
 
@@ -26,14 +25,9 @@ def refused(db: Session, action: Callable[[], object]) -> Diagnostic:
     return exc_info.value.orig.diag
 
 
-def a_quarter() -> str:
-    """A quarter of this test's own: rows other tests leave cannot collide."""
-    return f"{random.randint(1000, 9999)}-Q{random.randint(1, 4)}"
-
-
 def insert(db: Session, **overrides) -> str:
     fields = {
-        "quarter": a_quarter(),
+        "quarter": unused_quarter(),
         "method_version": 1,
         "body": "{}",
         "body_sha256": SHA,
@@ -174,7 +168,7 @@ def withdrawn(db: Session, method_version: int = 1, quarter: str | None = None) 
     admin = create_account(db, "admin")
     return insert(
         db,
-        quarter=quarter or a_quarter(),
+        quarter=quarter or unused_quarter(),
         method_version=method_version,
         published_at=FIXED_NOW,
         published_by_account_id=admin.id,
@@ -266,7 +260,7 @@ def test_a_report_is_superseded_at_most_once(db):
 
 def test_a_report_of_another_quarter_is_never_superseded(db):
     other = withdrawn(db)
-    quarter = a_quarter()
+    quarter = unused_quarter()
 
     said = refused(
         db,

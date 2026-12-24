@@ -1,6 +1,5 @@
 """The quarterly city rate report through the API: public reads, admin publishing (item 84, D-200)."""
 
-import random
 import uuid
 
 import pytest
@@ -10,7 +9,7 @@ from app.modules.admin.models.admin_action import AdminAction
 from app.modules.insights import rate_report_service as service
 from app.modules.insights.rate_report_models import CityRateReport
 from tests.deal_flow import User, brand_user, creator_user
-from tests.factories import FIXED_NOW, create_account
+from tests.factories import FIXED_NOW, create_account, unused_quarter
 from tests.query_counts import queries_for
 from tests.rate_reports import World
 
@@ -19,13 +18,9 @@ ADMIN_URL = "/api/v1/admin/rate-reports"
 REASON = {"reason": "A city's figures were built from a misspelt name."}
 
 
-def a_quarter() -> str:
-    return f"{random.randint(1000, 9999)}-Q{random.randint(1, 4)}"
-
-
 def built(db, quarter: str | None = None, *, at=FIXED_NOW) -> CityRateReport:
     """A built, unpublished report, its body real."""
-    quarter = quarter or a_quarter()
+    quarter = quarter or unused_quarter()
     body = service.build_body(db, quarter, at, agreed_fees=False).model_dump(mode="json")
     row = CityRateReport(
         quarter=quarter,
@@ -101,7 +96,7 @@ def test_an_unpublished_report_reads_as_not_built(client, db):
     row = built(db)
 
     unpublished = client.get(f"{URL}/{row.quarter}")
-    never = client.get(f"{URL}/{a_quarter()}")
+    never = client.get(f"{URL}/{unused_quarter()}")
 
     assert unpublished.status_code == never.status_code == 404
     assert unpublished.json()["code"] == never.json()["code"] == "rate_report_not_found"
@@ -303,7 +298,7 @@ def test_a_repeated_tap_publishes_once(client, db, admin):
 
 
 def test_a_quarter_not_built_cannot_be_published(client, admin):
-    response = publish(client, admin, a_quarter())
+    response = publish(client, admin, unused_quarter())
 
     assert response.status_code == 404
     assert response.json()["code"] == "rate_report_not_built"
@@ -355,7 +350,7 @@ def test_withdrawals_refuse_what_makes_no_sense(client, db, admin):
 
     not_published = withdraw(client, admin, unpublished.quarter)
     twice = withdraw(client, admin, done.quarter)
-    nothing = withdraw(client, admin, a_quarter())
+    nothing = withdraw(client, admin, unused_quarter())
 
     assert (not_published.status_code, not_published.json()["code"]) == (
         409,
@@ -420,7 +415,7 @@ def test_an_admin_s_read_is_logged(client, db, admin):
 
 
 def test_an_unbuilt_quarter_reads_as_not_built(client, admin):
-    response = admin_read(client, admin, a_quarter())
+    response = admin_read(client, admin, unused_quarter())
 
     assert response.status_code == 404
     assert response.json()["code"] == "rate_report_not_built"
@@ -461,7 +456,7 @@ def test_an_admin_without_a_second_factor_is_told_it_does_not_exist(client, db, 
 
 
 def test_admin_reads_are_rate_limited(client, admin):
-    answers = [admin_read(client, admin, a_quarter()).status_code for _ in range(31)]
+    answers = [admin_read(client, admin, unused_quarter()).status_code for _ in range(31)]
 
     assert answers[:30] == [404] * 30
     assert answers[30] == 429
@@ -640,7 +635,7 @@ def test_a_standing_or_unpublished_quarter_is_never_built_again(
 
 
 def test_an_unbuilt_quarter_is_never_built_again(client, admin, newer_method):
-    nothing = rebuild(client, admin, a_quarter())
+    nothing = rebuild(client, admin, unused_quarter())
 
     assert (nothing.status_code, nothing.json()["code"]) == (404, "rate_report_not_built")
 
@@ -666,7 +661,7 @@ def test_no_one_but_an_admin_builds_a_quarter_again(
 
 
 def test_admin_writes_are_rate_limited(client, db, admin):
-    answers = [publish(client, admin, a_quarter()).status_code for _ in range(31)]
+    answers = [publish(client, admin, unused_quarter()).status_code for _ in range(31)]
 
     assert answers[:30] == [404] * 30
     assert answers[30] == 429
