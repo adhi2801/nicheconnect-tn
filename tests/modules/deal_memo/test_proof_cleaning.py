@@ -23,6 +23,7 @@ from app.modules.deal_memo import proof_cleaning_service as cleaning
 from app.modules.deal_memo.proof_cleaning_service import Refused, clean_image
 from app.modules.deal_memo.proof_models import ProofFile
 from app.modules.deal_memo.record_models import DealRecordEntry
+from scripts import security_scan
 from tests.deal_flow import MEMOS_URL, User, accepted_memo, brand_user, creator_user
 
 GPS_IFD = 0x8825
@@ -222,16 +223,14 @@ def test_the_audit_ignores_the_pillow_advisory_only_on_pillow_13_0_0():
     the ignore must be judged again and removed: this fails until it is.
     """
     root = Path(__file__).resolve().parents[3]
-    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     pinned = re.search(
         r'"pillow==([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8")
     )
     assert pinned is not None
-    ignores = workflow.count("--ignore-vuln CVE-2026-137940")
-    if pinned.group(1) == "13.0.0":
-        assert ignores == 2  # the app's audit and the audit of every group
-    else:
-        assert ignores == 0, "Pillow moved: remove the CVE-2026-137940 ignore (D-237)"
+    accepted = "CVE-2026-137940" in security_scan.ACCEPTED_PYTHON
+    assert accepted == (pinned.group(1) == "13.0.0"), (
+        "Pillow moved: remove CVE-2026-137940 from ACCEPTED_PYTHON (D-237)"
+    )
 
 
 def test_an_enormous_image_is_refused_before_it_is_decoded():

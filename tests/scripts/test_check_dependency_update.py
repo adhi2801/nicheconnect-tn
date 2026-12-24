@@ -21,26 +21,9 @@ def test_every_step_it_runs_is_read_from_ci_as_it_is_today(name):
     assert "\n" not in step.name
 
 
-def test_it_runs_both_audits_strictly_as_ci_does():
-    app, every_group, _ = (check.ci_step(n, WORKFLOW) for n in check.CI_STEPS)
-    assert "pip-audit" in app.run
-    assert "--strict" in app.run
-    assert "--all-groups" in every_group.run
-    assert "pip-audit" in every_group.run
-
-
-def test_an_ignore_added_in_ci_is_run_here():
-    """The script takes CI's command as written, so CI's ignores are its ignores (D-237).
-
-    Checked on a copy of ci.yml with an ignore added, because whether the real
-    file holds one changes with the advisories of the day.
-    """
-    step = "Audit dependencies for known vulnerabilities"
-    app = check.ci_step(step, WORKFLOW)
-    first = app.run.splitlines()[-1]
-    workflow = WORKFLOW.replace(first, first + " --ignore-vuln CVE-2099-0001", 1)
-    assert "--ignore-vuln CVE-2099-0001" in check.ci_step(step, workflow).run
-    assert "--ignore-vuln CVE-2099-0001" not in check.ci_step(step, WORKFLOW).run
+def test_the_audit_it_runs_is_cis_own_scan():
+    audit = check.ci_step(check.CI_STEPS[0], WORKFLOW)
+    assert audit.run == "python3 scripts/security_scan.py python"
 
 
 @pytest.mark.parametrize("indicator", ["|", "|-", "|+", ">", ">-"])
@@ -69,7 +52,15 @@ def test_only_the_interpreter_path_is_changed_for_this_machine():
 
 
 def test_the_image_gate_is_cis_own():
-    assert check.GRYPE_GATE in WORKFLOW
+    assert f"run: python3 {check.IMAGE_GATE}\n" in WORKFLOW
+
+
+def test_ci_python3_is_this_interpreter_here():
+    """On Windows `python3` can be the Store's stub, which runs nothing."""
+    audit = check.ci_step(check.CI_STEPS[0], WORKFLOW)
+    assert check.local_command(audit) == (
+        f'"{check.Path(check.sys.executable).as_posix()}" scripts/security_scan.py python'
+    )
 
 
 def test_a_step_that_is_not_in_ci_is_an_error_not_a_skip():
@@ -106,7 +97,7 @@ def test_a_single_line_run_and_a_block_run_both_read():
 
 
 def test_the_summary_fails_when_any_step_fails(monkeypatch):
-    outcomes = iter([True, True, False, True, True])
+    outcomes = iter([True, False, True])
     monkeypatch.setattr(check, "run", lambda *a, **k: next(outcomes))
     assert check.main(["--skip-suite"]) == 1
 
@@ -114,21 +105,6 @@ def test_the_summary_fails_when_any_step_fails(monkeypatch):
 def test_the_summary_passes_only_when_every_step_ran_and_passed(monkeypatch):
     monkeypatch.setattr(check, "run", lambda *a, **k: True)
     assert check.main(["--skip-suite"]) == 0
-
-
-def test_it_leaves_no_audit_files_behind(monkeypatch, tmp_path):
-    """The audits write requirement lists; the script removes the ones it made."""
-    monkeypatch.setattr(check, "ROOT", tmp_path)
-
-    def writes_audit_files(label, command, env=None):
-        if label in check.CI_STEPS:  # only the audit steps write them
-            for name in check.AUDIT_FILES:
-                (tmp_path / name).write_text("x", encoding="utf-8")
-        return True
-
-    monkeypatch.setattr(check, "run", writes_audit_files)
-    assert check.main(["--skip-suite"]) == 0
-    assert [p.name for p in tmp_path.iterdir()] == []
 
 
 def test_it_runs_from_the_command_line():

@@ -5,10 +5,11 @@ update is merged. It runs, in order, stopping at nothing so the whole picture
 shows:
 
 1. `uv lock --check`: the lock still matches pyproject.toml.
-2. The dependency audits and the licence check, **taken from
+2. The dependency audit and the licence check, **taken from
    `.github/workflows/ci.yml` itself** (the steps named in CI_STEPS), so this
-   script can never drift from what CI enforces: an ignore added to CI is an
-   ignore here, a new flag there is a new flag here.
+   script can never drift from what CI enforces: a new flag there is a new
+   flag here. The audit fails on an advisory this branch brings in, compared
+   with `origin/main` (D-247).
 3. The full test suite (`uv run pytest`), unless `--skip-suite`.
 4. With `--image`: the API image built and scanned by Grype with CI's
    settings, if `grype` is on PATH. Otherwise it says so plainly; CI's image
@@ -35,16 +36,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 CI_STEPS = (
-    "Audit dependencies for known vulnerabilities",
-    "Audit every dependency group for known vulnerabilities",
+    "Audit the Python dependencies for known vulnerabilities",
     "Check dependency licences",
 )
-# What the audit steps write (ci.yml); removed afterwards if they were not there before.
-AUDIT_FILES = ("audit-requirements.txt", "audit-all-requirements.txt")
-# CI's grype gate on the API image (ci.yml, job "image").
-GRYPE_GATE = (
-    "grype docker:nicheconnect-api:ci -c .grype.yaml --only-fixed --fail-on negligible"
-)
+# CI's gate on the API image (ci.yml, job "image").
+IMAGE_GATE = "scripts/security_scan.py image"
 
 
 @dataclass(frozen=True)
@@ -121,7 +117,8 @@ def _env(body: list[str], indent: int) -> dict[str, str]:
 def local_command(step: Step) -> str:
     """CI's command, adjusted only where the runner and this machine differ."""
     python = Path(sys.executable).as_posix()
-    return step.run.replace(".venv/bin/python", python)
+    command = step.run.replace(".venv/bin/python", python)
+    return re.sub(r"^python3 ", lambda _: f'"{python}" ', command, flags=re.MULTILINE)
 
 
 def run(label: str, command: list[str], env: dict[str, str] | None = None) -> bool:
@@ -151,17 +148,10 @@ def main(argv: list[str]) -> int:
     results: list[tuple[str, bool | None]] = []
 
     results.append(("uv lock --check", run("uv lock --check", [uv, "lock", "--check"])))
-    # The audit steps write their requirement lists into the working tree; CI's
-    # runner is thrown away, a developer's checkout is not.
-    leftovers = [p for p in AUDIT_FILES if not (ROOT / p).exists()]
-    try:
-        for name in CI_STEPS:
-            step = ci_step(name, workflow)
-            command = [bash, "-eo", "pipefail", "-c", local_command(step)]
-            results.append((name, run(name, command, step.env)))
-    finally:
-        for path in leftovers:
-            (ROOT / path).unlink(missing_ok=True)
+    for name in CI_STEPS:
+        step = ci_step(name, workflow)
+        command = [bash, "-eo", "pipefail", "-c", local_command(step)]
+        results.append((name, run(name, command, step.env)))
 
     if args.skip_suite:
         results.append(("full test suite", None))
@@ -177,7 +167,12 @@ def main(argv: list[str]) -> int:
         )
         results.append(("build the API image", built))
         if built and shutil.which("grype"):
-            results.append(("grype on the API image", run("grype", GRYPE_GATE.split())))
+            results.append(
+                (
+                    "grype on the API image",
+                    run("grype", [sys.executable, *IMAGE_GATE.split()]),
+                )
+            )
         else:
             results.append(("grype on the API image", None))
 
