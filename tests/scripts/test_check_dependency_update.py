@@ -41,13 +41,13 @@ def test_the_licence_list_comes_with_the_licence_step():
     assert "MIT" in step.env["ALLOWED"].split(";")
 
 
-def test_only_the_interpreter_path_is_changed_for_this_machine():
+def test_only_the_interpreter_path_is_changed_for_this_machine(monkeypatch):
+    # A path of its own: on CI the real one ends in the very words replaced.
+    monkeypatch.setattr(check.sys, "executable", "/here/python")
     step = check.ci_step("Check dependency licences", WORKFLOW)
-    local = check.local_command(step)
-    assert ".venv/bin/python" not in local
-    assert (
-        local.replace(check.sys.executable.replace("\\", "/"), ".venv/bin/python")
-        == step.run
+    assert ".venv/bin/python" in step.run
+    assert check.local_command(step) == step.run.replace(
+        ".venv/bin/python", "/here/python"
     )
 
 
