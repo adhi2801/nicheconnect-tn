@@ -20,7 +20,7 @@ export function PaymentGauge({ role }: { role: Role }) {
   const totals = usePaymentTotals();
   const hatchId = useId();
   if (totals.isPending) return <Skeleton className="h-64 rounded-[1.75rem]" />;
-  if (totals.isError) return null; // the figure cards above already say the payments could not be loaded
+  if (totals.data === undefined) return null; // the figure cards above already say the payments could not be loaded
 
   const done = totals.data.finished.amount_paise;
   const waiting = totals.data.awaiting_confirmation.amount_paise;

@@ -4,7 +4,7 @@ import en from "../messages/en.json" with { type: "json" };
 import words from "../messages/brand-deals.en.json" with { type: "json" };
 import type { AttentionItem } from "./attention.ts";
 import type { Memo } from "./deals.ts";
-import { closedCount, groupsOf, statusKey, todosOf, TODO_KINDS } from "./brand-deals.ts";
+import { campaignsOf, closedCount, groupsOf, statusKey, todosOf, TODO_KINDS } from "./brand-deals.ts";
 
 const item = (kind: AttentionItem["kind"], extra: Partial<AttentionItem> = {}): AttentionItem => ({
   kind, memo_id: "m-1", application_id: null, campaign_id: "c-1", proof_id: null, session_id: null, counterparty: "priya", campaign_title: "Diwali sweets reel",
@@ -13,13 +13,13 @@ const item = (kind: AttentionItem["kind"], extra: Partial<AttentionItem> = {}): 
 
 const memo = (id: string, stage: Memo["stage"], extra: Partial<Memo> = {}): Memo => ({
   id, stage, waiting_on: "creator", status: "accepted", fee_amount_paise: 500_000, agreed_amount_paise: null, content_due_on: "2026-11-06", work_due_on: null,
-  campaign_title: "Diwali sweets reel", counterparty_name: "priya", has_open_dispute: false, ...extra,
+  campaign_id: "c-1", campaign_title: "Diwali sweets reel", counterparty_name: "priya", has_open_dispute: false, ...extra,
 } as Memo);
 
 const lookup = (key: string): unknown => key.split(".").reduce<unknown>((n, part) => (n as Record<string, unknown> | undefined)?.[part], { ...en, ...words });
 
-test("only deal to-dos are kept: not campaign items, not account items, not items without a deal", () => {
-  const items = [item("review_applications", { memo_id: null }), item("draft_memo", { memo_id: null }), item("new_sign_in", { memo_id: null }), item("pay_creator", { memo_id: null }), item("review_proof")];
+test("only deal to-dos are kept: not campaign items, not account items, not a payment without a deal", () => {
+  const items = [item("review_applications", { memo_id: null }), item("new_sign_in", { memo_id: null }), item("pay_creator", { memo_id: null }), item("review_proof")];
   assert.deepEqual(todosOf(items, null).map((t) => t.kind), ["review_proof"]);
 });
 
@@ -64,16 +64,16 @@ test("each stage says what is happening in plain words, and only what the API kn
 
 test("everything else leaves out ended deals and deals already a to-do, and groups by campaign in order", () => {
   const memos = [
-    memo("a", "memo_sent", { campaign_title: "December edit" }),
-    memo("b", "in_progress", { campaign_title: "Festive stories" }),
-    memo("c", "agreed", { campaign_title: "December edit" }),
+    memo("a", "memo_sent", { campaign_id: "c-d", campaign_title: "December edit" }),
+    memo("b", "in_progress", { campaign_id: "c-f", campaign_title: "Festive stories" }),
+    memo("c", "agreed", { campaign_id: "c-d", campaign_title: "December edit" }),
     memo("d", "finished"), memo("e", "declined"), memo("f", "cancelled"),
-    memo("g", "payment", { waiting_on: "brand", campaign_title: "Festive stories" }),
-    memo("h", "draft", { waiting_on: "brand", ...({ campaign_title: null } as unknown as Partial<Memo>) }), // a deal whose campaign title the API left out
+    memo("g", "payment", { waiting_on: "brand", campaign_id: "c-f", campaign_title: "Festive stories" }),
+    memo("h", "draft", { waiting_on: "brand", campaign_id: "c-d2", campaign_title: "December edit" }), // another campaign with the first one's title
   ];
   const todos = todosOf([item("pay_creator", { memo_id: "g" })], null);
   const groups = groupsOf(memos, todos);
-  assert.deepEqual(groups.map((g) => [g.campaign, g.rows.map((r) => r.id)]), [["December edit", ["a", "c"]], ["Festive stories", ["b"]], [null, ["h"]]]);
+  assert.deepEqual(groups.map((g) => [g.id, g.title, g.rows.map((r) => r.id)]), [["c-d", "December edit", ["a", "c"]], ["c-f", "Festive stories", ["b"]], ["c-d2", "December edit", ["h"]]]);
   assert.equal(groups[2]?.rows[0]?.draft, true);
   assert.equal(groups[2]?.rows[0]?.dueOn, null); // an offer not sent has no date to keep
   assert.equal(closedCount(memos), 3);
@@ -108,9 +108,9 @@ test("the order of kinds: a dispute, a change asked, an unsent offer, a draft, a
   assert.deepEqual(todosOf(items, null).map((t) => t.kind), [...kinds].reverse());
 });
 
-test("an offer written but never sent is a to-do, and its deal is not listed again below", () => {
+test("an offer never sent is a to-do, written or not, and a written one's deal is not listed again below", () => {
   const todos = todosOf([item("draft_memo", { memo_id: "h", application_id: "a-h" }), item("draft_memo", { memo_id: null, application_id: "a-x" })], null);
-  assert.deepEqual(todos.map((t) => [t.kind, t.href, t.due]), [["draft_memo", "/app/applications/a-h/memo", null]]);
+  assert.deepEqual(todos.map((t) => [t.kind, t.href, t.due]), [["draft_memo", "/app/applications/a-h/memo", null], ["draft_memo", "/app/applications/a-x/memo", null]]);
   assert.deepEqual(groupsOf([memo("h", "draft", { waiting_on: "brand" }), memo("i", "agreed")], todos)[0]?.rows.map((r) => r.id), ["i"]);
 });
 
@@ -138,4 +138,47 @@ test("the draft stage and a change asked each say what is happening, and the dra
 
 test("the words say a draft or post approves itself, so silence is never mistaken for a pause", () => {
   for (const group of ["look", "check"]) for (const when of ["today", "tomorrow", "date"]) assert.match(String(lookup(`brandDeals.${group}.${when}`)), /approves itself/, `${group}.${when}`);
+});
+
+test("Show offers each campaign once, by its ID, so two with one title are two choices", () => {
+  const memos = [memo("a", "agreed", { campaign_id: "c-1" }), memo("b", "finished", { campaign_id: "c-1" }), memo("c", "agreed", { campaign_id: "c-9" })];
+  assert.deepEqual(campaignsOf(memos), [{ id: "c-1", title: "Diwali sweets reel" }, { id: "c-9", title: "Diwali sweets reel" }]);
+});
+
+test("an accepted creator with no offer written yet is a to-do, and it opens the offer", () => {
+  const [todo] = todosOf([item("draft_memo", { memo_id: null, application_id: "a-2" })], null);
+  assert.equal(todo?.memoId, null);
+  assert.equal(todo?.href, "/app/applications/a-2/memo");
+});
+
+test("a to-do says when its deal agreed a draft, and when a dispute it is not about is open", () => {
+  const memos = [memo("m-1", "payment", { waiting_on: "brand", has_open_dispute: true, draft_review: true })];
+  const [dispute, pay] = todosOf([item("pay_creator"), item("respond_to_dispute")], null, memos);
+  assert.deepEqual([dispute?.kind, dispute?.disputed, pay?.kind, pay?.disputed, pay?.afterDraft], ["respond_to_dispute", false, "pay_creator", true, true]);
+  assert.deepEqual(todosOf([item("review_proof")], null).map((t) => [t.afterDraft, t.disputed]), [[false, false]]);
+});
+
+test("a row is calm only while it waits on the creator, on time and undisputed; late work says how late", () => {
+  const row = (stage: Memo["stage"], extra: Partial<Memo>) => groupsOf([memo("a", stage, extra)], [], "2026-11-08")[0]?.rows[0];
+  const seen = (stage: Memo["stage"], extra: Partial<Memo> = {}) => [row(stage, extra)?.calm, row(stage, extra)?.daysLate];
+  assert.deepEqual(seen("in_progress", { content_due_on: "2026-11-08" }), [true, 0]); // due today is not late
+  assert.deepEqual(seen("in_progress"), [false, 2]);
+  assert.deepEqual(seen("in_progress", { work_due_on: "2026-11-07" }), [false, 1]); // the moved date is the one that counts
+  assert.deepEqual(seen("memo_sent", { content_due_on: "2026-11-08" }), [true, 0]); // its last day: they can still accept
+  assert.deepEqual(seen("memo_sent"), [false, 0]); // too late to accept, though nobody is late: nothing was agreed
+  assert.equal(row("memo_sent", {})?.statusKey, "brandDeals.status.expired");
+  assert.equal(row("memo_sent", { content_due_on: "2026-11-08" })?.statusKey, "brandDeals.status.reading");
+  assert.equal(row("memo_sent", { waiting_on: "brand" })?.statusKey, "brandDeals.status.changeAsked"); // a change of date can be what they asked for
+  assert.equal(row("payment", { waiting_on: "brand" })?.yours, true);
+  // With today's date not loaded, it says neither that they can accept nor that they cannot.
+  assert.equal(groupsOf([memo("a", "memo_sent")], [])[0].rows[0].statusKey, "brandDeals.status.sent");
+  assert.equal(row("payment", {})?.yours, false);
+  assert.deepEqual(seen("payment"), [true, 0]);
+  assert.deepEqual(seen("payment", { waiting_on: "brand" }), [false, 0]); // approved by the clock, before any to-do says so
+  assert.deepEqual(seen("payment", { has_open_dispute: true }), [false, 0]);
+});
+
+test("Show also offers a campaign whose only business is an offer still to write", () => {
+  const items = [item("draft_memo", { memo_id: null, campaign_id: "c-7", campaign_title: "New launch" }), item("review_applications", { memo_id: null, campaign_id: "c-8" })];
+  assert.deepEqual(campaignsOf([memo("a", "agreed")], items).map((c) => c.id), ["c-1", "c-7"]);
 });

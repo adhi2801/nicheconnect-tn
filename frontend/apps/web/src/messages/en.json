@@ -1,12 +1,15 @@
 {
   "common": {
     "retry": "Try again",
+    "retrying": "Trying again…",
+    "stale": "This may be out of date",
     "back": "Back",
     "loading": "Loading",
     "somethingWrong": "Something went wrong on our side. Nothing was changed. Try again in a moment.",
     "offline": "You look to be offline. Check your connection and try again.",
     "slow": "Colyv took too long to answer. Try again in a moment.",
     "busy": "Colyv is busy right now. Nothing was changed. Try again in a few seconds.",
+    "needsProfile": "Finish setting up your profile first. Your deals and payments start there.",
     "reference": "Reference {id}",
     "close": "Close",
     "dot": "  ·  "
@@ -357,7 +360,9 @@
     "errorTitle": "We could not load your deals",
     "payments": {
       "title": "Payments",
+      "lede": "Who, how much, and what each side has marked. Newest first.",
       "none": "No payments yet. They start once work is approved.",
+      "more": "Showing your newest {shown} payments.",
       "deal": "Deal",
       "amount": "Amount",
       "status": "Status",

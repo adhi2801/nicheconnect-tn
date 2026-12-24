@@ -13,13 +13,33 @@
   --color-accent: var(--c-accent);
   --color-accent-hover: var(--c-accent-hover);
   --color-on-accent: var(--c-on-accent);
-  /* The type tokens Figma's text styles match exactly (caption 12/1.333/500/0.01em, footnote 13/1.385). */
+  /* The type tokens, so a screen names a step of the scale and never a size of its own (frontend.md section 8). */
   --text-caption: var(--t-caption-size);
   --text-caption--line-height: var(--t-caption-leading);
   --text-caption--font-weight: var(--t-caption-weight);
   --text-caption--letter-spacing: var(--t-caption-tracking);
   --text-footnote: var(--t-footnote-size);
   --text-footnote--line-height: var(--t-footnote-leading);
+  --text-callout: var(--t-callout-size);
+  --text-callout--line-height: var(--t-callout-leading);
+  --text-body: var(--t-body-size);
+  --text-body--line-height: var(--t-body-leading);
+  --text-title-3: var(--t-title-3-size);
+  --text-title-3--line-height: var(--t-title-3-leading);
+  --text-title-3--font-weight: var(--t-title-3-weight);
+  --text-title-3--letter-spacing: var(--t-title-3-tracking);
+  --text-title-2: var(--t-title-2-size);
+  --text-title-2--line-height: var(--t-title-2-leading);
+  --text-title-2--font-weight: var(--t-title-2-weight);
+  --text-title-2--letter-spacing: var(--t-title-2-tracking);
+  --text-title-1: var(--t-title-1-size);
+  --text-title-1--line-height: var(--t-title-1-leading);
+  --text-title-1--font-weight: var(--t-title-1-weight);
+  --text-title-1--letter-spacing: var(--t-title-1-tracking);
+  --text-display-s: var(--t-display-s-size);
+  --text-display-s--line-height: var(--t-display-s-leading);
+  --text-display-s--font-weight: var(--t-display-s-weight);
+  --text-display-s--letter-spacing: var(--t-display-s-tracking);
   --color-accent-soft: var(--c-accent-soft);
   --color-on-accent-soft: var(--c-on-accent-soft);
   --color-highlight: var(--c-highlight);

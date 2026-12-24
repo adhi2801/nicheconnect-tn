@@ -23,7 +23,7 @@ export function StatRow({ role, items, total }: { role: Role; items: AttentionIt
   const hero = <StatCard tone="hero" label={t("today.stats.needsYou")} value={total} foot={<span className="line-clamp-2">{heroFoot}</span>} href="#needs-you" wide />;
 
   if (totals.isPending) return <div aria-busy="true" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[repeat(4,minmax(0,1fr))]">{hero}{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-3xl" />)}</div>;
-  if (totals.isError) {
+  if (totals.data === undefined) {
     return (
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[repeat(4,minmax(0,1fr))]">
         {hero}

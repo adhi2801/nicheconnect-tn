@@ -29,7 +29,7 @@ function Bell({ unread, size, ring }: { unread: number; size: number; ring: "rin
     >
       <span className={`relative grid place-items-center rounded-full border border-line group-hover:bg-sunk ${here ? "bg-accent-soft" : "bg-surface"}`} style={{ width: size, height: size }}>
         <BellIcon aria-hidden width={size * 0.45} height={size * 0.45} />
-        {unread > 0 && <span aria-hidden className={`absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold leading-5 text-on-accent ring-2 ${ring}`}>{unread > 9 ? "9+" : unread}</span>}
+        {unread > 0 && <span aria-hidden className={`absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-caption font-bold leading-5 text-on-accent ring-2 ${ring}`}>{unread > 9 ? "9+" : unread}</span>}
       </span>
     </Link>
   );
@@ -64,16 +64,16 @@ function Frame({ children, role }: { children: ReactNode; role: Role }) {
           <header className="hidden items-center gap-3 lg:flex">
             <span className="inline-flex h-10 items-center rounded-full bg-accent px-4 text-footnote font-medium text-on-accent">{tShell(`nav.view.${role}`)}</span>
             <span className="flex-1" />
-            <Link href={searchHref} aria-current={isActive(pathname, searchHref) ? "page" : undefined} className="t-base inline-flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface p-3 text-[15px] font-semibold leading-[1.2] hover:bg-sunk">
+            <Link href={searchHref} aria-current={isActive(pathname, searchHref) ? "page" : undefined} className="t-base inline-flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface p-3 text-callout font-semibold hover:bg-sunk">
               <SearchIcon aria-hidden width={20} height={20} />
               {tShell("nav.search")}
             </Link>
             <Bell unread={unread} size={46} ring="ring-ground" />
           </header>
-          <main id="main" className="flex-1">{children}</main>
+          <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-footnote text-muted">
             <p>{tShell("nav.records")}</p>
-            <Link href="/app/help" className="t-base inline-flex min-h-12 items-center text-[14px] font-semibold text-accent hover:underline">{tShell("nav.help")}</Link>
+            <Link href="/app/help" className="t-base inline-flex min-h-12 items-center text-footnote font-semibold text-accent hover:underline">{tShell("nav.help")}</Link>
           </footer>
         </div>
       </div>

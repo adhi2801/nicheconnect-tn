@@ -56,7 +56,7 @@ export function Logo({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** The sidebar on a laptop: the mark and the role, five places, then the kolam and the account at the foot. */
+/** The sidebar on a laptop: the mark and the role, five places, then where it is made and the account at the foot. */
 export function SideNav({ role, name }: { role: Role; name: string | null }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
@@ -86,7 +86,7 @@ export function SideNav({ role, name }: { role: Role; name: string | null }) {
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`t-base relative flex min-h-12 items-center rounded-xl p-4 text-[15px] font-semibold leading-[1.2] ${active ? "text-on-accent-soft" : "text-muted hover:bg-sunk hover:text-ink"}`}
+                    className={`t-base relative flex min-h-12 items-center rounded-xl p-4 text-callout font-semibold ${active ? "text-on-accent-soft" : "text-muted hover:bg-sunk hover:text-ink"}`}
                   >
                     {tShell(item.label)}
                   </Link>
@@ -97,12 +97,7 @@ export function SideNav({ role, name }: { role: Role; name: string | null }) {
         </nav>
       </div>
       <div className="grid gap-6">
-        {/* The sikku kolam, one line around every dot: the brand's Tamil signature (TAMIL_DESIGN_ROOTS.md section 3), quiet. */}
-        <div className="grid justify-items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative static SVG */}
-          <img src="/brand/sikku-kolam.svg" alt="" width={74} height={55} className="opacity-65" />
-          <p className="text-caption text-muted">{tShell("nav.madeIn")}</p>
-        </div>
+        <p className="text-center text-caption text-muted">{tShell("nav.madeIn")}</p>
         <div className="border-t border-line pt-4">
           <Link href="/app/me" aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className="t-base -mx-2 flex min-h-12 items-center gap-2 rounded-xl px-2 py-2 hover:bg-sunk aria-[current=page]:bg-accent-soft">
             <Initials name={name} size={32} />
@@ -129,7 +124,7 @@ export function BottomNav({ role }: { role: Role }) {
           const active = isActive(pathname, item.href) || (item.href === "/app/me" && isActive(pathname, "/app/record"));
           return (
             <li key={item.href} className="min-w-0 flex-1">
-              <Link href={item.href} aria-current={active ? "page" : undefined} className={`t-base grid min-h-12 justify-items-center gap-1 py-1 text-[11px] font-medium leading-[1.333] tracking-[0.01em] ${active ? "text-accent" : "text-muted"}`}>
+              <Link href={item.href} aria-current={active ? "page" : undefined} className={`t-base grid min-h-12 justify-items-center gap-1 py-1 text-caption ${active ? "text-accent" : "text-muted"}`}>
                 <span className="relative grid place-items-center rounded-full px-3.5 py-1">
                   {active && <motion.span layoutId="tab-active" aria-hidden className="absolute inset-0 rounded-full bg-accent-soft" transition={reduce ? { duration: 0 } : GLIDE} />}
                   <span className="relative">{item.icon}</span>

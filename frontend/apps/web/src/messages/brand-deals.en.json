@@ -1,6 +1,6 @@
 {
   "brandDeals": {
-    "eyebrow": "Your workspace  /  Deals",
+    "eyebrow": "Your workspace / Deals",
     "title": "Deals",
     "lede": "Who you’re working with, and what you need to do.",
     "hire": "Hire a creator",
@@ -13,7 +13,9 @@
         "unknown": "Things to do"
       },
       "sub": "Start with the top one",
-      "none": "Nothing needs you right now. When something does, it shows here first.",
+      "none": "None of your deals needs you right now. Anything else that does is on Home.",
+      "below": "Your next move is on a deal below.",
+      "noneHere": "No deal on this campaign needs you right now. Choose All campaigns to see the rest.",
       "respond_to_dispute": {
         "title": "{name} raised a dispute",
         "button": "See the dispute"
@@ -24,15 +26,18 @@
       },
       "draft_memo": {
         "title": "Finish and send your offer to {name}",
-        "button": "Finish the offer"
+        "titleUnwritten": "Write your offer to {name}",
+        "button": "Finish the offer",
+        "buttonUnwritten": "Write the offer"
       },
       "review_draft": {
         "title": "{name} sent a draft",
         "button": "Look at the draft"
       },
       "review_proof": {
-        "title": "{name} posted it and sent the link. Check it matches the draft you approved",
-        "button": "See the post"
+        "title": "{name} sent the finished work for you to check",
+        "titleAfterDraft": "{name} sent the finished work. Check it matches the draft",
+        "button": "See the work"
       },
       "pay_creator": {
         "title": "Pay {name} {amount}",
@@ -42,7 +47,8 @@
       "payContext": "pay by UPI or bank transfer",
       "someone": "The creator",
       "someoneMid": "the creator",
-      "subPartial": "Some to-dos aren’t shown here. Home has them all."
+      "subPartial": "Some to-dos aren’t shown yet. Finish some of these to see the rest.",
+      "nonePartial": "Some to-dos aren’t shown yet. Finish the ones on Home to see the rest."
     },
     "due": {
       "today": "Due today",
@@ -57,21 +63,21 @@
       "heading": "Everything else",
       "sub": "Moving along. Nothing for you to do yet.",
       "group": {
-        "one": "{campaign} · 1 creator",
-        "other": "{campaign} · {count} creators"
+        "one": "1 creator",
+        "other": "{count} creators"
       },
-      "noCampaign": "Other deals",
       "due": "Due {date}",
-      "finish": "Finish and send →",
+      "finish": "Finish and send",
       "noFee": "No fee",
       "open": "Open the deal with {name}",
       "subUnsure": "Your other deals, as they stand.",
-      "dueInline": "  ·  {date}",
       "unnamed": "Creator"
     },
     "status": {
       "draft": "Your offer isn’t sent yet",
       "reading": "Reading your offer",
+      "sent": "They have your offer",
+      "expired": "The work’s due date has passed, so they can’t accept this offer. They can still ask you for a new date",
       "agreed": "Agreed. The work comes next",
       "yourReview": "Waiting for your review",
       "working": "Working on the content",
@@ -79,22 +85,19 @@
       "checkingPayment": "Checking your payment arrived",
       "dispute": "A dispute is open",
       "changeAsked": "Asked to change your offer",
-      "draftToReview": "Waiting for your look at the draft",
+      "draftToReview": "The draft is waiting for you to check it",
       "drafting": "Making the draft"
     },
     "closed": "Finished and closed deals",
+    "more": "Showing your newest {shown} deals. Older ones aren’t listed or counted here.",
     "empty": {
       "title": "No deals yet",
-      "body": "When you write a creator an offer, the deal shows here.",
-      "filteredTitle": "No deals on this campaign yet",
-      "filteredBody": "Choose All campaigns to see the rest."
+      "body": "When you write a creator an offer, the deal shows here."
     },
     "error": {
       "title": "Your deals didn’t load",
-      "todos": "Your to-dos didn’t load. Your other deals are below.",
-      "campaigns": "Campaigns didn’t load"
+      "todos": "Your to-dos didn’t load, so a deal may need you without it showing here."
     },
-    "closedCount": "·  {count}",
     "look": {
       "today": "Look today, then it approves itself",
       "tomorrow": "Look by tomorrow, then it approves itself",

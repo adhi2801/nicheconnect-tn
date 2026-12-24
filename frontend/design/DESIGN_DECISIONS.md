@@ -237,3 +237,27 @@ Started 27 November 2026. Earlier choices he made in sessions before this file e
   7. **Figma's brand laptop frames get the clean top bar** (role chip, Search, bell), matching the code ("Clean it", 16 December 2026).
 - Also, as Figma has it: the kolam and "Made in Tamil Nadu" stay in the sidebar on every laptop; the sidebar scrolls on a short screen rather than hiding them. Every to-do button is 184 px so each label fits on one line (Figma updated to match).
 
+## HD-033: Brand: Deals and the frame, brought up to the standards
+
+- Date: 2026-12-24
+- Where: the coded Brand: Deals page and the signed-in frame (pull request #180). Changed by Claude with Adhi; Erode Harish has not looked at the result yet.
+- What changed:
+  1. **The kolam leaves the sidebar**, the words "Made in Tamil Nadu" stay (D-243, both founders; Erode Harish's yes relayed). It replaces the last line of HD-032. Figma's laptop frames still show it and need the same change.
+  2. **Show lists only the campaigns the brand has deals on, or an offer still to write for**, and appears once there are two or more. It filters by the campaign's ID (D-241), so two campaigns with one title stay apart, and choosing one is instant.
+  3. **Payments has its page again**, at `/app/payments` for both roles, with the table the old Deals page had. It replaces HD-032 point 4's "until then brands have no payment list"; the designed Brand: Payments page is still to come.
+  4. **When a refresh fails**, the deals already shown stay, under a line saying they may be out of date. A page opened inside the app with no connection says so instead of showing a skeleton for ever. (The website itself does not load with no connection yet.) Home, the creator's deals and Payments do the same.
+  5. **No text size written for these screens is typed as a pixel value.** The shared button (15 px) and the initials circle (sized with its circle) still are, and are listed as such in `src/lib/standards.test.ts`; the Payments table and the small retry buttons use the framework's own sizes, not our tokens.
+  6. **Words that were not always true are corrected**, after the independent review:
+     - an accepted creator with no offer written yet is a to-do ("Write your offer to @handle"); before, the page could say nothing needed the brand;
+     - finished work is "for you to check"; the draft is mentioned only when the deal agreed one, and the button is "See the work", since proof can be files with no post;
+     - a payment to-do says when a dispute is open on the same deal, once the deals have loaded;
+     - "Nothing for you to do yet" shows only when every deal below waits on the creator, on time and undisputed; late work says how late;
+     - a campaign with nothing to do says so of that campaign only;
+     - when the list of to-dos is cut short, it no longer says Home has them all, since Home is cut at the same place.
+     - "needs you" is said of deals only, since applications and account matters are on Home; and never while a deal below waits on the brand (work that approved itself);
+     - an offer whose date has passed says it can no longer be accepted, and that the creator can still ask for a new date;
+     - with to-dos that did not load, the calm "No deals yet" page never shows; with deals that did not load, the to-dos still do;
+     - an account with no profile yet is sent to set it up, instead of being told to try again; "Try again" says when it is trying, and nothing already shown goes away meanwhile.
+  7. **Long lists say where they stop**: the newest 500 deals, the newest 100 payments.
+
+Still to come: every to-do button opens "This screen is being built" until the deal page exists, so no to-do can be finished on the website yet. "Set up my profile" opens the same page until onboarding is built.

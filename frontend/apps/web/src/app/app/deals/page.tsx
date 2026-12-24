@@ -1,18 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Notice } from "@/components/ui/notice";
+import { LoadError } from "@/components/ui/load-error";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StaleNotice } from "@/components/ui/stale-notice";
 import { BrandDeals } from "@/components/deals/brand-deals";
 import { FilterBar } from "@/components/deals/filter-bar";
 import { JourneyBoard } from "@/components/deals/journey-board";
 import { PaymentsTable } from "@/components/deals/payments-table";
 import { Kolam } from "@/components/today/kolam";
 import { applyFilter, closedCounts, groupByStage, moveOf, paymentsByMemo, type Filter } from "@/lib/deals";
-import { errorMessageKey } from "@/lib/errors";
 import { t } from "@/lib/messages";
 import { useDeals, usePayments } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
@@ -30,10 +30,10 @@ function CreatorDeals({ role }: { role: "creator" | "brand" }) {
   const payments = usePayments();
   const [filter, setFilter] = useState<Filter>("all");
 
-  const memos = deals.data ?? [];
+  const memos = deals.data?.memos ?? [];
   const needYou = memos.filter((m) => moveOf(m, role) === "yours").length;
   const closed = closedCounts(memos);
-  const byMemo = paymentsByMemo(payments.data ?? []);
+  const byMemo = paymentsByMemo(payments.data?.items ?? []);
   const columns = groupByStage(applyFilter(memos, role, filter), role);
   const count = memos.filter((m) => m.stage !== "declined" && m.stage !== "cancelled").length;
 
@@ -51,14 +51,14 @@ function CreatorDeals({ role }: { role: "creator" | "brand" }) {
         </header>
       </Reveal>
 
+      {/* The payments under the board are only shown with it, so they are only spoken for with it. */}
+      {deals.data !== undefined && <StaleNotice of={[deals, payments]} />}
+
       <Reveal index={1}>
-        {deals.isPending ? (
+        {!deals.isFetched ? (
           <div aria-busy="true" className="flex gap-3 overflow-hidden rounded-[1.75rem] bg-sunk p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-72 min-w-[15rem] flex-1 rounded-3xl bg-line" />)}</div>
-        ) : deals.isError ? (
-          <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void deals.refetch()}>{t("common.retry")}</Button>}>
-            <p className="font-semibold">{t("deals.errorTitle")}</p>
-            <p>{t(errorMessageKey(deals.error))}</p>
-          </Notice>
+        ) : deals.data === undefined ? (
+          <LoadError query={deals} title={t("deals.errorTitle")} />
         ) : memos.length === 0 ? (
           <Card className="grid justify-items-start gap-5 p-6 sm:p-8">
             <Kolam />
@@ -78,7 +78,7 @@ function CreatorDeals({ role }: { role: "creator" | "brand" }) {
         )}
       </Reveal>
 
-      {!deals.isPending && !deals.isError && <Reveal index={2}><PaymentsTable role={role} /></Reveal>}
+      {deals.data !== undefined && <Reveal index={2}><PaymentsTable role={role} /></Reveal>}
     </div>
   );
 }

@@ -113,6 +113,17 @@ test("a failed load says what happened and the retry brings the board back", asy
   await expect(column(page, "In progress, 2 deals")).toBeVisible();
 });
 
+test("when a later refresh fails, the board stays and the page says it may be old", async ({ page }) => {
+  await page.clock.install();
+  await signInToDeals(page);
+  await expect(column(page, "In progress, 2 deals")).toBeVisible();
+  await scenario({ deals: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toBeVisible();
+  await expect(column(page, "In progress, 2 deals")).toBeVisible();
+});
+
 test("on a phone the stages swipe sideways inside the board, and the page itself never does", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signInToDeals(page);
@@ -155,3 +166,14 @@ for (const role of ["Creator"] as const) {
     await expect(page.getByRole("link", { name: /Filter coffee tasting/ })).toHaveAccessibleName(/No fee in this memo\. You both agreed ₹5,500 in the counter-offer\./);
   });
 }
+
+test("when only the payments fail to refresh, the creator's page says once that it may be old", async ({ page }) => {
+  await page.clock.install();
+  await signInToDeals(page);
+  await expect(page.getByRole("table", { name: "Payments" })).toBeVisible();
+  await scenario({ payments: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Payments" })).toBeVisible();
+});

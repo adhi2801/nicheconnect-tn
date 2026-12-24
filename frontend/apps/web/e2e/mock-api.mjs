@@ -58,6 +58,8 @@ createServer((req, res) => {
         if (scenario.profile === "hang") return; // never answers: Today must not keep a skeleton for ever
         return send(res, 200, role === "creator" ? { id: "cr-1", display_name: "Lakshmi Loves", handle: "lakshmi" } : { id: "br-1", name: "Chennai Bakes" });
       }
+      // The real ones refuse until a profile exists (campaigns/dependencies.py).
+      if (scenario.profile === "missing" && (path.startsWith("/api/v1/payments/mine") || path === "/api/v1/deal-memos/mine" || path === "/api/v1/me/attention")) return fail(res, 409, `${role}_profile_required`);
       if (path === "/api/v1/notifications/unread-count") return send(res, 200, { unread: scenario.unread });
       if (path === "/api/v1/payments/mine/totals") {
         if (scenario.totals === "error") return fail(res, 500, "unexpected_error");
@@ -67,6 +69,7 @@ createServer((req, res) => {
       }
 
       if (path === "/api/v1/deal-memos/mine") {
+        if (scenario.slowDeals) await new Promise((r) => setTimeout(r, scenario.slowDeals));
         if (scenario.deals === "error") return fail(res, 500, "unexpected_error");
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
         // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute, the counter-offer's figure if there was one]
@@ -90,34 +93,33 @@ createServer((req, res) => {
         const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute, agreed]) => ({
           id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
           waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: agreed ?? null, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
+          // the to-dos' campaign IDs, below; any other campaign goes by its title
+          campaign_id: { "Diwali sweets reel": "c-1", "Filter coffee tasting": "c-2", "Combo meal reels": "c-3", "Protein laddu launch": "c-4" }[title] ?? `c-${title}`,
           // the contract: a brand reads the creator's handle, a creator the brand's name
           ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName.toLowerCase().replace(/ /g, ".") } : {}),
         }));
-        // ?campaign_id= keeps one campaign's deals (the stand-in's two campaigns, below, by title).
-        const only = new URL(req.url, "http://stand-in").searchParams.get("campaign_id");
-        const titles = { "c-1": "Diwali sweets reel", "c-2": "Filter coffee tasting", "c-3": "Combo meal reels", "c-4": "Protein laddu launch", "c-6": "Kolu set styling" };
-        // slowFiltered: one campaign's deals take this long, so a test can see the page while they load
-        if (only && scenario.slowFiltered) await new Promise((r) => setTimeout(r, scenario.slowFiltered));
-        return send(res, 200, { items: only ? items.filter((m) => m.campaign_title === titles[only]) : items, next_cursor: null });
-      }
-      if (path === "/api/v1/campaigns") {
-        if (scenario.campaigns === "error") return fail(res, 500, "unexpected_error");
-        const campaign = (id, title) => ({ id, title, status: "open", brand_name: "Chennai Bakes" });
-        // c-5 has no deals yet
-        return send(res, 200, { items: [campaign("c-1", "Diwali sweets reel"), campaign("c-2", "Filter coffee tasting"), campaign("c-3", "Combo meal reels"), campaign("c-4", "Protein laddu launch"), campaign("c-5", "Pongal hampers"), campaign("c-6", "Kolu set styling")], next_cursor: null });
+        // offerExpired: Kovai's offer waited past its date. clockApproved: m-3's work approved itself, and no to-do names it yet
+        if (scenario.offerExpired) items.find((m) => m.id === "m-4").content_due_on = "2026-10-27";
+        if (scenario.clockApproved) Object.assign(items.find((m) => m.id === "m-3"), { stage: "payment", waiting_on: "brand" });
+        // draftFirst: m-3 agreed to show a draft before posting. manyDeals: older pages always exist
+        if (scenario.draftFirst) items.find((m) => m.id === "m-3").draft_review = true;
+        return send(res, 200, { items, next_cursor: scenario.manyDeals ? "older" : null });
       }
       if (path === "/api/v1/payments/mine") {
-        const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
+        if (scenario.payments === "error") return fail(res, 500, "unexpected_error");
+        if (scenario.payments === "hang") return; // never answers: the page says it is loading, then gives up in words
+        const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title, disputed = false) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: disputed, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
-        return send(res, 200, { next_cursor: null, items: [
+        return send(res, 200, { next_cursor: scenario.manyPayments ? "older" : null, items: [
           pay("p-1", "m-1", 700_000, "paid", "2026-10-21", 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
-          pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
+          pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels", true),
           pay("p-3", "m-6", 800_000, "confirmed", "2026-10-09", 0, "Anbu Sweets", "Arun Tastes", "arun", "Mithai box reel"),
           pay("p-4", "m-20", 450_000, "due", "2026-11-05", 0, "Kovai Organics", "Karthik Bites", "karthik", "Millet snacks launch"),
         ] });
       }
       if (path === "/api/v1/me/attention") {
         if (scenario.attention === "error") return fail(res, 500, "unexpected_error");
+        if (scenario.slowAttention) await new Promise((r) => setTimeout(r, scenario.slowAttention));
         if (scenario.attention === "hang") return; // never answers: the page's own time limit must end the wait
         if (scenario.busyOnce && calls[path] === 1) return fail(res, 503, "service_busy", { "Retry-After": "1" });
         const item = (kind, extra) => ({ kind, memo_id: null, application_id: null, campaign_id: null, proof_id: null, session_id: null, counterparty: null, campaign_title: null, amount_paise: null, currency: null, count: null, days_left: null, due_on: null, device_label: null, device_platform: null, domain: null, signed_in_at: null, signed_in_with: null, ...extra });

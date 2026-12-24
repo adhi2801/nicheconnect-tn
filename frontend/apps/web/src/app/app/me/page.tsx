@@ -28,7 +28,7 @@ export default function MePage() {
       {/* Record is not a phone tab (HD-025), so it is reached from here until the Me sheet (HD-030) is built. */}
       <Link href="/app/record" className="t-base flex min-h-14 items-center gap-3 rounded-2xl border border-line px-4 hover:bg-sunk">
         <span className="grid flex-1 gap-0.5">
-          <span className="text-[15px] font-semibold leading-[1.2]">{t("me.record")}</span>
+          <span className="text-callout font-semibold">{t("me.record")}</span>
           <span className="text-footnote text-muted">{t("me.recordHint")}</span>
         </span>
         <ChevronRightIcon aria-hidden width={20} height={20} className="text-muted" />
