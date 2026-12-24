@@ -18,7 +18,7 @@ export function Kolam({ size = 88, tone = "light" }: { size?: number; tone?: "li
   const color = tone === "dark" ? "var(--c-highlight-deep)" : "var(--c-gauge-mid)";
   const dots: [number, number][] = [[48, 48], [48, 32], [48, 64], [32, 48], [64, 48], [48, 18], [48, 78], [18, 48], [78, 48]];
   return (
-    <svg width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden strokeLinecap="round" strokeLinejoin="round">
+    <svg data-root="kolam" width={size} height={size} viewBox="0 0 96 96" fill="none" aria-hidden strokeLinecap="round" strokeLinejoin="round">
       <path d={scallopedDiamond(48, 48, 40)} stroke={color} strokeWidth={1.6} />
       <path d={scallopedDiamond(48, 48, 24)} stroke={color} strokeWidth={1.4} opacity={0.75} />
       {dots.map(([x, y], i) => (<circle key={i} cx={x} cy={y} r={i < 5 ? 2.2 : 1.7} fill={color} />))}

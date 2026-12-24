@@ -2,68 +2,79 @@
 
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { IconButton } from "@/components/ui/icon-button";
-import { BellIcon } from "@/components/ui/icons";
+import { usePathname, useRouter } from "next/navigation";
+import { BellIcon, SearchIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessageKey } from "@/lib/errors";
-import { initials } from "@/lib/format";
 import { t } from "@/lib/messages";
 import { useProfile, useUnreadCount } from "@/lib/queries";
 import { restoreSession, retryRestore, type Role } from "@/lib/session";
 import { useSession } from "@/lib/use-session";
-import { BottomNav, SideNav } from "./app-nav";
+import { tShell } from "@/lib/shell-messages";
+import { Initials } from "@/components/ui/initials";
+import { BottomNav, isActive, Logo, SideNav } from "./app-nav";
 
-// The colyv mark is a placeholder until the designer's logo arrives: a green ring with a dot.
-function Logo() {
+/** The bell: drawn at Figma's size, inside a target of at least 48 px (frontend.md section 6). */
+function Bell({ unread, size, ring }: { unread: number; size: number; ring: "ring-surface" | "ring-ground" }) {
+  const pathname = usePathname();
+  const here = pathname === "/app/inbox" || pathname.startsWith("/app/inbox/");
   return (
-    <Link href="/app" className="flex min-h-11 items-center gap-2.5 font-display text-xl font-semibold tracking-tight">
-      <span aria-hidden className="grid size-8 place-items-center rounded-full border-[3px] border-accent"><span className="size-2 rounded-full bg-accent" /></span>
-      Colyv
+    <Link
+      href="/app/inbox"
+      aria-label={unread > 0 ? tShell("nav.unread", { count: unread }) : tShell("nav.notifications")}
+      aria-current={here ? "page" : undefined}
+      className="t-base group grid min-h-12 min-w-12 shrink-0 place-items-center rounded-full"
+    >
+      <span className={`relative grid place-items-center rounded-full border border-line group-hover:bg-sunk ${here ? "bg-accent-soft" : "bg-surface"}`} style={{ width: size, height: size }}>
+        <BellIcon aria-hidden width={size * 0.45} height={size * 0.45} />
+        {unread > 0 && <span aria-hidden className={`absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-caption font-bold leading-5 text-on-accent ring-2 ${ring}`}>{unread > 9 ? "9+" : unread}</span>}
+      </span>
     </Link>
   );
 }
 
-function Bell({ unread }: { unread: number }) {
-  return (
-    <IconButton href="/app/inbox" label={unread > 0 ? t("nav.unread", { count: unread }) : t("nav.notifications")} badge={unread > 0 ? <span aria-hidden className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold leading-5 text-on-accent ring-2 ring-ground lg:ring-sunk">{unread > 9 ? "9+" : unread}</span> : null}>
-      <BellIcon width={20} height={20} />
-    </IconButton>
-  );
-}
-
+// From Figma (the Heritage shell, D-224). The top bar keeps the role, Search and the bell; the tabs that
+// repeated the sidebar and the AI assistant, which has nothing behind it in the API, were left out by
+// Erode Harish's choice (16 December 2026).
 function Frame({ children, role }: { children: ReactNode; role: Role }) {
   const profile = useProfile(role);
   const unread = useUnreadCount().data?.unread ?? 0;
   const name = profile.data?.found ? profile.data.name : null;
+  const searchHref = role === "brand" ? "/app/creators" : "/app/discover";
+  const pathname = usePathname();
   return (
-    <div className="min-h-screen lg:p-5">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-on-accent">{t("nav.skip")}</a>
-      <div className="mx-auto min-h-screen max-w-[1520px] lg:min-h-[calc(100vh-2.5rem)] lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-3 lg:rounded-[2.25rem] lg:bg-surface lg:p-3 lg:shadow-card">
-        <aside className="hidden px-5 py-5 lg:grid lg:content-start lg:gap-10">
-          <Logo />
-          <SideNav role={role} unread={unread} />
-        </aside>
-        <div className="flex min-w-0 flex-col gap-4 px-4 pt-4 sm:px-6 lg:gap-5 lg:rounded-[1.75rem] lg:bg-sunk lg:p-5">
-          <header className="flex items-center justify-between gap-3">
-            <div className="lg:hidden"><Logo /></div>
-            <div className="flex items-center gap-2.5 lg:ml-auto">
-              <Bell unread={unread} />
-              {/* No aria-label: what a sighted person reads (the name and role) starts the link's spoken name,
-                  as WCAG 2.5.3 asks, and "Your account" ends it; the initials are a picture of the name. */}
-              <Link href="/app/me" className="t-base flex min-h-11 items-center gap-3 rounded-full bg-surface p-1 shadow-card hover:bg-sunk lg:pr-5">
-                <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent text-[13px] font-semibold text-on-accent">{name ? initials(name) : <span aria-hidden className="size-2 rounded-full bg-highlight-deep" />}</span>
-                <span className="hidden min-w-0 text-left leading-tight lg:grid">
-                  <span className="max-w-40 truncate text-sm font-semibold">{name ?? " "}</span>
-                  <span className="text-xs text-muted">{t(`nav.role.${role}`)}</span>
-                </span>
-                <span className="sr-only">{t("nav.yourAccount")}</span>
-              </Link>
-            </div>
+    <div className="min-h-screen bg-ground lg:flex">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-on-accent">{tShell("nav.skip")}</a>
+      <SideNav role={role} name={name} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Phone: the mark, then the bell and the account. */}
+        <header className="flex items-center gap-2.5 bg-surface px-4 py-3.5 lg:hidden">
+          <Logo width={69} height={26} />
+          <span className="flex-1" />
+          <Bell unread={unread} size={40} ring="ring-surface" />
+          <Link href="/app/me" aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className="t-base grid min-h-12 min-w-12 place-items-center rounded-full">
+            <Initials name={name} size={36} />
+            <span className="sr-only">{name ? `${name}, ` : ""}{tShell("nav.yourAccount")}</span>
+          </Link>
+        </header>
+        <div className="flex flex-1 flex-col gap-6 px-4 pb-28 pt-5 lg:p-8 lg:pb-8">
+          {/* Laptop: whose view this is, Search, the bell. */}
+          <header className="hidden items-center gap-3 lg:flex">
+            <span className="inline-flex h-10 items-center rounded-full bg-accent px-4 text-footnote font-medium text-on-accent">{tShell(`nav.view.${role}`)}</span>
+            <span className="flex-1" />
+            <Link href={searchHref} aria-current={isActive(pathname, searchHref) ? "page" : undefined} className="t-base inline-flex min-h-12 items-center gap-2 rounded-full border border-line bg-surface p-3 text-callout font-semibold hover:bg-sunk">
+              <SearchIcon aria-hidden width={20} height={20} />
+              {tShell("nav.search")}
+            </Link>
+            <Bell unread={unread} size={46} ring="ring-ground" />
           </header>
-          <main id="main" className="flex-1 pb-28 lg:rounded-3xl lg:bg-surface lg:p-6 lg:pb-8 lg:shadow-card">{children}</main>
+          <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-footnote text-muted">
+            <p>{tShell("nav.records")}</p>
+            <Link href="/app/help" className="t-base inline-flex min-h-12 items-center text-footnote font-semibold text-accent hover:underline">{tShell("nav.help")}</Link>
+          </footer>
         </div>
       </div>
       <BottomNav role={role} />
@@ -81,7 +92,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (state.status === "unchecked") {
     return (
       <main id="main" className="mx-auto grid w-full max-w-[40rem] gap-6 px-4 pt-10 sm:px-6">
-        <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void retryRestore()}>{t("common.retry")}</Button>}>
+        <Notice tone="error" action={<Button variant="secondary" className="px-4 text-sm" onClick={() => void retryRestore()}>{t("common.retry")}</Button>}>
           <p className="font-semibold">{t("session.uncheckedTitle")}</p>
           <p>{t(errorMessageKey(state.error))}</p>
         </Notice>

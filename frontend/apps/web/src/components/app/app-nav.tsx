@@ -4,87 +4,132 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
-import { BellIcon, CompassIcon, HomeIcon, LogoutIcon, MegaphoneIcon, TicketIcon, UserIcon } from "@/components/ui/icons";
-import { t, type MessageKey } from "@/lib/messages";
-import { signOut, type Role } from "@/lib/session";
+import { ChevronRightIcon, HomeIcon, ListIcon, MegaphoneIcon, RupeeIcon, UserIcon } from "@/components/ui/icons";
+import { Initials } from "@/components/ui/initials";
+import { tShell, type ShellKey } from "@/lib/shell-messages";
+import type { Role } from "@/lib/session";
 
-type Item = { href: string; label: MessageKey; icon: ReactNode };
+// From the Figma file "Colyv" (pages "Colyv · Brands" and "Colyv · Creators"), the Heritage shell (D-224):
+// the sidebar of every laptop screen and the five tabs of every phone screen (HD-025).
 
-// Five places, the most a thumb-reach bar holds, in the order people use them (frontend/design/screen-plan.md section 4).
-export function itemsFor(role: Role): Item[] {
+type Item = { href: string; label: ShellKey };
+type Tab = Item & { icon: ReactNode };
+
+// Where "Campaigns" leads: a brand's own campaigns, or the open campaigns a creator can apply to.
+const campaignsHref = (role: Role) => (role === "brand" ? "/app/campaigns" : "/app/discover");
+
+/** The sidebar's five places, in Figma's order. The Inbox is on the bell; the account is at the foot. */
+export function sideItems(role: Role): Item[] {
   return [
-    { href: "/app", label: "nav.today", icon: <HomeIcon /> },
-    role === "creator" ? { href: "/app/discover", label: "nav.discover", icon: <CompassIcon /> } : { href: "/app/campaigns", label: "nav.campaigns", icon: <MegaphoneIcon /> },
-    { href: "/app/deals", label: "nav.deals", icon: <TicketIcon /> },
-    { href: "/app/inbox", label: "nav.inbox", icon: <BellIcon /> },
-    { href: "/app/me", label: "nav.me", icon: <UserIcon /> },
+    { href: "/app", label: "nav.home" },
+    { href: "/app/deals", label: "nav.deals" },
+    { href: campaignsHref(role), label: "nav.campaigns" },
+    { href: "/app/payments", label: "nav.payments" },
+    { href: "/app/record", label: "nav.record" },
   ];
 }
 
-const isActive = (pathname: string, href: string): boolean => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
-
-function Caption({ children }: { children: ReactNode }) {
-  return <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{children}</p>;
+/** The phone's five tabs (HD-025): Record moves into the Me menu, the Inbox stays on the bell. */
+export function tabItems(role: Role): Tab[] {
+  const size = { width: 22, height: 22, strokeWidth: 1.8 };
+  return [
+    { href: "/app", label: "nav.home", icon: <HomeIcon {...size} /> },
+    { href: "/app/deals", label: "nav.deals", icon: <ListIcon {...size} /> },
+    { href: campaignsHref(role), label: "nav.campaigns", icon: <MegaphoneIcon {...size} /> },
+    { href: "/app/payments", label: "nav.payments", icon: <RupeeIcon {...size} /> },
+    { href: "/app/me", label: "nav.me", icon: <UserIcon {...size} /> },
+  ];
 }
 
-/** The sidebar on a laptop. The page you are on is bold, with a slim green bar that slides to it. */
-export function SideNav({ role, unread }: { role: Role; unread: number }) {
+// The highlight glides to the chosen place: quick, settled, no bounce (frontend.md, motion).
+const GLIDE = { type: "spring", stiffness: 420, damping: 40 } as const;
+
+export const isActive = (pathname: string, href: string): boolean => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
+
+/** The open-c Colyv mark (Erode Harish's brand kit, 9 December 2026; made by him, so Colyv's). */
+export function Logo({ width, height }: { width: number; height: number }) {
+  return (
+    <Link href="/app" className="t-base inline-flex min-h-12 items-center rounded-md">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG; next/image adds nothing for it */}
+      <img src="/brand/colyv-logo.svg" alt="Colyv" width={width} height={height} />
+    </Link>
+  );
+}
+
+/** The sidebar on a laptop: the mark and the role, five places, then where it is made and the account at the foot. */
+export function SideNav({ role, name }: { role: Role; name: string | null }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
-  const menu = itemsFor(role).filter((i) => i.href !== "/app/me");
-  const row = "t-base relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-muted hover:bg-sunk hover:text-ink";
   return (
-    <div className="grid content-start gap-8">
-      <nav aria-label={t("nav.label")}>
-        <Caption>{t("nav.menu")}</Caption>
-        <ul className="grid gap-1">
-          {menu.map((item) => {
-            const active = isActive(pathname, item.href);
-            return (
-              <li key={item.href}>
-                <Link href={item.href} aria-current={active ? "page" : undefined} className={`${row} ${active ? "font-semibold !text-ink" : ""}`}>
-                  {active && <motion.span layoutId="side-bar" aria-hidden className="absolute -left-4 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-accent" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }} />}
-                  <span className={active ? "text-accent" : ""}>{item.icon}</span>
-                  {t(item.label)}
-                  {item.href === "/app/inbox" && unread > 0 && <span aria-hidden className="ml-auto rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-on-accent">{unread > 9 ? "9+" : unread}</span>}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      <div>
-        <Caption>{t("nav.general")}</Caption>
-        <ul className="grid gap-1">
-          <li>
-            <Link href="/app/me" aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className={`${row} ${isActive(pathname, "/app/me") ? "font-semibold !text-ink" : ""}`}>
-              {isActive(pathname, "/app/me") && <motion.span layoutId="side-bar" aria-hidden className="absolute -left-4 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-accent" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }} />}
-              <span className={isActive(pathname, "/app/me") ? "text-accent" : ""}><UserIcon /></span>
-              {t("nav.account")}
-            </Link>
-          </li>
-          <li>
-            <button type="button" onClick={() => void signOut()} className={row}><LogoutIcon />{t("nav.signOut")}</button>
-          </li>
-        </ul>
+    // The white column runs the page's full height; the sidebar inside it stays in view as the page scrolls.
+    <div className="hidden w-52 shrink-0 border-r border-line bg-surface lg:block">
+    <aside className="sticky top-0 flex h-screen flex-col justify-between gap-8 overflow-y-auto px-6 pb-6 pt-8">
+      <div className="grid gap-10">
+        <div className="grid justify-items-start gap-3">
+          <Logo width={81} height={30} />
+          <span className="rounded-full bg-sunk px-3 py-1 text-caption uppercase">{tShell(`nav.role.${role}`)}</span>
+        </div>
+        <nav aria-label={tShell("nav.label")}>
+          <ul className="grid gap-2">
+            {sideItems(role).map((item) => {
+              const active = isActive(pathname, item.href);
+              return (
+                <li key={item.href} className="relative">
+                  {active && (
+                    <motion.span
+                      layoutId="side-active"
+                      aria-hidden
+                      className="absolute inset-0 rounded-xl bg-accent-soft"
+                      transition={reduce ? { duration: 0 } : GLIDE}
+                    />
+                  )}
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`t-base relative flex min-h-12 items-center rounded-xl p-4 text-callout font-semibold ${active ? "text-on-accent-soft" : "text-muted hover:bg-sunk hover:text-ink"}`}
+                  >
+                    {tShell(item.label)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       </div>
+      <div className="grid gap-6">
+        <p className="text-center text-caption text-muted">{tShell("nav.madeIn")}</p>
+        <div className="border-t border-line pt-4">
+          <Link href="/app/me" aria-current={isActive(pathname, "/app/me") ? "page" : undefined} className="t-base -mx-2 flex min-h-12 items-center gap-2 rounded-xl px-2 py-2 hover:bg-sunk aria-[current=page]:bg-accent-soft">
+            <Initials name={name} size={32} />
+            <span className="min-w-0 flex-1 truncate text-footnote font-medium">{name ?? ""}</span>
+            <span className="sr-only">{name ? ", " : ""}{tShell("nav.yourAccount")}</span>
+            <ChevronRightIcon aria-hidden width={16} height={16} />
+          </Link>
+        </div>
+      </div>
+    </aside>
     </div>
   );
 }
 
-/** The bar on a phone, fixed at the bottom where the thumb is. The page you are on is the dark one. */
+/** The phone's tab bar, fixed where the thumb is. The current tab's icon sits in the soft accent. */
 export function BottomNav({ role }: { role: Role }) {
   const pathname = usePathname();
+  const reduce = useReducedMotion();
   return (
-    <nav aria-label={t("nav.label")} className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 rounded-[1.75rem] bg-surface/95 p-1.5 shadow-[0_0_0_1px_var(--c-line),0_18px_40px_-18px_rgb(15_27_21/0.35)] backdrop-blur-md">
-        {itemsFor(role).map((item) => {
-          const active = isActive(pathname, item.href);
+    <nav aria-label={tShell("nav.label")} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface px-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">
+      <ul className="mx-auto flex max-w-md">
+        {tabItems(role).map((item) => {
+          // Record lives in Me on a phone (HD-025), so Me is the current tab there.
+          const active = isActive(pathname, item.href) || (item.href === "/app/me" && isActive(pathname, "/app/record"));
           return (
-            <li key={item.href}>
-              <Link href={item.href} aria-current={active ? "page" : undefined} className={`t-base grid min-h-14 place-items-center content-center gap-0.5 rounded-2xl text-[11px] font-semibold ${active ? "bg-accent text-on-accent" : "text-muted"}`}>
-                {item.icon}
-                {t(item.label)}
+            <li key={item.href} className="min-w-0 flex-1">
+              <Link href={item.href} aria-current={active ? "page" : undefined} className={`t-base grid min-h-12 justify-items-center gap-1 py-1 text-caption ${active ? "text-accent" : "text-muted"}`}>
+                <span className="relative grid place-items-center rounded-full px-3.5 py-1">
+                  {active && <motion.span layoutId="tab-active" aria-hidden className="absolute inset-0 rounded-full bg-accent-soft" transition={reduce ? { duration: 0 } : GLIDE} />}
+                  <span className="relative">{item.icon}</span>
+                </span>
+                {tShell(item.label)}
               </Link>
             </li>
           );

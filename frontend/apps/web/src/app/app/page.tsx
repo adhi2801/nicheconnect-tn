@@ -1,19 +1,21 @@
 "use client";
 
 import { Button, ButtonLink } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/load-error";
 import { Notice } from "@/components/ui/notice";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StaleNotice } from "@/components/ui/stale-notice";
 import { AllClear } from "@/components/today/all-clear";
 import { FirstRun } from "@/components/today/first-run";
 import { NeedsYou } from "@/components/today/needs-you";
 import { NextDeadline } from "@/components/today/next-deadline";
 import { PaymentGauge } from "@/components/today/payment-gauge";
 import { StatRow } from "@/components/today/stat-row";
-import { ApiError, errorMessageKey } from "@/lib/errors";
+import { errorMessageKey } from "@/lib/errors";
 import { formatLongDate, partOfDay } from "@/lib/format";
 import { t } from "@/lib/messages";
-import { useAttention, useProfile } from "@/lib/queries";
+import { useAttention, usePaymentTotals, useProfile } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
 
 // Today (frontend/design/screen-plan.md C1 and B1): what needs the person, before anything else.
@@ -26,6 +28,7 @@ export default function TodayPage() {
   const role = state.status === "signedIn" ? state.session.role : "creator";
   const profile = useProfile(role);
   const attention = useAttention();
+  const totals = usePaymentTotals();
   const name = profile.data?.found ? profile.data.name : null;
   const noProfile = profile.data?.found === false;
   const data = attention.data;
@@ -50,7 +53,7 @@ export default function TodayPage() {
             </div>
           )}
         </header>
-        {profile.isError && (
+        {profile.isError && profile.data === undefined && (
           <div className="mt-4">
             <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void profile.refetch()}>{t("common.retry")}</Button>}>
               <p>{t("today.profileError")} {errorWords(profile.error)}</p>
@@ -58,6 +61,8 @@ export default function TodayPage() {
           </div>
         )}
       </Reveal>
+
+      <StaleNotice of={[attention, totals]} />
 
       {noProfile && <Reveal index={1}><FirstRun role={role} /></Reveal>}
 
@@ -67,15 +72,11 @@ export default function TodayPage() {
           {!noProfile && data && <Reveal index={1}><StatRow role={role} items={data.items} total={data.total} /></Reveal>}
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
             <Reveal index={2}>
-              {attention.isPending ? (
+              {!attention.isFetched ? (
                 <div aria-busy="true" className="grid gap-3 rounded-3xl bg-sunk p-5"><Skeleton className="h-8 w-1/3 bg-line" /><Skeleton className="h-24 bg-line" /><Skeleton className="h-24 bg-line" /></div>
-              ) : attention.isError ? (
-                <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void attention.refetch()}>{t("common.retry")}</Button>}>
-                  <p className="font-semibold">{t("today.errorTitle")}</p>
-                  <p>{errorWords(attention.error)}</p>
-                  {attention.error instanceof ApiError && attention.error.requestId && <p className="mt-1 font-mono text-xs">{t("common.reference", { id: attention.error.requestId })}</p>}
-                </Notice>
-              ) : data && hasItems ? (
+              ) : data === undefined ? (
+                <LoadError query={attention} title={t("today.errorTitle")} />
+              ) : hasItems ? (
                 <NeedsYou items={data.items} total={data.total} truncated={data.truncated} role={role} />
               ) : (
                 <AllClear role={role} />

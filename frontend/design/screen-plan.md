@@ -60,12 +60,12 @@ The psychology notes are design reasoning from widely used principles. They are 
 
 One plan, two surfaces: the **app** (Flutter, phone) and the **website** (Next.js, laptop). The role from sign-in decides which screens a person sees. The same screen spec drives both; the phone gets a single column and the website gets a side panel.
 
-**Creator tabs:** Today · Discover · Deals · Inbox · Me
-**Brand tabs:** Today · Campaigns · Deals · Inbox · Me
+**Brand tabs (HD-025):** Home · Deals · Campaigns · Payments · Me. The Inbox is on the bell; Record is in Me.
+**Creator tabs, as coded for now:** the same five, with Campaigns opening Discover. To confirm with Erode Harish when the creator screens are coded.
 
-Why five: it is the most a thumb-reach bar holds without crowding, and it matches the wireframes. Passport, rate card, channels and earnings live under **Me** for creators, because they are set up once and visited rarely. Paying lives inside **Deals** for brands, with a shortcut from Today.
+Why five: it is the most a thumb-reach bar holds without crowding, and it matches the wireframes. Passport, rate card, channels and earnings live under **Me** for creators, because they are set up once and visited rarely. Paying has its own tab, **Payments**, for both roles (HD-025, HD-032).
 
-**Depth rule:** any task is at most three taps from Today.
+**Depth rule:** any task is at most three taps from Home.
 
 ## 5. Scope for 10 December
 
