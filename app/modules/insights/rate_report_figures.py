@@ -151,8 +151,9 @@ def agreed_by_city(
     return found
 
 
-def _quartiles(price: Any) -> list[Any]:
-    return [
-        func.percentile_cont(fraction).within_group(price)
-        for fraction in (0.25, 0.5, 0.75)
-    ]
+def _quartiles(price: Any) -> tuple[Any, Any, Any]:
+    return (
+        func.percentile_cont(0.25).within_group(price),
+        func.percentile_cont(0.5).within_group(price),
+        func.percentile_cont(0.75).within_group(price),
+    )

@@ -10,7 +10,7 @@
 
 1. **Charge brands, never creators, in the pilot.** (Re-checked 6 November: a paid Creator Pro, with the free tier's promise written first, is proposed for after brand plans in `docs/research/MONEY_AT_SCALE_2026.md` section 3, item 140; paying to apply stays refused.) Creators are the supply, they are price-sensitive, and competitors lose them by charging. Brands already spend on this: the Indian market is about ₹3,000–3,500 crore in 2025, growing about 22% a year toward ₹4,500–5,000 crore by 2027.
 2. **Do not take a cut of deals.** We never touch campaign money (constraint 1), so we could not collect a percentage without trusting both sides to report it. Marketplaces that live on a cut report losing 30–80% of it to deals moved off the platform. A fee we cannot collect is not a business model.
-3. **Sell what nobody else sells: a deal you can trust.** Discovery is free now: Instagram's and YouTube's marketplaces take no cut. What stays unsolved is the deal itself: 60–90 day payment delays, fake followers, no record when something goes wrong. Indian small businesses already pay for trust: IndiaMART sells a trust badge for about ₹45,000 a year on top of listings.
+3. **Sell what nobody else sells: a deal you can trust.** Discovery is free now: Instagram's and YouTube's marketplaces name no fee (reported by third parties, 23 December 2026). What stays unsolved is the deal itself: 60–90 day payment delays, fake followers, no record when something goes wrong. Indian small businesses already pay for trust: IndiaMART sells a trust badge for about ₹45,000 a year on top of listings.
 4. **Three streams, in this order:** (a) **done-for-you campaigns** for local businesses, for cash and learning in the first months; (b) **monthly plans** for brands that post regularly; (c) **agency plans** for the agencies that already run Tamil Nadu campaigns. Pay-per-campaign fills the gap for shops that won't subscribe.
 5. **Self-serve sign-ups alone will not pay the bills in one city.** Businesses that start free convert to paying at about 2–8% (median 4.5%). To reach 30 paying brands on sign-ups alone we would need about 670 free brands in one city. So the first revenue has to come from selling directly and from done-for-you work, while self-serve grows underneath.
 6. **Decide in 90 days, from numbers.** Section 8 sets the checkpoints: if brands don't pay at the pilot prices by day 60, we change the price or the offer before spending more, instead of hoping.
@@ -29,7 +29,7 @@
 | Passionfroot (creator storefront) | Fee on each booking, paid by the brand | **5%** on the creator's own deals, **15%** on deals it brings | Passionfroot |
 | IndiaMART (small-business listings) | Yearly plan for visibility, leads and a trust badge | **₹28,000–60,000 a year**, trust badge **₹45,000** | Vedain |
 | Small-business software in India | Monthly plan | **₹499–1,999 a month** is common; tools that save real time or prevent a penalty sell at **₹1,500–5,000** | Salesvora, Rajesh R Nair |
-| Instagram Creator Marketplace, YouTube Creator Partnerships | Discovery and outreach | **Free, no cut** | `COMPETITIVE_LANDSCAPE.md` |
+| Instagram Creator Marketplace, YouTube Creator Partnerships | Discovery and outreach | **No fee named** (reported by third parties; "no cut" not confirmed at Meta's or YouTube's own pages, 23 December 2026) | `COMPETITIVE_LANDSCAPE.md` |
 
 **What the market is telling us** (our judgement from the table):
 

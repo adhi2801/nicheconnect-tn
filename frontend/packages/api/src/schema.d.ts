@@ -8848,6 +8848,12 @@ export interface components {
             /** Approval Window Days */
             approval_window_days: number;
             /**
+             * Campaign Id
+             * Format: uuid
+             * @description The campaign the deal is on. Group and filter deals by this, never by `campaign_title`: two campaigns may share a title. Each direct offer has a campaign of its own. It does not promise the campaign can be opened: `GET /campaigns/{campaign_id}` answers 404 to a creator once it is no longer open, and to both sides for a direct offer
+             */
+            campaign_id: string;
+            /**
              * Campaign Title
              * @description The campaign the deal is on, so a row can say which deal it is
              * @example Pongal sweets launch

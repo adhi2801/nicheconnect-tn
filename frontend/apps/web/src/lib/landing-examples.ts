@@ -10,6 +10,7 @@ const base: Memo = {
   status: "accepted",
   stage: "agreed",
   waiting_on: "creator",
+  campaign_id: "00000000-0000-4000-8000-000000000200",
   campaign_title: "",
   counterparty_name: "",
   fee_amount_paise: null,
