@@ -29,12 +29,13 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "application_rejected",
     "memo_sent",
     "proof_approved",
+    # To the brand too: the clock approved the work, and it now owes (D-244).
+    # Kept here: this order is the one the migrated CHECK has.
+    "proof_auto_approved",
     "proof_revision_requested",
     "payment_marked_paid",
     "invitation_received",
     "invitation_withdrawn",
-    # To both sides: the clock approved the work, and the brand now owes (D-244)
-    "proof_auto_approved",
     # To whichever side did not do it
     "memo_cancelled",
     "payment_confirmed",
