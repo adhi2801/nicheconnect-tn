@@ -1,0 +1,114 @@
+name: Security scan
+
+# Every morning on main, and on demand: the API's, the tools' and the website's
+# packages and the API image, against today's advisories, failing on any
+# (D-247). Not covered: the Flutter app, torch, the embeddings image and image
+# flaws with no fix (docs/standards/security.md, gaps 5 and 7). ci.yml
+# fails only on an advisory the change being pushed brings in, so this is what
+# finds one published against what we already have. A red run here opens an
+# issue; a green one closes it. Nothing is released while it is red
+# (docs/standards/security.md section 9).
+on:
+  schedule:
+    # 07:00 in Tamil Nadu.
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Every known advisory
+    # Exact runner image, as in ci.yml (D-086).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    # The tools are installed exactly as ci.yml installs them, by version and
+    # checksum; a test fails if the two files name different ones.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+
+      - name: Install Node.js
+        env:
+          NODE_VERSION: "24.15.0"
+          NODE_SHA256: 472655581fb851559730c48763e0c9d3bc25975c59d518003fc0849d3e4ba0f6
+        run: |
+          archive="$RUNNER_TEMP/node.tar.xz"
+          curl -sSfL -o "$archive"             "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
+          echo "${NODE_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xJf "$archive" -C "$RUNNER_TEMP"
+          bin="$RUNNER_TEMP/node-v${NODE_VERSION}-linux-x64/bin"
+          "$bin/corepack" enable --install-directory "$bin"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Install Grype
+        env:
+          GRYPE_VERSION: "0.119.0"
+          GRYPE_SHA256: 3fa2dc4b924621ab65404cf08d0b8438d896d80ab949c9d5a4ca283c36004c9b
+        run: |
+          archive="$RUNNER_TEMP/grype.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "${GRYPE_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" grype
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # Each scan runs whatever the others found, so one morning shows them all.
+      - name: The Python packages, every group
+        run: python3 scripts/security_scan.py python --all
+
+      - name: The website's packages
+        if: ${{ !cancelled() }}
+        run: python3 scripts/security_scan.py website --all
+
+      - name: Build the API image
+        if: ${{ !cancelled() }}
+        run: docker build --target api -t nicheconnect-api:ci .
+
+      - name: The API image
+        if: ${{ !cancelled() }}
+        run: python3 scripts/security_scan.py image --all
+
+  issue:
+    name: Open or close the issue
+    needs: scan
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # the one issue this workflow keeps
+    steps:
+      - name: Keep one issue open while the scan fails
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.scan.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "The morning security scan is failing"
+        run: |
+          # A list that could not be read is a failure, never "none open".
+          set -euo pipefail
+          open=$(gh issue list --state open --author "github-actions[bot]" --json number,title \
+            | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')
+          if [ "$RESULT" = "success" ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Clear again: $RUN"
+          elif [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "The scan failed, on an advisory or because it could not run: $RUN
+
+          Fix it today, or accept it in writing (docs/standards/security.md section 9). Nothing is released while this is open."
+          else
+            gh issue comment "$open" --body "Still failing: $RUN"
+          fi

@@ -5,11 +5,11 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
-  # Every morning on main, whether or not anyone pushed (D-239): advisories are
-  # published daily against the versions we pin, and until now one was found
-  # only by the next push, which then sat blocked behind it. GitHub emails a
-  # failed scheduled run to whoever last changed this cron line, and switches
-  # scheduled runs off after 60 days with no activity in the repository.
+  # Every morning on main, whether or not anyone pushed (D-239): a merge that
+  # "merge when ready" makes gets no push run of its own. New advisories are
+  # security-scan.yml's to find (D-247). GitHub emails a failed scheduled run
+  # to whoever last changed this cron line, and switches scheduled runs off
+  # after 60 days with no activity in the repository.
   schedule:
     # 07:00 in Tamil Nadu.
     - cron: "30 1 * * *"
@@ -196,6 +196,9 @@ jobs:
       # the API. The full log is visible only to repository admins, and a
       # red run nobody can read cannot be fixed by anyone else (10 October
       # 2026). The exit status is pytest's own, unchanged.
+      # Every test runs, whatever fails before it (D-247): stopping at the
+      # first failure hid a second one, and each cost main a red run of its own
+      # (24 December 2026).
       # Property tests try 1,000 generated cases each here, against 200 on a
       # laptop, and print how to replay any failure (D-090).
       #
@@ -210,13 +213,17 @@ jobs:
           OWNER_DATABASE_URL: postgresql+psycopg://niche:niche@localhost:5432/nicheconnect
         run: |
           set +e
-          DATABASE_URL="$APP_LOGIN_DATABASE_URL" pytest -x --tb=short -m "not owner"             --cov --cov-report= --cov-fail-under=0 -rfE 2>&1 | tee pytest.log
+          DATABASE_URL="$APP_LOGIN_DATABASE_URL" pytest --tb=short -m "not owner" \
+            --cov --cov-report= --cov-fail-under=0 -rfE 2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
-          if [ "$status" -eq 0 ]; then
-            pytest -x --tb=short -m owner               --cov --cov-append --cov-report= --cov-fail-under=0 -rfE 2>&1 | tee -a pytest.log
-            status=${PIPESTATUS[0]}
-          fi
-          grep -E '^(FAILED|ERROR) ' pytest.log | cut -c1-500 | sed 's/^/::error title=Test failed::/'
+          pytest --tb=short -m owner \
+            --cov --cov-append --cov-report= --cov-fail-under=0 -rfE 2>&1 | tee -a pytest.log
+          owner=${PIPESTATUS[0]}
+          [ "$status" -ne 0 ] || status=$owner
+          # GitHub keeps only the first few annotations of a step, so every
+          # failing test goes in one, and the first error lines after it.
+          grep -E '^(FAILED|ERROR) ' pytest.log | cut -c1-300 | head -n 200 \
+            | awk '{ gsub(/%/, "%25"); names = names "%0A" $0 } END { if (NR) print "::error title=" NR " failing::" substr(names, 4) }'
           grep -E '^E  ' pytest.log | head -n 5 | cut -c1-500 | sed 's/^/::error title=First error::/'
           exit "$status"
 
@@ -281,44 +288,23 @@ jobs:
           schemathesis run http://127.0.0.1:8099/openapi.json \
             --max-time 120 --workers 4 --warnings off -c not_a_server_error
 
-      # testing.md gate 6. Checks exactly what uv.lock installs: every package
-      # of the app and its tools, direct or not, exported from the lock (the
-      # ml group stays out, D-052), against the Python advisory database.
-      # --no-deps: the lock already names every package, so nothing is
-      # resolved again. --strict means a package it cannot check fails the
-      # build instead of being passed over quietly.
+      # testing.md gate 6. Checks exactly what uv.lock installs, every group of
+      # it (D-125), against the Python advisory database, whatever the
+      # severity: most Python advisories carry none, so filtering by it would
+      # let unrated ones through.
       #
-      # This blocks merge on ANY known vulnerability, not only high and
-      # critical ones: most Python advisories carry no severity rating, so
-      # filtering by severity would let unrated ones through. Stricter wins
-      # (CLAUDE.md section 7). To accept one knowingly, add --ignore-vuln
-      # <ID> here with a comment saying who decided and why.
-      #
-      # pip-audit is pinned but deliberately not a project dependency: it is a
-      # CI tool, and its own dependencies have no business in the running app.
-      # Accepted knowingly (Adhi, 23 December 2026, D-237): CVE-2026-137940,
-      # Pillow <= 13.0.0, no fixed release yet. It needs ImageMath's divide or
-      # modulo on a crafted TIFF; we never call ImageMath, and Pillow opens
-      # proof files only as JPEG, PNG or WebP, so no TIFF image is ever decoded
-      # (tested). A test fails if Pillow moves off 13.0.0 with this still here.
-      - name: Audit dependencies for known vulnerabilities
-        run: |
-          uv export --locked --no-emit-project --format requirements-txt --no-hashes > audit-requirements.txt
-          uvx pip-audit@2.10.1 --requirement audit-requirements.txt --no-deps --disable-pip --strict --desc --ignore-vuln CVE-2026-137940
-
-      # The same, over EVERY dependency group (D-125): the ml group the
-      # embeddings image installs, the load group, the tools. The step above
-      # sees only what the API installs, so on 25 October 2026 six advisories
-      # in those groups left every run green and only GitHub's push warning
-      # said so (D-124). Not --strict, because torch's CPU build is not on
-      # PyPI and cannot be checked; it is reported as skipped instead. Any
-      # advisory fails the build; accept one knowingly with --ignore-vuln <ID>
-      # and a comment saying who decided and why.
-      - name: Audit every dependency group for known vulnerabilities
-        run: |
-          uv export --locked --all-groups --no-emit-project --format requirements-txt --no-hashes > audit-all-requirements.txt
-          # CVE-2026-137940 accepted as in the step above (D-237).
-          uvx pip-audit@2.10.1 --requirement audit-all-requirements.txt --no-deps --disable-pip --desc --ignore-vuln CVE-2026-137940
+      # Fails on an advisory this change brings in; one that was already there
+      # is a warning, because the change neither caused it nor can fix it
+      # (D-247: 11 of main's 13 red runs from 11 to 24 December 2026 were
+      # these). security-scan.yml fails on every one of them each morning. To
+      # accept one knowingly, add it to ACCEPTED_PYTHON in the script.
+      # Runs whatever failed before it: skipped, an advisory this push brings
+      # in would read as already there on the next one.
+      - name: Audit the Python dependencies for known vulnerabilities
+        if: ${{ !cancelled() }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/security_scan.py python
 
       # Every dependency's licence is one we approved (legal.md section
       # 3.15, D-086). An allow-list, not a deny-list, so a new or unknown
@@ -370,14 +356,18 @@ jobs:
 
       # Two runs over the same image. The first prints everything, including
       # what has no fix yet, so it stays visible. The second is the gate: it
-      # fails on ANY vulnerability that has a fix, whatever its severity.
+      # fails on any vulnerability with a fix, whatever its severity, that this
+      # change brings in; the image main had is built and scanned beside it to
+      # tell (D-247). security-scan.yml fails on all of them each morning.
       # Accepted risks are in .grype.yaml, one CVE and one package version per
       # line, each with its reason.
       - name: Report every known vulnerability in the API image
         run: grype docker:nicheconnect-api:ci -c .grype.yaml
 
-      - name: Fail on any fixable vulnerability in the API image
-        run: grype docker:nicheconnect-api:ci -c .grype.yaml --only-fixed --fail-on negligible
+      - name: Fail on a fixable vulnerability this change brings into the API image
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/security_scan.py image
 
       # The image's bill of materials (security.md section 9, D-082): every
       # package inside it, as CycloneDX, kept with the run for 90 days so
@@ -497,6 +487,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history: the dependency audit scans the commit this
+          # change started from, too.
+          fetch-depth: 0
 
       # Node itself, like Gitleaks and OpenTofu above: the official release,
       # pinned by version AND checksum (from the release's SHASUMS256.txt),
@@ -593,11 +586,16 @@ jobs:
       - name: Browser tests, accessibility included
         run: pnpm --filter web e2e
 
-      # frontend.md section 10: every package audited, the test-only ones
-      # too. An accepted advisory is listed, with its reason, in
-      # pnpm-workspace.yaml; anything else fails the job.
+      # frontend.md section 10: every package audited, the test-only ones too.
+      # Fails on an advisory this change brings in (D-247); security-scan.yml
+      # fails on every one each morning. An accepted advisory is listed, with
+      # its reason, in pnpm-workspace.yaml. Runs whatever failed before it, as
+      # the Python audit does.
       - name: Dependency audit
-        run: pnpm audit
+        if: ${{ !cancelled() }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 ../scripts/security_scan.py website
 
   # SECURITY.md and /.well-known/security.txt send researchers to GitHub's
   # private vulnerability reporting. Switched off, that link leads nowhere

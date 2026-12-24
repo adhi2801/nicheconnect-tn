@@ -1,9 +1,9 @@
 # Grype, the image vulnerability scanner (D-064). CI runs it on every push.
 #
-# The pass/fail rule lives in the CI step (.github/workflows/ci.yml), which
-# prints the full report first and then fails on anything with a fix. This
-# file holds only the accepted risks, so both runs, and a founder's own, read
-# the same list:
+# The pass/fail rule lives in scripts/security_scan.py (D-247): a push fails on
+# a fixable flaw it brings in, the morning's Security scan on any. CI prints
+# the full report first. This file holds only the accepted risks, so every
+# run, and a founder's own, read the same list:
 #
 #   grype <image> -c .grype.yaml --only-fixed --fail-on negligible
 
