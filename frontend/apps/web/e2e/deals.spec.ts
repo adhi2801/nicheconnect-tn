@@ -69,14 +69,6 @@ test("deals that ended without being done are counted apart, not drawn as stages
   await expect(page.locator("p", { hasText: "Closed deals:" })).toContainText("1 declined, 1 cancelled");
 });
 
-test("a brand also sees its drafts, with the creator's name on each card", async ({ page }) => {
-  await signInToDeals(page, "Brand");
-  await expect(column(page, "Draft, 1 deal")).toBeVisible();
-  await expect(column(page, "Draft, 1 deal").getByRole("link")).toContainText("Anand Cuts");
-  await expect(page.getByText("8 deals · 3 need you")).toBeVisible();
-  await expect(column(page, "In progress, 2 deals").getByRole("link", { name: /Filter coffee tasting/ })).toContainText("Your move");
-});
-
 test("payments sit under the board with who, how much and where each stands, in words", async ({ page }) => {
   await signInToDeals(page);
   const table = page.getByRole("table");
@@ -87,13 +79,6 @@ test("payments sit under the board with who, how much and where each stands, in 
   await expect(table).toContainText("3 days late");
   await expect(table).toContainText("Confirmed received");
   await expect(table).toContainText("Due 5 Nov");
-});
-
-test("a brand's payments name the creator", async ({ page }) => {
-  await signInToDeals(page, "Brand");
-  const table = page.getByRole("table");
-  await expect(table.getByRole("columnheader", { name: "Creator" })).toBeVisible();
-  await expect(table).toContainText("Suresh Snaps");
 });
 
 test("until the API sends names, a card says so plainly, and a payment fills the gap where there is one", async ({ page }) => {
@@ -128,6 +113,17 @@ test("a failed load says what happened and the retry brings the board back", asy
   await expect(column(page, "In progress, 2 deals")).toBeVisible();
 });
 
+test("when a later refresh fails, the board stays and the page says it may be old", async ({ page }) => {
+  await page.clock.install();
+  await signInToDeals(page);
+  await expect(column(page, "In progress, 2 deals")).toBeVisible();
+  await scenario({ deals: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toBeVisible();
+  await expect(column(page, "In progress, 2 deals")).toBeVisible();
+});
+
 test("on a phone the stages swipe sideways inside the board, and the page itself never does", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signInToDeals(page);
@@ -154,7 +150,8 @@ test("when the stages do not all fit, buttons bring the later ones into view", a
   await expect(finished).toBeInViewport({ ratio: 0.9 });
 });
 
-for (const role of ["Creator", "Brand"] as const) {
+// The brand's Deals is its own page now (e2e/brand-deals.spec.ts), with these notes kept on its rows.
+for (const role of ["Creator"] as const) {
   test(`a fee below the counter-offer is said plainly, to the ${role.toLowerCase()}`, async ({ page }) => {
     await scenario({});
     await signInToDeals(page, role);
@@ -169,3 +166,14 @@ for (const role of ["Creator", "Brand"] as const) {
     await expect(page.getByRole("link", { name: /Filter coffee tasting/ })).toHaveAccessibleName(/No fee in this memo\. You both agreed ₹5,500 in the counter-offer\./);
   });
 }
+
+test("when only the payments fail to refresh, the creator's page says once that it may be old", async ({ page }) => {
+  await page.clock.install();
+  await signInToDeals(page);
+  await expect(page.getByRole("table", { name: "Payments" })).toBeVisible();
+  await scenario({ payments: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Payments" })).toBeVisible();
+});

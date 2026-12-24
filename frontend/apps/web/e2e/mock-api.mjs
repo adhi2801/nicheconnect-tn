@@ -58,6 +58,8 @@ createServer((req, res) => {
         if (scenario.profile === "hang") return; // never answers: Today must not keep a skeleton for ever
         return send(res, 200, role === "creator" ? { id: "cr-1", display_name: "Lakshmi Loves", handle: "lakshmi" } : { id: "br-1", name: "Chennai Bakes" });
       }
+      // The real ones refuse until a profile exists (campaigns/dependencies.py).
+      if (scenario.profile === "missing" && (path.startsWith("/api/v1/payments/mine") || path === "/api/v1/deal-memos/mine" || path === "/api/v1/me/attention")) return fail(res, 409, `${role}_profile_required`);
       if (path === "/api/v1/notifications/unread-count") return send(res, 200, { unread: scenario.unread });
       if (path === "/api/v1/payments/mine/totals") {
         if (scenario.totals === "error") return fail(res, 500, "unexpected_error");
@@ -67,6 +69,7 @@ createServer((req, res) => {
       }
 
       if (path === "/api/v1/deal-memos/mine") {
+        if (scenario.slowDeals) await new Promise((r) => setTimeout(r, scenario.slowDeals));
         if (scenario.deals === "error") return fail(res, 500, "unexpected_error");
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
         // [id, stage, waiting_on, fee, content_due_on, brand name, creator name, campaign, dispute, the counter-offer's figure if there was one]
@@ -82,28 +85,41 @@ createServer((req, res) => {
           ["m-8", "cancelled", null, 300_000, null, "Erode Textiles", "Kavya Plates", "Saree styling", false],
           ["m-11", "payment", "brand", 650_000, "2026-10-20", "Trichy Tiffins", "Suresh Snaps", "Combo meal reels", true],
         ];
-        if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false]);
+        if (role === "brand") rows.push(["m-9", "draft", "brand", null, null, "Chennai Bakes", "Anand Cuts", "Protein laddu launch", false], ["m-12", "payment", "brand", 650_000, "2026-10-19", "Chennai Bakes", "Suresh Snaps", "Diwali sweets reel", false]);
+        // allClosed: a brand whose every deal has ended
+        if (scenario.allClosed) rows.splice(0, rows.length, ...rows.filter((r) => ["finished", "declined", "cancelled"].includes(r[1])));
         // noFeeCounter: m-3 as a commission memo with no fee, whose counter-offer had agreed ₹5,500
         if (scenario.noFeeCounter) { const m3 = rows.find((r) => r[0] === "m-3"); m3[3] = null; m3[9] = 550_000; }
         const items = rows.map(([id, stage, waiting, fee, due, brandName, creatorName, title, dispute, agreed]) => ({
           id, application_id: "a-" + id, stage, status: stage === "draft" ? "draft" : stage === "declined" ? "declined" : stage === "cancelled" ? "cancelled" : stage === "memo_sent" ? "sent" : "accepted",
           waiting_on: waiting, fee_amount_paise: fee, agreed_amount_paise: agreed ?? null, content_due_on: due, updated_at: "2026-10-2" + (id.length % 9) + "T10:00:00Z", has_open_dispute: dispute, currency: "INR",
-          ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName } : {}),
+          // the to-dos' campaign IDs, below; any other campaign goes by its title
+          campaign_id: { "Diwali sweets reel": "c-1", "Filter coffee tasting": "c-2", "Combo meal reels": "c-3", "Protein laddu launch": "c-4" }[title] ?? `c-${title}`,
+          // the contract: a brand reads the creator's handle, a creator the brand's name
+          ...(scenario.names ? { campaign_title: title, counterparty_name: role === "creator" ? brandName : creatorName.toLowerCase().replace(/ /g, ".") } : {}),
         }));
-        return send(res, 200, { items, next_cursor: null });
+        // offerExpired: Kovai's offer waited past its date. clockApproved: m-3's work approved itself, and no to-do names it yet
+        if (scenario.offerExpired) items.find((m) => m.id === "m-4").content_due_on = "2026-10-27";
+        if (scenario.clockApproved) Object.assign(items.find((m) => m.id === "m-3"), { stage: "payment", waiting_on: "brand" });
+        // draftFirst: m-3 agreed to show a draft before posting. manyDeals: older pages always exist
+        if (scenario.draftFirst) items.find((m) => m.id === "m-3").draft_review = true;
+        return send(res, 200, { items, next_cursor: scenario.manyDeals ? "older" : null });
       }
       if (path === "/api/v1/payments/mine") {
-        const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: false, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
+        if (scenario.payments === "error") return fail(res, 500, "unexpected_error");
+        if (scenario.payments === "hang") return; // never answers: the page says it is loading, then gives up in words
+        const pay = (id, memo, amount, state, due, days, brandName, creatorName, handle, title, disputed = false) => ({ id, deal_memo_id: memo, amount_paise: amount, state, due_on: due, days_overdue: days, brand_name: brandName, creator_display_name: creatorName, creator_handle: handle, campaign_title: title, campaign_id: "c-1", brand_id: "b-1", creator_id: "cr-9", currency: "INR", has_open_dispute: disputed, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", marked_paid_at: null, confirmed_at: null, method: null, reference: null, reference_auto_matchable: false });
         if (scenario.deals === "empty") return send(res, 200, { items: [], next_cursor: null });
-        return send(res, 200, { next_cursor: null, items: [
+        return send(res, 200, { next_cursor: scenario.manyPayments ? "older" : null, items: [
           pay("p-1", "m-1", 700_000, "paid", "2026-10-21", 0, "Chennai Bakes", "Lakshmi Loves", "lakshmi", "Diwali sweets reel"),
-          pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels"),
+          pay("p-2", "m-11", 650_000, "late", "2026-10-25", 3, "Trichy Tiffins", "Suresh Snaps", "suresh", "Combo meal reels", true),
           pay("p-3", "m-6", 800_000, "confirmed", "2026-10-09", 0, "Anbu Sweets", "Arun Tastes", "arun", "Mithai box reel"),
           pay("p-4", "m-20", 450_000, "due", "2026-11-05", 0, "Kovai Organics", "Karthik Bites", "karthik", "Millet snacks launch"),
         ] });
       }
       if (path === "/api/v1/me/attention") {
         if (scenario.attention === "error") return fail(res, 500, "unexpected_error");
+        if (scenario.slowAttention) await new Promise((r) => setTimeout(r, scenario.slowAttention));
         if (scenario.attention === "hang") return; // never answers: the page's own time limit must end the wait
         if (scenario.busyOnce && calls[path] === 1) return fail(res, 503, "service_busy", { "Retry-After": "1" });
         const item = (kind, extra) => ({ kind, memo_id: null, application_id: null, campaign_id: null, proof_id: null, session_id: null, counterparty: null, campaign_title: null, amount_paise: null, currency: null, count: null, days_left: null, due_on: null, device_label: null, device_platform: null, domain: null, signed_in_at: null, signed_in_with: null, ...extra });
@@ -116,14 +132,19 @@ createServer((req, res) => {
           item("answer_invitation", { application_id: "a-1", counterparty: "Karur Kitchenware", campaign_title: "Kolu set styling" }),
           item("upi_change_pending", { days_left: 1, due_on: "2026-10-29" }),
         ];
+        // The brand's to-dos match its deals below (m-3, m-11, m-12, m-9), as the real API's would.
         const brand = [
           item("review_applications", { campaign_id: "c-1", campaign_title: "Diwali sweets reel", count: 3 }),
-          item("review_proof", { memo_id: "m-5", counterparty: "priya", campaign_title: "Diwali sweets reel", days_left: 2, due_on: "2026-10-30" }),
-          item("pay_creator", { memo_id: "m-6", counterparty: "suresh", campaign_title: "Spice box unboxing", amount_paise: 650_000, currency: "INR", days_left: -2, due_on: "2026-10-26" }),
-          item("draft_memo", { application_id: "a-2", campaign_id: "c-2", counterparty: "karthik", campaign_title: "Filter coffee tasting" }),
+          item("review_proof", { memo_id: "m-3", campaign_id: "c-2", counterparty: "priya.eats", campaign_title: "Filter coffee tasting", days_left: 2, due_on: "2026-10-30" }),
+          item("pay_creator", { memo_id: "m-12", campaign_id: "c-1", counterparty: "suresh.snaps", campaign_title: "Diwali sweets reel", amount_paise: 650_000, currency: "INR", days_left: -2, due_on: "2026-10-26" }),
+          item("respond_to_dispute", { memo_id: "m-11", campaign_id: "c-3", counterparty: "suresh.snaps", campaign_title: "Combo meal reels" }),
+          // the real API keeps the payment open during a dispute (payment_status/attention.py): two to-dos, one deal
+          item("pay_creator", { memo_id: "m-11", campaign_id: "c-3", counterparty: "suresh.snaps", campaign_title: "Combo meal reels", amount_paise: 650_000, currency: "INR", days_left: 3, due_on: "2026-10-31" }),
+          item("draft_memo", { application_id: "a-m-9", memo_id: "m-9", campaign_id: "c-4", counterparty: "anand.cuts", campaign_title: "Protein laddu launch" }),
+          item("draft_memo", { application_id: "a-2", campaign_id: "c-2", counterparty: "karthik.bites", campaign_title: "Filter coffee tasting" }),
         ];
         const items = scenario.attention === "empty" ? [] : role === "creator" ? creator : brand;
-        return send(res, 200, { role, as_of: "2026-10-28", total: items.length, truncated: false, counts: {}, items });
+        return send(res, 200, { role, as_of: "2026-10-28", total: items.length, truncated: !!scenario.truncated, counts: {}, items });
       }
     }
     if (req.url === "/api/v1/auth/otp/request") {

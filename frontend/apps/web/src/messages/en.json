@@ -1,14 +1,18 @@
 {
   "common": {
     "retry": "Try again",
+    "retrying": "Trying again…",
+    "stale": "This may be out of date",
     "back": "Back",
     "loading": "Loading",
     "somethingWrong": "Something went wrong on our side. Nothing was changed. Try again in a moment.",
     "offline": "You look to be offline. Check your connection and try again.",
     "slow": "Colyv took too long to answer. Try again in a moment.",
     "busy": "Colyv is busy right now. Nothing was changed. Try again in a few seconds.",
+    "needsProfile": "Finish setting up your profile first. Your deals and payments start there.",
     "reference": "Reference {id}",
-    "close": "Close"
+    "close": "Close",
+    "dot": "  ·  "
   },
   "session": {
     "uncheckedTitle": "We could not check that you are signed in"
@@ -48,27 +52,6 @@
     "roleConflict": "This number cannot sign in as a {role} right now. Check the number, or try the other role.",
     "phoneChangeWaiting": "An account is waiting to move onto this number. Sign in with that account's current number until the change is made.",
     "safety": "Colyv never asks you to share this code with anyone."
-  },
-  "nav": {
-    "label": "Main",
-    "today": "Today",
-    "discover": "Discover",
-    "campaigns": "Campaigns",
-    "deals": "Deals",
-    "inbox": "Inbox",
-    "me": "Me",
-    "skip": "Skip to content",
-    "unread": "{count} unread notifications",
-    "notifications": "Notifications",
-    "yourAccount": "Your account",
-    "menu": "Menu",
-    "general": "General",
-    "account": "Account",
-    "signOut": "Sign out",
-    "role": {
-      "creator": "Creator",
-      "brand": "Brand"
-    }
   },
   "today": {
     "greeting": {
@@ -294,14 +277,16 @@
   },
   "next": {
     "title": "This screen is being built",
-    "body": "It is next on the list. Your Today screen already shows what needs you.",
-    "back": "Back to Today"
+    "body": "It is next on the list. Your Home screen already shows what needs you.",
+    "back": "Back to Home"
   },
   "me": {
     "title": "Your account",
     "signedInAs": "Signed in as a {role}.",
     "signOut": "Sign out",
-    "signingOut": "Signing out"
+    "signingOut": "Signing out",
+    "record": "Your record",
+    "recordHint": "Every deal you finished or closed"
   },
   "deals": {
     "title": "Deals",
@@ -375,7 +360,9 @@
     "errorTitle": "We could not load your deals",
     "payments": {
       "title": "Payments",
+      "lede": "Who, how much, and what each side has marked. Newest first.",
       "none": "No payments yet. They start once work is approved.",
+      "more": "Showing your newest {shown} payments.",
       "deal": "Deal",
       "amount": "Amount",
       "status": "Status",

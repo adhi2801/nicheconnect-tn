@@ -46,7 +46,7 @@ test("a brand sees its own navigation and handles as @handle", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Chennai Bakes$/);
   await expect(page.locator("#needs-you").getByText("3 new applications to review")).toBeVisible();
   await expect(page.getByText("3 new applications to review").first()).toBeVisible(); // and the hero card names the most urgent one
-  await expect(page.locator("#needs-you").getByText("@priya · Diwali sweets reel")).toBeVisible();
+  await expect(page.locator("#needs-you").getByText("@priya.eats · Filter coffee tasting")).toBeVisible();
   await expect(page.getByRole("link", { name: "Campaigns" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Discover" })).toHaveCount(0);
 });
@@ -74,9 +74,11 @@ test("a new account is asked to finish its profile first", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Finish setting up your profile" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Set up my profile" })).toHaveAttribute("href", "/app/onboarding");
   // Before a profile exists there are no payments to show and nothing is "all clear".
-  await expect(page.getByText("Nothing needs you right now")).toHaveCount(0);
-  await expect(page.getByText("Payments")).toHaveCount(0);
-  await expect(page.getByText("Waiting for you to confirm")).toHaveCount(0);
+  // The page's own content, not the navigation, which always names Payments.
+  const main = page.locator("#main");
+  await expect(main.getByText("Nothing needs you right now")).toHaveCount(0);
+  await expect(main.getByText("Payments")).toHaveCount(0);
+  await expect(main.getByText("Waiting for you to confirm")).toHaveCount(0);
 });
 
 test("a failed load says what happened, offers a retry, and the retry works", async ({ page }) => {
@@ -117,6 +119,20 @@ test("a busy backend is retried quietly and the person never sees an error", asy
   expect((await calls())["/api/v1/me/attention"]).toBe(2);
 });
 
+test("when a later refresh fails, Today keeps what it showed and says once that it may be old", async ({ page }) => {
+  await page.clock.install();
+  await signIn(page);
+  await expect(page.getByText("7 things need you.")).toBeVisible();
+  await expect(page.getByText("Confirmed so far")).toBeVisible();
+  await scenario({ attention: "error", totals: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toHaveCount(1);
+  await expect(page.getByText("7 things need you.")).toBeVisible();
+  await expect(page.getByText("Confirmed so far")).toBeVisible();
+  await expect(page.getByText("We could not load Today")).toHaveCount(0);
+});
+
 test("a payments failure does not take Today down with it", async ({ page }) => {
   await scenario({ totals: "error" });
   await signIn(page);
@@ -131,12 +147,12 @@ test("the bell shows how many are unread, to a screen reader too", async ({ page
 
 test("the navigation marks where you are, and a screen not built yet answers kindly", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("link", { name: "Today" }).first()).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Inbox" }).first().click();
-  await expect(page).toHaveURL(/\/app\/inbox$/);
+  await expect(page.getByRole("link", { name: "Home", exact: true }).first()).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Record" }).first().click();
+  await expect(page).toHaveURL(/\/app\/record$/);
   await expect(page.getByRole("heading", { name: "This screen is being built" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Inbox" }).first()).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await expect(page.getByRole("link", { name: "Record" }).first()).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Back to Home" }).click();
   await expect(page).toHaveURL(/\/app$/);
 });
 
@@ -162,4 +178,18 @@ test("nothing scrolls sideways on a phone", async ({ page }) => {
   await expect(page.getByText("7 things need you.")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("when only the money figures fail to refresh, Today says it may be old, and one retry clears it", async ({ page }) => {
+  await page.clock.install();
+  await signIn(page);
+  await expect(page.getByText("Confirmed so far")).toBeVisible();
+  await scenario({ totals: "error" });
+  await page.clock.fastForward(20_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("This may be out of date")).toHaveCount(1);
+  await expect(page.getByText("Confirmed so far")).toBeVisible();
+  await scenario({});
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("This may be out of date")).toHaveCount(0);
 });

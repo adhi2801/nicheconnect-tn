@@ -2,7 +2,7 @@ import { isTimeLimit } from "@colyv/api";
 
 // What went wrong with a call to the backend, in the terms a screen needs. The status and the stable `code` decide it, never the
 // wording (docs/standards/backend.md section 3).
-export type ErrorKind = "network" | "timeout" | "busy" | "rate_limited" | "unauthorized" | "forbidden" | "not_found" | "unknown";
+export type ErrorKind = "network" | "timeout" | "busy" | "rate_limited" | "unauthorized" | "forbidden" | "not_found" | "no_profile" | "unknown";
 
 export class ApiError extends Error {
   readonly kind: ErrorKind;
@@ -28,11 +28,12 @@ type Problem = { code?: string; request_id?: string | null } | undefined;
 export const unansweredKind = (error: unknown): ErrorKind => (isTimeLimit(error) ? "timeout" : "network");
 
 /** The words a screen shows for a failed read. Each says what happened and what to do (docs/standards/ux.md section 6). */
-export function errorMessageKey(error: unknown): "common.offline" | "common.slow" | "common.busy" | "common.somethingWrong" {
+export function errorMessageKey(error: unknown): "common.offline" | "common.slow" | "common.busy" | "common.needsProfile" | "common.somethingWrong" {
   if (!(error instanceof ApiError)) return "common.somethingWrong";
   if (error.kind === "network") return "common.offline";
   if (error.kind === "timeout") return "common.slow";
   if (error.kind === "busy") return "common.busy";
+  if (error.kind === "no_profile") return "common.needsProfile";
   return "common.somethingWrong";
 }
 
@@ -43,6 +44,8 @@ export function kindFromStatus(status: number, code?: string): ErrorKind {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
+  // brand_profile_required, creator_profile_required (409): a new account that has not made its profile yet
+  if (code?.endsWith("_profile_required")) return "no_profile";
   return "unknown";
 }
 

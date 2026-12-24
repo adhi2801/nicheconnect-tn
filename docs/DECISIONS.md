@@ -3174,6 +3174,17 @@ Newest entries at the bottom.
   5. **Owed before passkeys open:** fido2 2.3.0 can refuse a passkey answer made inside another site's frame, and accepts one by default, as every version before it did. Passkeys are off until the domain exists, so nobody is exposed. Refusing them is a security change and needs its own yes.
   6. Proof: the full suite ran on the fifteen updates before the sentry one (7,820 tests: 6 skipped, none failed); 19 tests of `tests/test_restore_check.py` passed and then timed out while cleaning up, on a busy machine, and the file passed clean when run alone. On the final versions, with sentry-sdk 2.78.0: the error-tracking, restore-copy and passkey tests pass, mypy, ruff and the import rules are clean, and pip-audit knows of no vulnerability but the one already accepted. The full run on the final versions is CI's. An independent review read the change; its findings are fixed or listed above.
 
+## D-243: The kolam leaves the sidebar; "Made in Tamil Nadu" stays
+- Date: 2026-12-24
+- Approved by: both founders. Adhi, in session, 24 December 2026 ("for 4 things go with your answers i agree with it"), to the change as proposed to him; Erode Harish's yes **relayed** by Adhi the same day ("yeah yes from him too"). The look belongs to both (`CLAUDE.md` section 0b rule 2).
+- Context: pull request #180 drew a kolam in the sidebar of every signed-in laptop screen, as the Figma file has it (HD-032). `docs/research/TAMIL_DESIGN_ROOTS.md` section 3 lists "a kolam on every screen" under what to avoid, and D-224 keeps every root rule except the colours.
+- Options considered: A) take the kolam out of the sidebar and keep the words; B) keep it, and record an exception to the rule.
+- Chosen: A.
+- Reason: the kolam is kept for moments that mean something (a sealed deal, an empty page, a wait). On every screen it becomes wallpaper, and the seal loses its weight.
+- Consequences / follow-ups:
+  1. The sidebar's foot says "Made in Tamil Nadu", then the account. The kolam stays on the empty Deals page.
+  2. HD-032's line "the kolam ... stay in the sidebar on every laptop" is replaced by HD-033. The Figma file's laptop frames still show the kolam: Erode Harish updates them, so the drawing and the code agree (HD-028).
+
 ## D-244: Work a brand never answered is approved on time, even if nobody opens the deal
 - Date: 2026-12-24
 - Approved by: Adhi, in session, 24 December 2026, asked to approve "an hourly job that opens payments for work that approved itself" ("yes if make them to the level"). Reviewed by Adhi only; no second person.
