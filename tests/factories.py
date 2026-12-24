@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import random
 import secrets
 import uuid
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from app.modules.auth.models.otp_challenge import OTP_TTL, OtpChallenge
 from app.modules.campaigns.models import Campaign
 
 _sequence = count(1)
+_quarters = iter(random.sample(range(1000 * 4, 10_000 * 4), k=9000 * 4))
 TEST_OTP_HASH_KEY = b"test-only-otp-hash-key"
 FIXED_NOW = datetime(2026, 9, 17, 12, 0, tzinfo=UTC)
 
@@ -34,6 +36,19 @@ def unique_test_phone() -> str:
     every process, so a committed row from an earlier run would collide.
     """
     return f"+9199{uuid.uuid4().int % 10**8:08d}"
+
+
+def unused_quarter() -> str:
+    """A quarter nothing else in this run has been given, as in "4499-Q1".
+
+    A rate report's quarter is unique in the database, and there are only
+    36,000 four-digit ones, so picking one at random now and then picked one
+    twice and turned `main` red (24 December 2026). These are dealt like
+    cards: in a random order, so a row left by an earlier run is as unlikely
+    to be met as it can be, and never the same one again.
+    """
+    year, quarter = divmod(next(_quarters), 4)
+    return f"{year}-Q{quarter + 1}"
 
 
 def create_account(db: Session, role: str, **overrides: Any) -> Account:

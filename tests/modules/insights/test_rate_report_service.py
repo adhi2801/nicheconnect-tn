@@ -5,7 +5,6 @@ it (testing.md section 2), in a city of its own.
 """
 
 import json
-import random
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -18,6 +17,7 @@ from app.modules.insights import rate_report_service as service
 from app.modules.insights.exceptions import RateReportWithdrawn
 from app.modules.insights.rate_report_models import CityRateReport
 from app.modules.insights.rate_report_schemas import RateReportBody
+from tests.factories import unused_quarter
 from tests.query_counts import count_queries
 from tests.rate_reports import BUILT, World, suspend
 
@@ -681,14 +681,10 @@ def refusal(db, write) -> IntegrityError:
     return caught.value
 
 
-def a_quarter() -> str:
-    return f"{random.randint(1000, 9999)}-Q{random.randint(1, 4)}"
-
-
 def test_a_second_row_of_a_quarter_and_version_is_a_lost_rebuild(db):
     """Read by the constraint's name alone: its message does not carry the
     trigger's, so only the name can say it."""
-    quarter = a_quarter()
+    quarter = unused_quarter()
     insert_row(db, quarter)
 
     error = refusal(db, lambda: insert_row(db, quarter))
@@ -705,7 +701,7 @@ def test_a_second_correction_of_one_report_is_a_lost_rebuild(db):
     """The unique index is reached only by two corrections the trigger let
     through at once; it is set aside here, inside the test's own rolled-back
     transaction, to reach the index alone (hence `owner`)."""
-    quarter = a_quarter()
+    quarter = unused_quarter()
     first = withdrawn_row(db, quarter)
     insert_row(db, quarter, 2, supersedes_id=first)
     db.execute(
@@ -721,7 +717,7 @@ def test_a_second_correction_of_one_report_is_a_lost_rebuild(db):
 def test_the_supersedes_trigger_s_refusal_is_a_lost_rebuild(db):
     """Read by the trigger's message alone: a raised exception names no
     constraint."""
-    quarter = a_quarter()
+    quarter = unused_quarter()
     withdrawn_row(db, quarter)
 
     error = refusal(db, lambda: insert_row(db, quarter, 2))
@@ -744,7 +740,9 @@ def test_the_supersedes_trigger_s_refusal_is_a_lost_rebuild(db):
 def test_any_other_refusal_is_not_a_lost_rebuild(db, fields, constraint):
     """A check or a foreign key on the same table is a bug, raised, never
     told to the admin as another admin's win."""
-    error = refusal(db, lambda: insert_row(db, **({"quarter": a_quarter()} | fields)))
+    error = refusal(
+        db, lambda: insert_row(db, **({"quarter": unused_quarter()} | fields))
+    )
 
     assert error.orig.diag.constraint_name == constraint
     assert LOST_TEXT not in str(error.orig)
@@ -763,7 +761,7 @@ def test_the_supersedes_foreign_key_s_refusal_is_not_a_lost_rebuild(db):
     )
 
     error = refusal(
-        db, lambda: insert_row(db, a_quarter(), supersedes_id=uuid.UUID(int=9))
+        db, lambda: insert_row(db, unused_quarter(), supersedes_id=uuid.UUID(int=9))
     )
 
     assert (
@@ -784,10 +782,10 @@ def test_a_quarter_corrected_and_withdrawn_again_is_corrected_again(db, monkeypa
     correction supersedes the first version, not the newest, so it must not
     stop the second correction; nor must another quarter's report already
     at the version being built (two quarters, testing.md section 2)."""
-    quarter = a_quarter()
-    other = a_quarter()
+    quarter = unused_quarter()
+    other = unused_quarter()
     while other == quarter:
-        other = a_quarter()
+        other = unused_quarter()
     first = withdrawn_row(db, quarter)
     second = withdrawn_row(db, quarter, 2, supersedes_id=first)
     insert_row(db, other, 3)
