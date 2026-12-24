@@ -4,7 +4,7 @@
 
 **For:** the founders, who are the only people who can run these sessions; this kit makes each one a single job with nothing to prepare but the people. **Version 1, 31 October 2026.** It turns the research `docs/standards/ux.md` section 2 requires (and every research file in this folder names as its open question) into scripts, numbers and a write-up format. Desk research cannot replace any of it.
 
-**What it settles**, item by item in `docs/FRONTEND_COMPLETE.md`'s experience section: the five conversations per side, the five-second tests, the task tests, the colour test, and the sessions with people who use assistive technology.
+**What it settles**, item by item in `docs/FRONTEND_COMPLETE.md`'s experience section: the conversations (at least 12 per side, D-232), the five-second tests, the task tests, the colour test, and the sessions with people who use assistive technology.
 
 ---
 
@@ -12,7 +12,7 @@
 
 - **Where:** Coimbatore first (D-071), in the pilot's three niches: food and cafés, fashion and textiles, beauty and salons (`docs/GO_TO_MARKET.md`). CODISSIA member meetings are the first route to brand owners.
 - **Brand owners:** small and mid-size businesses that have paid, or thought about paying, a creator. **Creators:** people who post for brands now or want to, any size, on Android.
-- **How many** (`ux.md` section 2): **conversations**, at least 5 per side before a flow is final; **five-second tests**, 10 brand owners and 10 creators per visual direction; **task tests**, at least 5 people per core journey, before it is built and again before launch. Five people find most of the usability problems in one round of task testing (Nielsen's long-standing guidance); first-impression tests need more people, which is why `ux.md` asks for ten.
+- **How many** (`ux.md` section 2): **conversations**, at least 5 per side before a flow is final (the floor; B2's target is at least 12 per side, D-232); **five-second tests**, 10 brand owners and 10 creators per visual direction; **task tests**, at least 5 people per core journey, before it is built and again before launch. Five people find most of the usability problems in one round of task testing (Nielsen's long-standing guidance); first-impression tests need more people, which is why `ux.md` asks for ten.
 - **Mixed on purpose:** different ages, at least two women per side, at least one person who uses a screen reader or large text.
 
 ## 2. What is never collected
@@ -78,8 +78,8 @@ At least one per side, on their own phone with their own settings (TalkBack, lar
 
 | Step | Time |
 |---|---|
-| Arrange 5 brand owners (one CODISSIA meeting) and 5 creators | About a week |
-| Conversations, 30 minutes each | Two days |
+| Arrange at least 12 brand owners (a CODISSIA meeting among the ways) and 12 creators, in rounds (D-232; `INTERVIEW_QUESTIONS.md` section 1) | Weeks; started straight after B1 |
+| Conversations, about 40 minutes each (`INTERVIEW_QUESTIONS.md`) | As they are booked, a few a week |
 | Five-second and colour tests, 10 minutes each, with 10 + 10 people | Two days |
 | Task tests, 45 minutes each, 5 per journey | Per journey, as its prototype is ready |
 | Write-ups and the round summary | A day |
