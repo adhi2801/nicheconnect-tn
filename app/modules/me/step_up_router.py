@@ -58,8 +58,9 @@ router = APIRouter(prefix="/api/v1/me", tags=["auth"], route_class=IdempotentRou
         403: problem_doc(
             "Only a creator may ask to set a UPI ID; an admin may not change "
             "their phone number here; or `login_too_recent`: changing the phone "
-            "number, or replacing a UPI ID in effect, needs a login at least 7 "
-            "days old (see Retry-After); an admin account cannot be deleted here, "
+            "number, or setting any UPI ID but the one in effect, needs a login "
+            "at least 7 days old (see Retry-After), a passkey, or, for a UPI ID, "
+            "the login you joined with; an admin account cannot be deleted here, "
             "nor make a token for an assistant"
         ),
         404: problem_doc(

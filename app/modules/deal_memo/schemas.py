@@ -645,16 +645,25 @@ class NoteRead(BaseModel):
 
     @computed_field(  # type: ignore[prop-decorator]  # pydantic documents this
         description=(
-            "Warnings on the note, worked out on every read: a request for money "
-            "from a creator. The two are matched, so contact details are not a "
-            "warning. Show each beside the note; never hide it"
+            "Warnings on the note, worked out on every read: a brand's request for "
+            "money, or a creator's payment details written by hand (`upi_id`, "
+            "`bank_details`), to be confirmed before paying, and not only by "
+            "phone, since whoever took over the creator's number would answer. The "
+            "two are matched, "
+            "so other contact details are not a warning. Show each beside the "
+            "note; never hide it"
         )
     )
     @property
     def text_flags(self) -> list[FieldFlag]:
         # A brand's words reach a creator: a fee request is the scam to catch.
+        # A creator's reach whoever pays them: details that did not come from
+        # the pay details are (D-246).
         return field_flags(
-            {"body": self.body}, money=self.author_side == "brand", contact=False
+            {"body": self.body},
+            money=self.author_side == "brand",
+            contact=False,
+            payment=self.author_side == "creator",
         )
 
 
@@ -809,14 +818,20 @@ class FeedbackRead(BaseModel):
     created_at: datetime
 
     @computed_field(  # type: ignore[prop-decorator]  # pydantic documents this
-        description="Warnings worked out on read: a brand's request for money. Show beside the note"
+        description=(
+            "Warnings worked out on read: a brand's request for money, or a "
+            "creator's payment details written by hand. Show beside the note"
+        )
     )
     @property
     def text_flags(self) -> list[FieldFlag]:
         if self.note is None:
             return []
         return field_flags(
-            {"note": self.note}, money=self.author_side == "brand", contact=False
+            {"note": self.note},
+            money=self.author_side == "brand",
+            contact=False,
+            payment=self.author_side == "creator",
         )
 
 
@@ -856,10 +871,16 @@ class FeedbackNoteRead(BaseModel):
     created_at: datetime
 
     @computed_field(  # type: ignore[prop-decorator]  # pydantic documents this
-        description="Warnings worked out on read: a brand's request for money"
+        description=(
+            "Warnings worked out on read: a brand's request for money, or a "
+            "creator's payment details written by hand"
+        )
     )
     @property
     def text_flags(self) -> list[FieldFlag]:
         return field_flags(
-            {"note": self.note}, money=self.author_side == "brand", contact=False
+            {"note": self.note},
+            money=self.author_side == "brand",
+            contact=False,
+            payment=self.author_side == "creator",
         )

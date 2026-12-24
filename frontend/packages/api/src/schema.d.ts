@@ -2126,7 +2126,7 @@ export interface paths {
         get: operations["read_my_upi_api_v1_creators_me_upi_get"];
         /**
          * Give or change my UPI ID
-         * @description Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; and **replacing an ID already in effect needs a login at least 7 days old** (403 `login_too_recent`, with `Retry-After`), which a SIM swapper never has, while a first ID never waits for that; until then they see your previous one, or none. You are told, and can cancel it. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open. A UPI ID made of a phone number is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.
+         * @description Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; until then they see your previous one, or none. You are told, and can cancel it. **Any ID but the one in effect, your first included, needs a login at least 7 days old, a passkey, or the login you joined with** (403 `login_too_recent`, with `Retry-After`): someone who took over your number has none of them for the first week. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open. A UPI ID made of a phone number is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.
          */
         put: operations["set_my_upi_api_v1_creators_me_upi_put"];
         post?: never;
@@ -8203,7 +8203,7 @@ export interface components {
             reply: string | null;
             /**
              * Text Flags
-             * @description Warnings worked out on read: a brand's request for money
+             * @description Warnings worked out on read: a brand's request for money, or a creator's payment details written by hand
              */
             readonly text_flags: components["schemas"]["FieldFlag"][];
         };
@@ -8232,7 +8232,7 @@ export interface components {
             reliability: number;
             /**
              * Text Flags
-             * @description Warnings worked out on read: a brand's request for money. Show beside the note
+             * @description Warnings worked out on read: a brand's request for money, or a creator's payment details written by hand. Show beside the note
              */
             readonly text_flags: components["schemas"]["FieldFlag"][];
         };
@@ -8252,7 +8252,7 @@ export interface components {
             field: string;
             /**
              * Flag
-             * @description asks_for_money: someone is asked to pay a fee or deposit, which never happens here; phone_number, email, upi_id, messaging_link, bank_details (a bank account number, an IFSC code or a PAN): contact details before a deal is agreed. Clients must tolerate new values
+             * @description asks_for_money: someone is asked to pay a fee or deposit, which never happens here; phone_number, email, upi_id, messaging_link, bank_details (a bank account number, an IFSC code or a PAN): contact details before a deal is agreed. In a creator's words on an agreed deal, upi_id and bank_details (an account number or an IFSC code) mean payment details written by hand: confirm them with the creator before paying, and not only by phone, since whoever took over their number would answer. Clients must tolerate new values
              * @enum {string}
              */
             flag: "asks_for_money" | "phone_number" | "email" | "upi_id" | "messaging_link" | "bank_details";
@@ -9133,7 +9133,7 @@ export interface components {
             id: string;
             /**
              * Text Flags
-             * @description Warnings on the note, worked out on every read: a request for money from a creator. The two are matched, so contact details are not a warning. Show each beside the note; never hide it
+             * @description Warnings on the note, worked out on every read: a brand's request for money, or a creator's payment details written by hand (`upi_id`, `bank_details`), to be confirmed before paying, and not only by phone, since whoever took over the creator's number would answer. The two are matched, so other contact details are not a warning. Show each beside the note; never hide it
              */
             readonly text_flags: components["schemas"]["FieldFlag"][];
         };
@@ -9821,7 +9821,9 @@ export interface components {
          *     with its PIN. NicheConnect TN never receives the money. `pay_link` is
          *     null when the creator has added no UPI ID, or when the amount is above
          *     what UPI allows between people in a day, and `unavailable_reason` says
-         *     which: pay by bank transfer instead.
+         *     which: pay by bank transfer instead, once the creator has confirmed the
+         *     bank details in a way that does not rest on their phone number alone.
+         *     Whoever takes over a number can send details from it.
          */
         PayDetailsRead: {
             /** Amount Paise */
@@ -23899,7 +23901,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Only a creator may use this endpoint; or `login_too_recent`: replacing an ID in effect needs a login at least 7 days old */
+            /** @description Only a creator may use this endpoint; or `login_too_recent`: a new UPI ID needs a login at least 7 days old, a passkey, or the login you joined with */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33062,7 +33064,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Only a creator may ask to set a UPI ID; an admin may not change their phone number here; or `login_too_recent`: changing the phone number, or replacing a UPI ID in effect, needs a login at least 7 days old (see Retry-After); an admin account cannot be deleted here, nor make a token for an assistant */
+            /** @description Only a creator may ask to set a UPI ID; an admin may not change their phone number here; or `login_too_recent`: changing the phone number, or setting any UPI ID but the one in effect, needs a login at least 7 days old (see Retry-After), a passkey, or, for a UPI ID, the login you joined with; an admin account cannot be deleted here, nor make a token for an assistant */
             403: {
                 headers: {
                     [name: string]: unknown;

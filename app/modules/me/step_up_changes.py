@@ -49,7 +49,7 @@ def value_of(
     DeletionHeldByDeals.
     """
     if isinstance(change, StepUpForUpiId):
-        upi_service.ensure_may_replace_for_account(
+        upi_service.ensure_may_set_for_account(
             db, account, change.upi_id, authenticated_at, now
         )
         return change.upi_id

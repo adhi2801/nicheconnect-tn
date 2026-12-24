@@ -10,6 +10,12 @@ docs/standards/trust-and-safety.md section 4. Two scams start in text:
   conversation off the record, which is where scams happen. Flagged, not
   hidden (D-086).
 
+- **Payment details in a creator's words on a deal** (D-246). Whoever takes
+  over a creator's login cannot change the UPI ID brands are shown, so the
+  way left is to write "pay me at x@upi" by hand. The brand is warned to
+  check first. A PAN is not one: a creator gives it for tax, and no money
+  can be sent to it.
+
 Flags are **warnings, never blocks or rewrites**: the text is shown as sent,
 with the flag next to it, and the person who wrote it sees the same flag
 before anyone else does. The one rewrite here, `without_contact_details`,
@@ -325,13 +331,28 @@ _CONTACT_CHECKS: tuple[tuple[TextFlag, Spans], ...] = (
 )
 
 
-def flags_in(text: str | None, *, money: bool, contact: bool) -> list[TextFlag]:
+def _payable_accounts(text: str) -> Iterator[tuple[int, int]]:
+    yield from _spans_of(_BANK_ACCOUNT, "number")(text)
+    yield from _spans_of(_IFSC)(text)
+
+
+_PAYMENT_CHECKS: tuple[tuple[TextFlag, Spans], ...] = (
+    ("upi_id", _upi_ids_outside_emails),
+    ("bank_details", _payable_accounts),
+)
+
+
+def flags_in(
+    text: str | None, *, money: bool, contact: bool, payment: bool = False
+) -> list[TextFlag]:
     """The flags this text raises, in a fixed order.
 
     `money`: the reader is a creator, who must never be asked to pay.
     `contact`: no deal is agreed yet, so contact details would take the
     talk off the record. Bank details count among them: once a deal is
     agreed, the brand needs them to pay the creator.
+    `payment`: the reader is a brand that owes the writer, so where to send
+    money, written by hand, is worth checking first (D-246).
     """
     if not text:
         return []
@@ -339,12 +360,9 @@ def flags_in(text: str | None, *, money: bool, contact: bool) -> list[TextFlag]:
     found: list[TextFlag] = []
     if money and _ASKS_FOR_MONEY.search(folded):
         found.append("asks_for_money")
-    if contact:
-        found.extend(
-            flag
-            for flag, spans in _CONTACT_CHECKS
-            if next(spans(folded), None) is not None
-        )
+    # Contact's checks hold every payment one, so never both.
+    checks = _CONTACT_CHECKS if contact else _PAYMENT_CHECKS if payment else ()
+    found.extend(flag for flag, spans in checks if next(spans(folded), None) is not None)
     return found
 
 
@@ -452,17 +470,21 @@ class FieldFlag(BaseModel):
             "asks_for_money: someone is asked to pay a fee or deposit, which never "
             "happens here; phone_number, email, upi_id, messaging_link, bank_details "
             "(a bank account number, an IFSC code or a PAN): contact details before a "
-            "deal is agreed. Clients must tolerate new values"
+            "deal is agreed. In a creator's words on an agreed deal, upi_id and "
+            "bank_details (an account number or an IFSC code) mean payment details "
+            "written by hand: confirm them with the creator before paying, and not "
+            "only by phone, since whoever took over their number would answer. Clients "
+            "must tolerate new values"
         )
     )
 
 
 def field_flags(
-    fields: dict[str, str | None], *, money: bool, contact: bool
+    fields: dict[str, str | None], *, money: bool, contact: bool, payment: bool = False
 ) -> list[FieldFlag]:
     """Every flag on every field given, field by field in the order given."""
     return [
         FieldFlag(field=name, flag=flag)
         for name, text in fields.items()
-        for flag in flags_in(text, money=money, contact=contact)
+        for flag in flags_in(text, money=money, contact=contact, payment=payment)
     ]

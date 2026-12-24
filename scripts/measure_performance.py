@@ -889,9 +889,11 @@ def measure_writes(
                     creator_headers,
                     method="GET",
                 )
+                # Turn about, so each has the ID just set to take away.
+                ending = "/upi" if round_number % 2 else "/upi/waiting"
                 write(
-                    "DELETE /creators/me/upi/waiting",
-                    "/api/v1/creators/me/upi/waiting",
+                    f"DELETE /creators/me{ending}",
+                    f"/api/v1/creators/me{ending}",
                     creator_headers,
                     method="DELETE",
                 )

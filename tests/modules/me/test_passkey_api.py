@@ -660,6 +660,64 @@ def test_with_a_passkey_a_new_login_need_not_wait_a_week(client, clock, creator)
     assert asked.json()["method"] == "passkey"
 
 
+def test_with_a_passkey_a_new_login_may_give_a_upi_id_by_the_passkey_alone(
+    client, db, clock, creator, sender, monkeypatch
+):
+    """D-246: no week's wait, since only the passkey can approve it, and
+    whoever holds the number does not have it."""
+    monkeypatch.setattr(settings, "upi_notice_version", "upi-2026-10")
+    long_ago = clock.now - timedelta(days=60)
+    db.add(
+        build_auth_session(
+            db, account_id=creator.account_id, created_at=long_ago, updated_at=long_ago
+        )
+    )
+    db.commit()
+    key = with_a_passkey(client, creator)
+    creator.logged_in_at = clock.now
+    sender.clear()
+    change = {"action": "set_upi_id", "upi_id": "meena.cooks@okhdfcbank"}
+    # A phone code for this very ID, as a SIM swapper would hold one.
+    db.add(
+        StepUpChallenge(
+            account_id=creator.account_id,
+            action="set_upi_id",
+            value_hash=step_up_service.value_hash("set_upi_id", change["upi_id"]),
+            code_hash=hash_otp_code("123456"),
+            method="phone_code",
+            expires_at=clock.now + timedelta(minutes=5),
+            created_at=clock.now,
+            updated_at=clock.now,
+        )
+    )
+    db.commit()
+    body = {
+        "upi_id": change["upi_id"],
+        "consent": True,
+        "notice_version": "upi-2026-10",
+    }
+
+    no_code = client.put("/api/v1/creators/me/upi", json=body, headers=creator.headers)
+    by_phone = client.put(
+        "/api/v1/creators/me/upi",
+        json=body,
+        headers={**creator.headers, "Step-Up-Code": "123456"},
+    )
+    approved = client.put(
+        "/api/v1/creators/me/upi",
+        json=body,
+        headers={
+            **creator.headers,
+            "Step-Up-Code": approve(client, creator, key, change),
+        },
+    )
+
+    assert_problem(no_code, 401, "step_up_required")
+    assert_problem(by_phone, 400, "step_up_code_invalid")
+    assert approved.status_code == 200, approved.text
+    assert sender.sent == []
+
+
 def test_with_a_passkey_the_lost_number_path_needs_it_too(client, sender, creator):
     with_a_passkey(client, creator)
     new_phone = unique_test_phone()

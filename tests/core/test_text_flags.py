@@ -148,6 +148,43 @@ def test_each_field_s_flags_named_by_field_in_the_order_given(money, contact, ex
     ]
 
 
+# --- payment details in a creator's words on a deal (D-246) -----------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Pay me at meena.new@okaxis", ["upi_id"]),
+        ("GPay: meena@ybl, or a/c 1234 5678 9012", ["upi_id", "bank_details"]),
+        ("IFSC SBIN0001234", ["bank_details"]),
+        # Full-width, as D-228 folds them.
+        ("Pay meena\uff20okaxis", ["upi_id"]),
+        # A PAN is for tax: no money can be sent to it.
+        ("PAN ABCDE1234F for the TDS", []),
+        ("Mail me at meena@example.com or call 98765 43210", []),
+        ("The reel goes up on Friday", []),
+    ],
+)
+def test_only_places_money_can_be_sent_are_payment_details(text, expected):
+    assert flags_in(text, money=False, contact=False, payment=True) == expected
+
+
+def test_payment_and_contact_together_name_each_flag_once():
+    text = "Pay meena@okaxis, a/c 12345678901"
+
+    assert flags_in(text, money=False, contact=True, payment=True) == [
+        "upi_id",
+        "bank_details",
+    ]
+
+
+def test_payment_details_are_not_looked_for_unless_asked():
+    assert flags_in("Pay meena@okaxis", money=True, contact=False) == []
+    assert field_flags(
+        {"body": "Pay meena@okaxis"}, money=False, contact=False, payment=True
+    ) == [FieldFlag(field="body", flag="upi_id")]
+
+
 # --- cutting contact details out of embedded text (D-221) -------------------
 
 

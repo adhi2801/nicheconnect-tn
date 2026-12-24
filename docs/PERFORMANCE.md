@@ -7,7 +7,7 @@ is where they live.
 **Budgets** (`docs/standards/backend.md` section 6): p95 ≤ 300 ms for reads,
 ≤ 500 ms for writes, on seeded local data.
 
-**Last measured: 19 to 20 December 2026, the direct-offer routes and the code purge after D-235 (section "Added 19 to 20 December" below); before that, 13 December 2026, every route after D-229 (section "Added 13 December" below); before that, 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
+**Last measured: 24 December 2026, the UPI ID routes after D-246 (section "Added 24 December" below); before that, 19 to 20 December 2026, the direct-offer routes and the code purge after D-235 (section "Added 19 to 20 December" below); before that, 13 December 2026, every route after D-229 (section "Added 13 December" below); before that, 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
 30 September 2026 for creator search and reports (next
 section); 26 September 2026 for everything else, on PostgreSQL 18.6 with pgvector 0.8.6
 (D-049), seeded with 10 brands, 200 creators, 150 campaigns, 785
@@ -15,6 +15,22 @@ applications and 958 rate card packages. 100 runs per read. For writes: 30
 whole deals, 5 bank bulk transfers of 25 rows, and 30 rounds of rate card
 edits. All from one run, on a developer laptop under Docker Desktop for
 Windows.
+
+## Added 24 December: who may set a UPI ID (D-246)
+
+Only the routes the change touches, 100 rounds each after 3 not counted, through the test client on a database of its own (the seed's 200 creators), on the development laptop under Docker Desktop for Windows. The 60-day and new logins belong to accounts given 3,000 session rows each, far more than one makes in a year of daily use. Only the refused new login reads them, in the check for an account's first login: an old enough login is let through before that query.
+
+| Endpoint | p50 ms | p95 ms | Budget | Verdict |
+| --- | --- | --- | --- | --- |
+| `POST /me/step-up` for a UPI ID, login 60 days old | 37.2 | 81.3 | 500 | OK |
+| `PUT /creators/me/upi`, login 60 days old | 50.1 | 99.9 | 500 | OK |
+| `DELETE /creators/me/upi`, login 60 days old | 25.7 | 56.1 | 500 | OK |
+| `POST /me/step-up`, the account's first login | 38.4 | 66.0 | 500 | OK |
+| `PUT /creators/me/upi`, the account's first login | 54.2 | 127.8 | 500 | OK |
+| `DELETE /creators/me/upi`, the account's first login | 25.0 | 53.3 | 500 | OK |
+| `POST /me/step-up` refused, a new login | 26.0 | 46.7 | 500 | OK |
+
+Slower than the 17 October figures below for the same routes (40.3 ms at p95 for the `PUT`); the laptop was running other work and no run of the old code was made beside it, so how much is the change is **not known**. `scripts/measure_performance.py` now times the `DELETE` too; its whole run did not finish in the 270 seconds given, so every other route's figures are the earlier ones.
 
 ## Added 13 December: the person's address, signed by the website's server (D-231, the outsider review's CO5)
 

@@ -110,7 +110,9 @@ class PayDetailsRead(BaseModel):
     with its PIN. NicheConnect TN never receives the money. `pay_link` is
     null when the creator has added no UPI ID, or when the amount is above
     what UPI allows between people in a day, and `unavailable_reason` says
-    which: pay by bank transfer instead.
+    which: pay by bank transfer instead, once the creator has confirmed the
+    bank details in a way that does not rest on their phone number alone.
+    Whoever takes over a number can send details from it.
     """
 
     payee_name: str = Field(description="The creator's display name")

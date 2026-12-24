@@ -18,8 +18,11 @@ docs/decided/PROPOSAL_UPI_PAY_LINK.md:
 - A taken-over account swapping in the attacker's UPI ID before payment:
   - a stolen session cannot set one at all: every set needs a code sent to
     the phone, for that exact ID (item 82, D-107, `auth.step_up_service`);
-  - a SIM swap can get that code, but replacing an ID already in effect
-    needs a login at least a week old (D-109), and a SIM swapper's is new;
+  - a SIM swap can get that code, but setting any ID other than the one in
+    effect needs a login at least a week old, the account's first login, or
+    a passkey, which then proves the change itself (D-109, D-246). A SIM
+    swapper has none of them, whatever is on file, so removing the ID first
+    opens nothing;
   - even so, a new ID waits 24 hours before brands
     see it, the previous one staying in effect meanwhile; the creator is
     told, sees it on their attention list, and can cancel it without a code;
@@ -44,6 +47,7 @@ from app.core.config import settings
 from app.core.export import ExportedSection, allow, build_section
 from app.modules.auth import login_age
 from app.modules.auth import step_up_service as step_ups
+from app.modules.auth.exceptions import LoginTooRecent
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
@@ -148,22 +152,31 @@ def set_for_creator(
     any other ID still waiting is dropped. A different ID waits
     UPI_CHANGE_HOLD before brands see it (item 82), replacing any other
     still waiting and starting its wait again, and the creator is told.
-    Replacing an ID already in effect needs a login at least a week old
-    (D-109), checked before any code is spent; a first ID does not.
-    The creator's row is locked first, so two changes at once apply in turn.
+    Any other ID, a first one included, needs a login at least a week old, a
+    passkey, or the account's first login (D-246). That is checked before
+    any code is spent, and again once the creator's row is locked, on what is
+    really there: a refusal then rolls back, so the code is not spent.
+    The locks go phone (`consume`), then creator, as account deletion's do;
+    two changes at once apply in turn.
     Raises UpiNotOpenYet, UpiNoticeChanged, LoginTooRecent, and what
     step_up_service.consume raises.
     """
     if settings.upi_notice_version is None:
         raise UpiNotOpenYet(
-            "Its notice is not ready yet. Until then, brands pay you by bank "
-            "transfer or by the UPI ID you give them."
+            "Its notice is not ready yet. Until then, agree with the brand how "
+            "it pays you; a UPI ID or bank account you write in a note is shown "
+            "to it with a warning to confirm it with you first."
         )
     if notice_version != settings.upi_notice_version:
         raise UpiNoticeChanged()
-    ensure_may_replace(db, creator.id, upi_id, authenticated_at, now)
+    _ensure_may_set(db, account.id, creator.id, upi_id, authenticated_at, now)
     step_ups.consume(db, account, "set_upi_id", upi_id, step_up_code, now)
     db.execute(select(Creator.id).where(Creator.id == creator.id).with_for_update())
+    try:
+        _ensure_may_set(db, account.id, creator.id, upi_id, authenticated_at, now)
+    except LoginTooRecent:
+        db.rollback()
+        raise
     current, change = _fold(db, creator.id, *_rows(db, creator.id), now)
 
     if current is not None and current.upi_id == upi_id:
@@ -199,43 +212,42 @@ def set_for_creator(
     return get_for_creator(db, creator, now)
 
 
-def ensure_may_replace(
+def _ensure_may_set(
     db: Session,
+    account_id: uuid.UUID,
     creator_id: uuid.UUID,
     upi_id: str,
     authenticated_at: datetime | None,
     now: datetime,
 ) -> None:
-    """Refuse to replace the ID in effect from a login under a week old (D-109).
+    """Refuse to point the creator's money somewhere new from a new login (D-246).
 
-    A first ID, or the one already in effect, is never held back: only
-    moving where brands pay to somewhere new is what a SIM swapper wants.
+    Only the ID already in effect is let through: it sends money nowhere
+    new. A first ID is not, nor one replacing a first ID still waiting,
+    since a SIM swapper could make either true by removing what is there.
     Raises LoginTooRecent.
     """
     current = in_effect(*_rows(db, creator_id), now)
-    if current is not None and current.upi_id != upi_id:
-        account_id = db.scalars(
-            select(Creator.account_id).where(Creator.id == creator_id)
-        ).one()
-        login_age.ensure_established_unless_passkey(db, account_id, authenticated_at, now)
+    if current is None or current.upi_id != upi_id:
+        login_age.ensure_may_redirect_money(db, account_id, authenticated_at, now)
 
 
-def ensure_may_replace_for_account(
+def ensure_may_set_for_account(
     db: Session,
     account: Account,
     upi_id: str,
     authenticated_at: datetime | None,
     now: datetime,
 ) -> None:
-    """`ensure_may_replace` for an account, before a code is sent for `upi_id`.
+    """`_ensure_may_set` for an account, before a code is sent for `upi_id`.
 
-    An account without a creator profile has no ID to replace.
+    An account without a creator profile has nowhere to keep an ID.
     """
     creator_id = db.scalars(
         select(Creator.id).where(Creator.account_id == account.id)
     ).first()
     if creator_id is not None:
-        ensure_may_replace(db, creator_id, upi_id, authenticated_at, now)
+        _ensure_may_set(db, account.id, creator_id, upi_id, authenticated_at, now)
 
 
 def cancel_waiting(
@@ -295,8 +307,10 @@ def remove_for_creator(db: Session, creator: Creator) -> None:
 
     Always allowed, even while adding one is not open, and with no code:
     withdrawing consent must be as easy as giving it (DPDP Act section 6),
-    and removing an ID sends no money anywhere new.
+    and removing an ID sends no money anywhere new. The creator's row is
+    locked first, so a removal and a new ID at once apply in turn.
     """
+    db.execute(select(Creator.id).where(Creator.id == creator.id).with_for_update())
     db.execute(delete(CreatorUpi).where(CreatorUpi.creator_id == creator.id))
     db.execute(delete(CreatorUpiChange).where(CreatorUpiChange.creator_id == creator.id))
     db.commit()

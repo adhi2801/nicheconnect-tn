@@ -207,6 +207,43 @@ def test_a_creators_note_naming_their_fee_is_not_flagged(client, brand, creator)
     assert note["text_flags"] == []
 
 
+def flags_on_a_note(client, writer, memo_id, body) -> set[str]:
+    note = write(client, writer, memo_id, body).json()
+    assert note["body"] == body  # warned beside it, never rewritten
+    return {flag["flag"] for flag in note["text_flags"]}
+
+
+def test_payment_details_a_creator_writes_by_hand_are_flagged(client, brand, creator):
+    """D-246: someone in a creator's account cannot change the UPI ID brands
+    are shown, so this is the way left to them."""
+    memo_id = sent_memo(client, brand, creator)
+
+    upi = flags_on_a_note(client, creator, memo_id, "Pay me at meena.new@okaxis instead")
+    bank = flags_on_a_note(
+        client, creator, memo_id, "My new a/c no 12345678901, IFSC SBIN0001234"
+    )
+    listed = client.get(
+        f"/api/v1/deal-memos/{memo_id}/notes", headers=brand.headers
+    ).json()["items"]
+
+    assert upi == {"upi_id"}
+    assert bank == {"bank_details"}
+    # The brand reads the same warnings.
+    assert {f["flag"] for n in listed for f in n["text_flags"]} == {
+        "upi_id",
+        "bank_details",
+    }
+
+
+def test_a_brands_own_upi_id_and_a_creators_phone_are_not_payment_details(
+    client, brand, creator
+):
+    memo_id = sent_memo(client, brand, creator)
+
+    assert flags_on_a_note(client, brand, memo_id, "Sent from ammasweets@okhdfc") == set()
+    assert flags_on_a_note(client, creator, memo_id, "Call me on 98765 43210") == set()
+
+
 def test_pages_have_no_gaps_or_repeats(client, clock, brand, creator):
     from datetime import timedelta
 

@@ -26,10 +26,10 @@ import uuid
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session
 
 from app.core.export import ExportedSection, allow, build_section
@@ -43,7 +43,6 @@ from app.modules.auth.exceptions import (
     RoleNotAllowed,
 )
 from app.modules.auth.models.account import Account
-from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.otp_challenge import LOGIN_PURPOSE
 from app.modules.auth.models.passkey import PASSKEY_RESET_WAIT, Passkey, PasskeyReset
 from app.modules.notifications import service as notifications
@@ -133,8 +132,8 @@ def add(
     step_up_service.consume raises, and what passkeys.add raises.
     """
     ensure_may_have_passkeys(account)
-    if not passkeys.has_any(db, account.id) and not _first_login(
-        db, account, authenticated_at
+    if not passkeys.has_any(db, account.id) and not login_age.is_first_login(
+        db, account.id, authenticated_at
     ):
         login_age.ensure_established(authenticated_at, now)
     step_ups.consume(db, account, "add_passkey", "", step_up_code, now)
@@ -382,25 +381,6 @@ def _cancelled_by_a_sign_in(db: Session, reset: PasskeyReset) -> bool:
             )
         )
     )
-
-
-def _first_login(
-    db: Session, account: Account, authenticated_at: datetime | None
-) -> bool:
-    """Whether this login is the account's first: no session began before it.
-
-    `auth_time` is rounded up to the second, so a session from a second
-    before it still counts as this login's own.
-    """
-    if authenticated_at is None:
-        return False
-    earlier = db.scalar(
-        select(func.count()).where(
-            AuthSession.account_id == account.id,
-            AuthSession.created_at < authenticated_at - timedelta(seconds=1),
-        )
-    )
-    return earlier == 0
 
 
 def ensure_own(db: Session, account: Account, passkey_id: uuid.UUID) -> None:

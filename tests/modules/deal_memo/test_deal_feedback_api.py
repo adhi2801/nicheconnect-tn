@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.modules.auth.models.account import Account
 from app.modules.deal_memo.feedback_router import WRITE_LIMIT
 from app.modules.deal_memo.record_models import DealRecordEntry
+from app.modules.deal_memo.schemas import FeedbackNoteRead
 from app.modules.me import export_service
 from app.modules.notifications.models import Notification
 from tests.deal_flow import (
@@ -168,6 +169,28 @@ def test_a_brands_note_asking_for_money_is_flagged(client, brand, creator):
     flags = seen(client, creator, memo_id)["theirs"]["text_flags"]
 
     assert flags != []
+
+
+def test_a_creators_payment_details_in_a_note_are_flagged_to_the_brand(
+    client, brand, creator
+):
+    memo_id = finished(client, brand, creator)
+    given(client, creator, memo_id, note="Next time pay meena.new@okaxis")
+    given(client, brand, memo_id)
+
+    flags = seen(client, brand, memo_id)["theirs"]["text_flags"]
+
+    assert flags == [{"field": "note", "flag": "upi_id"}]
+
+
+def test_a_revealed_note_carries_the_same_warning(clock):
+    note = {"note": "Pay meena.new@okaxis", "reply": None, "created_at": clock.now}
+
+    from_a_creator = FeedbackNoteRead(author_side="creator", **note)
+    from_a_brand = FeedbackNoteRead(author_side="brand", **note)
+
+    assert [flag.flag for flag in from_a_creator.text_flags] == ["upi_id"]
+    assert from_a_brand.text_flags == []
 
 
 def test_a_finished_barter_deal_takes_feedback(client, brand, creator):
