@@ -13,9 +13,11 @@ never ours.
   login template (D-058), which says nothing about an offer. Until it is
   registered and named in `MSG91_DIRECT_OFFER_TEMPLATE`, there is none.
 
-`ready()` keeps the whole feature off while either is missing, whatever
+The code also needs a WhatsApp number of its own, never the login's,
+named in `MSG91_DIRECT_OFFER_WHATSAPP_NUMBER` (D-235). `ready()` keeps the
+whole feature off while any of the three is missing, whatever
 `DIRECT_OFFERS_ENABLED` says, so no placeholder is ever served and no code
-for an offer goes out without its notice
+for an offer goes out without its notice or on the login's number
 (`tests/modules/deal_memo/test_direct_offer_api.py` proves both).
 """
 
@@ -40,13 +42,25 @@ def code_template_ready() -> bool:
     return settings.msg91_direct_offer_template is not None
 
 
+def sender_ready() -> bool:
+    """Whether a direct offer's codes have a WhatsApp sender of their own
+    (D-235, the outsider review's DM1), never the login's. Only MSG91 sends;
+    the fake sender of local and test sends nothing, so it is always ready."""
+    if settings.otp_sender != "msg91":
+        return True
+    number = settings.msg91_direct_offer_whatsapp_number
+    return number is not None and number != settings.msg91_whatsapp_number
+
+
 def ready() -> bool:
-    """Whether both notices exist: the link page's, and the code message's."""
-    return wording_ready() and code_template_ready()
+    """Whether both notices exist, the link page's and the code message's,
+    and the code has a sender of its own (D-235)."""
+    return wording_ready() and code_template_ready() and sender_ready()
 
 
 def refuse_switch_without_wording(enabled: bool) -> None:
-    """Stop the app starting with direct offers on while either notice is missing.
+    """Stop the app starting with direct offers on while either notice, or the
+    code's own sender, is missing.
 
     Called at startup (app/main.py), so the switch can never say "on" to a
     client (`GET /api/v1/features`) while the feature would refuse; the
@@ -63,4 +77,12 @@ def refuse_switch_without_wording(enabled: bool) -> None:
             "DIRECT_OFFERS_ENABLED is on, but MSG91_DIRECT_OFFER_TEMPLATE is unset: "
             "register the code message's template, with the validation pack's "
             "wording, and name it there first (constraint 6)"
+        )
+    if enabled and not sender_ready():
+        raise RuntimeError(
+            "DIRECT_OFFERS_ENABLED is on, but MSG91_DIRECT_OFFER_WHATSAPP_NUMBER is "
+            "unset or the login's own: register a WhatsApp number of its own for "
+            "the offer codes with "
+            "MSG91 and name it there first, so their spam reports never count "
+            "against sign-in's number (D-235)"
         )

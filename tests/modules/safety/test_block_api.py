@@ -730,11 +730,14 @@ def test_a_direct_offer_s_code_never_crosses_a_block_and_never_tells(
     """A creator holds every link they send, so they can ask for its code
     themselves. To a number whose brand account and the creator have blocked
     each other, either way, nothing is sent, and every answer is the one an
-    unblocked number gets, its 202, its expiry and the number's own caps'
-    429 alike, so the creator cannot learn of the block (item 59, D-189)."""
+    unblocked number gets, its 202, its expiry and the offer's own cap's 409
+    alike, the number's 3 a day and the creator's 10 a day too (D-235: each
+    code counted though none is delivered), so the
+    creator cannot learn of the block (item 59, D-189)."""
     from app.main import app
     from app.modules.auth.sender import FakeOtpSender, get_otp_sender
     from tests.direct_offers import CODE_URL, link, phone_of, sent, switch_on
+    from tests.factories import fake_phone
 
     switch_on(monkeypatch)
     sender = FakeOtpSender()
@@ -759,6 +762,17 @@ def test_a_direct_offer_s_code_never_crosses_a_block_and_never_tells(
         ]
 
     blocked_answers, open_answers = ask(to_blocked), ask(to_open)
+    # A second offer to each number meets the number's own cap, 3 codes in
+    # any 24 hours from every offer: the blocked number's codes count there
+    # too, so its 429 and Retry-After are the open number's.
+    again_blocked, again_open = (
+        sent(client, creator, blocked_phone),
+        sent(client, creator, open_phone),
+    )
+    blocked_answers.append(
+        client.post(CODE_URL, headers=link(again_blocked["link_token"]))
+    )
+    open_answers.append(client.post(CODE_URL, headers=link(again_open["link_token"])))
 
     for blocked_answer, open_answer in zip(blocked_answers, open_answers, strict=True):
         assert blocked_answer.status_code == open_answer.status_code
@@ -770,11 +784,18 @@ def test_a_direct_offer_s_code_never_crosses_a_block_and_never_tells(
         blocked_body.pop("request_id", None)
         open_body.pop("request_id", None)
         assert blocked_body == open_body
-    assert [answer.status_code for answer in blocked_answers] == [202, 202, 202, 429]
+    assert [answer.status_code for answer in blocked_answers] == [202, 202, 202, 409, 429]
     assert blocked_answers[0].json() == {"expires_in_seconds": 300}
-    assert blocked_answers[3].json()["code"] == "otp_send_limit_reached"
+    assert blocked_answers[3].json()["code"] == "direct_offer_codes_used_up"
+    assert blocked_answers[4].json()["code"] == "otp_send_limit_reached"
     # Nothing reached the blocked number; the open one had its three codes.
     assert [code.phone for code in sender.sent] == [open_phone] * 3
+    # The creator's 10 a day counts the blocked number's 3 as well: 6 so
+    # far, 4 more elsewhere, and the eleventh is refused.
+    rest = [sent(client, creator, fake_phone()) for _ in range(5)]
+    answers = [client.post(CODE_URL, headers=link(o["link_token"])) for o in rest]
+    assert [a.status_code for a in answers] == [202, 202, 202, 202, 429]
+    assert answers[4].json()["code"] == "direct_offer_code_daily_limit"
 
 
 @pytest.mark.parametrize("blocker", ["creator", "brand"])

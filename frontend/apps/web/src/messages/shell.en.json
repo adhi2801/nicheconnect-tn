@@ -1,0 +1,27 @@
+{
+  "nav": {
+    "label": "Main",
+    "home": "Home",
+    "campaigns": "Campaigns",
+    "deals": "Deals",
+    "payments": "Payments",
+    "record": "Record",
+    "me": "Me",
+    "skip": "Skip to content",
+    "unread": "{count} unread notifications",
+    "notifications": "Notifications",
+    "yourAccount": "Your account",
+    "role": {
+      "creator": "Creator",
+      "brand": "Brand"
+    },
+    "search": "Search",
+    "view": {
+      "creator": "Creator view",
+      "brand": "Brand view"
+    },
+    "madeIn": "Made in Tamil Nadu",
+    "records": "Colyv records the deal. Brands pay creators directly.",
+    "help": "Help & support"
+  }
+}

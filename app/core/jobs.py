@@ -25,6 +25,7 @@ from app.modules.deal_memo import (
     direct_offer_jobs,
     proof_cleaning_jobs,
     proof_reading_jobs,
+    review_clock_jobs,
 )
 from app.modules.insights import rate_report_jobs
 from app.modules.me import (
@@ -66,6 +67,7 @@ def start(*, schema: str = DBOS_SCHEMA) -> None:
         + brief_jobs.schedules()
         + connection_jobs.schedules()
         + direct_offer_jobs.schedules()
+        + review_clock_jobs.schedules()
         + rate_report_jobs.schedules()
     )
 

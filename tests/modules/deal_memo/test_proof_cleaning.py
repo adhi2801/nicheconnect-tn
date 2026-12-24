@@ -6,9 +6,12 @@ rotation. Then the whole path: upload, submit, clean, and what the store,
 the table and the deal record hold afterwards.
 """
 
+import ast
 import hashlib
 import io
+import re
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageCms
@@ -146,6 +149,89 @@ def test_anything_that_is_not_a_whole_image_is_refused(data):
     with pytest.raises(Refused) as refused:
         clean_image(data, "image/jpeg")
     assert refused.value.reason == "not_an_image"
+
+
+def test_a_multi_picture_jpeg_from_a_phone_is_still_cleaned():
+    """MPO has no Pillow reader of its own; the JPEG reader must still open it (D-237)."""
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(
+        out, "MPO", save_all=True, append_images=[Image.new("RGB", (8, 8))]
+    )
+    with Image.open(io.BytesIO(out.getvalue())) as sent:
+        assert sent.format == "MPO"
+
+    cleaned = clean_image(out.getvalue(), "image/jpeg")
+
+    with Image.open(io.BytesIO(cleaned.data)) as kept:
+        assert kept.format == "JPEG"
+        assert kept.size == (8, 8)
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "BMP", "GIF"])
+def test_a_file_of_another_kind_is_refused_without_pillow_ever_parsing_it(
+    fmt, monkeypatch
+):
+    """Pillow is told the three kinds to try; no other decoder runs (D-237).
+
+    A crafted TIFF can crash Pillow's ImageMath (CVE-2026-137940, no fix yet):
+    a TIFF must never reach Pillow's TIFF reader, not be read and then refused.
+    """
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(out, fmt)
+    Image.init()  # registers every decoder, so the spy below replaces a real one
+    plugin = Image.OPEN[fmt][0]
+    opened_by_pillow = []
+
+    def spy(*args, **kwargs):
+        opened_by_pillow.append(fmt)
+        return plugin(*args, **kwargs)
+
+    monkeypatch.setitem(Image.OPEN, fmt, (spy, Image.OPEN[fmt][1]))
+
+    with pytest.raises(Refused) as refused:
+        clean_image(out.getvalue(), "image/png")
+    assert refused.value.reason == "not_an_image"
+    assert opened_by_pillow == []
+
+
+def test_no_app_code_uses_pillows_imagemath():
+    """CVE-2026-137940 is reached only through ImageMath; D-237 accepts it because we never call it.
+
+    This holds that reason: the day any file under app/ imports ImageMath, the
+    acceptance in CI's audit is no longer true and this fails.
+    """
+    app_dir = Path(__file__).resolve().parents[3] / "app"
+    users = []
+    for path in sorted(app_dir.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("PIL"):
+                names = {alias.name for alias in node.names}
+                if "ImageMath" in names or node.module == "PIL.ImageMath":
+                    users.append(path.name)
+            elif isinstance(node, ast.Import) and any(
+                alias.name == "PIL.ImageMath" for alias in node.names
+            ):
+                users.append(path.name)
+    assert users == []
+
+
+def test_the_audit_ignores_the_pillow_advisory_only_on_pillow_13_0_0():
+    """pip-audit cannot pin an ignore to a version, so this test does (D-237).
+
+    When Pillow moves off 13.0.0 (the fix, or another still-affected release),
+    the ignore must be judged again and removed: this fails until it is.
+    """
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    pinned = re.search(
+        r'"pillow==([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert pinned is not None
+    ignores = workflow.count("--ignore-vuln CVE-2026-137940")
+    if pinned.group(1) == "13.0.0":
+        assert ignores == 2  # the app's audit and the audit of every group
+    else:
+        assert ignores == 0, "Pillow moved: remove the CVE-2026-137940 ignore (D-237)"
 
 
 def test_an_enormous_image_is_refused_before_it_is_decoded():

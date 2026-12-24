@@ -208,15 +208,21 @@ def test_the_creator_s_own_ceiling_is_asked_first():
     assert ceiling is not None and ceiling.which == "creator"
 
 
-def test_a_withdrawn_offer_counts_in_neither_ceiling():
+def test_a_withdrawn_offer_counts_in_both_ceilings():
+    """D-235 (the outsider review's DM1): left out, "send, ask for codes,
+    withdraw, send again" never ran out."""
     mine = [to_number(ME, days_ago=1, status="withdrawn") for _ in range(3)]
     everyone = [
         to_number(uuid.UUID(int=10 + i), days_ago=1, status="withdrawn")
         for i in range(10)
     ]
 
-    assert rules.number_ceiling(mine + everyone, ME, NOW) is None
-    for status in ("sent", "accepted", "stopped", "expired"):
+    mine_ceiling = rules.number_ceiling(mine, ME, NOW)
+    everyone_ceiling = rules.number_ceiling(everyone, ME, NOW)
+
+    assert mine_ceiling is not None and mine_ceiling.which == "creator"
+    assert everyone_ceiling is not None and everyone_ceiling.which == "number"
+    for status in ("sent", "accepted", "stopped", "expired", "withdrawn"):
         counted = [to_number(ME, days_ago=1, status=status) for _ in range(3)]
         assert rules.number_ceiling(counted, ME, NOW) is not None, status
 
@@ -277,8 +283,10 @@ def test_the_limits_are_the_approved_ones():
     assert rules.DAILY_OFFERS_PER_CREATOR == 10
     assert rules.WEEKLY_OFFERS_FROM_CREATOR_TO_NUMBER == 3
     assert rules.WEEKLY_OFFERS_PER_NUMBER == 10
-    assert rules.NOT_COUNTED_WEEKLY == "withdrawn"
     assert rules.NOT_COUNTED_FOR_NUMBER == "stopped"
+    # D-235: an offer's codes, apart from the number's login codes.
+    assert rules.CODES_PER_OFFER == 3
+    assert rules.DAILY_CODES_PER_CREATOR == 10
     assert timedelta(days=7) == rules.NUMBER_WINDOW
     assert timedelta(days=365) == rules.MAX_DUE_AHEAD
     # The privacy impact assessment's numbers (D-189): a link works 14 days,

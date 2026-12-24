@@ -13,10 +13,10 @@ reads a state out of them against today's date.
 
 The reason is that `late` and `unpaid` are not events anybody causes. Nothing
 happens on day 8 except that the day arrives. A stored status would need a
-scheduled job to flip it, and we have not chosen a job runner; worse, a row
-could then say `due` while a creator has been waiting a month, because a cron
-failed quietly. A derived state cannot be stale. It is the same reasoning that
-made proof auto-approval lazy rather than scheduled.
+scheduled job to flip it, and a row could then say `due` while a creator has been waiting a month, because a cron
+failed quietly. A derived state cannot be stale. For the same
+reason a proof the clock approved is settled on every read, and the hourly job
+(D-244) only adds the ones nobody read.
 
 The trade is that "show me every late payment" is a query with a `WHERE`
 clause rather than an equality check. The partial index below exists for it.

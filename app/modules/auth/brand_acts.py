@@ -152,12 +152,21 @@ NOTICE_ACTS: Final[dict[str, str]] = {
     "feedback_received": "deals",
     "proof_submitted": "proof",
     "draft_submitted": "proof",
+    "draft_auto_approved": "proof",
+    # Approved by the clock, so the brand now owes for it (D-244).
+    "proof_auto_approved": "payments",
     "payment_confirmed": "payments",
     "content_withheld": "profile",
     "content_restored": "profile",
 }
 if not set(NOTICE_ACTS.values()) <= set(ACTS):
     raise RuntimeError("A notice is copied for an act that does not exist (D-148)")
+
+# Nobody's act: the clock approved it, even when a member's late answer is what
+# noticed. So that member is told too, where whoever acted is not (D-244).
+BY_THE_CLOCK: Final[frozenset[str]] = frozenset(
+    {"proof_auto_approved", "draft_auto_approved"}
+)
 
 # The notices to a creator that are one person's act for the brand, so the
 # creator is shown that member's first name (D-148). Denied by default: a

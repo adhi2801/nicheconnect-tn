@@ -403,9 +403,9 @@ def _approved_on(
 def _payment_not_yet_written(memo: DealMemo, approved_on: date) -> PaymentStatus | None:
     """The payment a clock approval has opened but nobody has written down yet.
 
-    Approval by the clock is written lazily, when someone next opens the
-    proof (`proof_service.settle_if_overdue`), and the payment record with
-    it. Until then the deal is at Payment with no row. The report works the
+    Approval by the clock is written when someone next opens the proof, or by
+    the hourly job (`proof_service.settle_if_overdue`, D-244), and the payment
+    record with it. Until then the deal is at Payment with no row. The report works the
     row out as `payment_status.service.open_on_approval` will write it, so a
     report never depends on whether anyone happened to look. Never added to
     the session: nothing is written by a read.

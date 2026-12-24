@@ -177,6 +177,25 @@ def test_ready_needs_the_link_notice_and_the_code_template_both(monkeypatch):
     assert notices.ready()
 
 
+def test_with_msg91_ready_also_needs_the_offer_codes_own_number(monkeypatch):
+    """D-235: the fake sender of local and test sends nothing, so needs none;
+    MSG91 needs a number of the codes' own, never the login's."""
+    monkeypatch.setattr(notices, "LINK_PAGE_NOTICE", TEST_WORDING)
+    monkeypatch.setattr(settings, "msg91_direct_offer_template", "direct_offer_code")
+    monkeypatch.setattr(settings, "otp_sender", "msg91")
+    monkeypatch.setattr(settings, "msg91_whatsapp_number", "919000000001")
+    for number in (None, "919000000001"):
+        monkeypatch.setattr(settings, "msg91_direct_offer_whatsapp_number", number)
+        assert not notices.sender_ready(), number
+        assert not notices.ready(), number
+        with pytest.raises(RuntimeError, match="MSG91_DIRECT_OFFER_WHATSAPP_NUMBER"):
+            notices.refuse_switch_without_wording(True)
+
+    monkeypatch.setattr(settings, "msg91_direct_offer_whatsapp_number", "919000000002")
+    assert notices.ready()
+    notices.refuse_switch_without_wording(True)
+
+
 def test_the_switch_and_the_link_notice_serve_nothing_without_the_code_template(
     client, db, clock, monkeypatch
 ):
@@ -388,9 +407,11 @@ def test_one_creator_sends_one_number_three_offers_a_week(
     assert send(client, creator, phone).status_code == 201
 
 
-def test_a_withdrawn_offer_counts_in_neither_weekly_ceiling(
+def test_a_withdrawn_offer_counts_in_the_creator_s_weekly_three(
     client, db, clock, on, unlimited
 ):
+    """D-235 (the outsider review's DM1): withdrawing hands back no place, so
+    "send, ask for codes, withdraw, send again" runs out."""
     creator = creator_user(db, clock)
     phone = fake_phone()
     for _ in range(3):
@@ -400,7 +421,10 @@ def test_a_withdrawn_offer_counts_in_neither_weekly_ceiling(
         )
         assert withdrawn.status_code == 200
 
-    assert send(client, creator, phone).status_code == 201
+    refused = send(client, creator, phone)
+
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "direct_offer_creator_number_limit"
 
 
 def test_one_number_receives_ten_offers_a_week_from_everyone(
@@ -421,9 +445,10 @@ def test_one_number_receives_ten_offers_a_week_from_everyone(
     assert send(client, creator_user(db, clock), phone).status_code == 201
 
 
-def test_a_withdrawn_offer_frees_its_place_in_the_number_s_ten(
+def test_a_withdrawn_offer_keeps_its_place_in_the_number_s_ten(
     client, db, clock, on, unlimited
 ):
+    """D-235: until then a withdrawal freed its place at once."""
     phone = fake_phone()
     first_creator = creator_user(db, clock)
     first = sent(client, first_creator, phone)
@@ -438,7 +463,9 @@ def test_a_withdrawn_offer_frees_its_place_in_the_number_s_ten(
         == 200
     )
 
-    assert send(client, creator_user(db, clock), phone).status_code == 201
+    refused = send(client, creator_user(db, clock), phone)
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "direct_offer_number_limit"
 
 
 def test_stopped_offers_count_in_no_number_s_ten(client, db, clock, on, unlimited):
@@ -981,16 +1008,26 @@ def test_the_code_goes_through_the_offer_s_own_sender(client, db, clock, on, sen
     assert sender.last_code_for(phone) is None
 
 
-def test_the_code_keeps_the_number_s_own_caps(client, db, clock, on, sender, unlimited):
+def test_an_offer_has_three_codes_in_its_whole_life(
+    client, db, clock, on, sender, unlimited
+):
+    """D-235 (the outsider review's DM1): no wait frees a fourth, so a link
+    cannot be used to message its number again and again. The other limits
+    are tests/modules/deal_memo/test_direct_offer_code_limits_api.py."""
     phone = fake_phone()
     offer = sent(client, creator_user(db, clock), phone)
     for _ in range(3):
         assert client.post(CODE_URL, headers=link(offer["link_token"])).status_code == 202
 
     refused = client.post(CODE_URL, headers=link(offer["link_token"]))
+    clock.advance(timedelta(days=3))
+    still = client.post(CODE_URL, headers=link(offer["link_token"]))
 
-    assert refused.status_code == 429
-    assert refused.json()["code"] == "otp_send_limit_reached"
+    for answer in (refused, still):
+        assert answer.status_code == 409
+        assert answer.json()["code"] == "direct_offer_codes_used_up"
+        assert "retry-after" not in answer.headers
+    assert len([one for one in sender.sent if one.phone == phone]) == 3
 
 
 def test_no_code_for_an_ended_or_unknown_offer(client, db, clock, on, sender):

@@ -3,7 +3,7 @@
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from pydantic_core import PydanticCustomError
@@ -287,6 +287,15 @@ class MemoWithStageRead(MemoRead):
     waiting_on: DealSide | None = Field(
         description="The side whose move it is; null once the deal has ended"
     )
+    campaign_id: uuid.UUID = Field(
+        description=(
+            "The campaign the deal is on. Group and filter deals by this, never by "
+            "`campaign_title`: two campaigns may share a title. Each direct offer "
+            "has a campaign of its own. It does not promise the campaign can be "
+            "opened: `GET /campaigns/{campaign_id}` answers 404 to a creator once "
+            "it is no longer open, and to both sides for a direct offer"
+        )
+    )
     campaign_title: str = Field(
         description="The campaign the deal is on, so a row can say which deal it is",
         examples=["Pongal sweets launch"],
@@ -313,19 +322,28 @@ class MemoWithStageRead(MemoRead):
     )
 
 
+class DealNames(NamedTuple):
+    """Which deal a memo is, as its reader knows it."""
+
+    campaign_id: uuid.UUID
+    campaign_title: str
+    counterparty_name: str
+
+
 def with_stage(
     memo: DealMemo,
     found: DealStage,
     agreed_amount_paise: int | None,
-    names: tuple[str, str],
+    names: DealNames,
 ) -> MemoWithStageRead:
-    """`names` is (the campaign's title, the other side's name), from `service.names_for`."""
+    """`names` comes from `service.names_for`."""
     return MemoWithStageRead(
         **to_memo_read(memo, agreed_amount_paise).model_dump(),
         stage=found.stage,
         waiting_on=found.waiting_on,
-        campaign_title=names[0],
-        counterparty_name=names[1],
+        campaign_id=names.campaign_id,
+        campaign_title=names.campaign_title,
+        counterparty_name=names.counterparty_name,
         has_open_dispute=found.has_open_dispute,
         work_due_on=found.work_due_on,
     )

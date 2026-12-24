@@ -45,6 +45,7 @@ from app.modules.auth.sender import FakeOtpSender, get_otp_sender
 from app.modules.campaigns.alert_models import CampaignAlert
 from app.modules.campaigns.brief_models import CampaignBriefDraft
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo.direct_offer_models import DirectOffer, DirectOfferCode
 from app.modules.matching.creator_list_models import CreatorList, CreatorListEntry
 from app.modules.matching.models import EMBEDDING_DIMENSIONS, CreatorEmbedding
 from app.modules.me import account_deletion_service as service
@@ -278,6 +279,22 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
         db.flush()
         db.add(CreatorListEntry(list_id=kept.id, creator_id=who.profile_id))
         db.add(CampaignAlert(creator_id=who.profile_id, niche="food"))
+        # A code asked at one of their offer's links (D-235): the record goes
+        # with them, the offer with it, since it never became a deal.
+        offer_id = db.execute(
+            text(
+                "INSERT INTO direct_offer (creator_id, token_hash, recipient_phone_hash,"
+                " recipient_phone, brand_name, deliverables, fee_amount_paise,"
+                " cancellation_fee_paise, approval_window_days, payment_due_days,"
+                " content_due_on, disclosure_required, draft_review, terms_sha256,"
+                " expires_at, created_at) VALUES (:creator, :token, :hash,"
+                " '+919876543210', 'Amma Sweets', 'Two reels', 900000, 0, 7, 7,"
+                " DATE '2026-10-15', true, false, :hash, now() + interval '14 days',"
+                " now()) RETURNING id"
+            ),
+            {"creator": who.profile_id, "token": hex64(), "hash": hex64()},
+        ).scalar_one()
+        db.add(DirectOfferCode(direct_offer_id=offer_id, created_at=now, updated_at=now))
         db.add(
             ConnectedAccount(
                 creator_id=who.profile_id,
@@ -298,6 +315,7 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
             "creator_list_entry",
             "campaign_alert",
             "connected_account",
+            "direct_offer_code",
         }
     else:
         db.add(
@@ -362,6 +380,13 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
 
 def rows_of(db: Session, table: str, who: Person) -> int:
     """How many of the table's rows belong to the person, by any owner column."""
+    if table == "direct_offer_code":
+        # Owned through its offer, whose creator is the person (D-235).
+        return db.scalar(
+            select(func.count(DirectOfferCode.id))
+            .join(DirectOffer, DirectOffer.id == DirectOfferCode.direct_offer_id)
+            .where(DirectOffer.creator_id == who.profile_id)
+        )
     columns = Base.metadata.tables[table].columns
     values = {
         "account_id": who.account_id,

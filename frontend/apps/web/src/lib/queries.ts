@@ -44,7 +44,7 @@ export const usePaymentTotals = () => useQuery({ queryKey: ["payment-totals"], q
 export const useUnreadCount = () =>
   useQuery({ queryKey: ["unread"], queryFn: () => unwrap(api.GET("/api/v1/notifications/unread-count")), refetchInterval: 60_000, refetchIntervalInBackground: false });
 
-/** Every deal the person is in. Pilot scale: up to five pages of a hundred, then it stops. */
+/** The deals the person is in, newest first: up to five pages of a hundred. `more` says older ones were left out, so a screen can too. */
 export const useDeals = () =>
   useQuery({
     queryKey: ["deals"],
@@ -54,12 +54,19 @@ export const useDeals = () =>
       for (let page = 0; page < 5; page++) {
         const result = await unwrap(api.GET("/api/v1/deal-memos/mine", { params: { query: { limit: 100, cursor } } }));
         memos.push(...result.items);
-        if (!result.next_cursor) break;
-        cursor = result.next_cursor;
+        cursor = result.next_cursor ?? undefined;
+        if (!cursor) break;
       }
-      return memos;
+      return { memos, more: cursor !== undefined };
     },
   });
 
-/** The newest payments, each with its campaign, brand and creator, so a table needs no call per row. */
-export const usePayments = () => useQuery({ queryKey: ["payments"], queryFn: async () => (await unwrap(api.GET("/api/v1/payments/mine", { params: { query: { limit: 100 } } }))).items });
+/** The newest hundred payments, each with its campaign, brand and creator, so a table needs no call per row. `more`: older ones exist. */
+export const usePayments = () =>
+  useQuery({
+    queryKey: ["payments"],
+    queryFn: async () => {
+      const { items, next_cursor } = await unwrap(api.GET("/api/v1/payments/mine", { params: { query: { limit: 100 } } }));
+      return { items, more: Boolean(next_cursor) };
+    },
+  });

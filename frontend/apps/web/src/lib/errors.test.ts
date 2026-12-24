@@ -10,6 +10,9 @@ test("status and code decide the kind", () => {
   assert.equal(kindFromStatus(403), "forbidden");
   assert.equal(kindFromStatus(404), "not_found");
   assert.equal(kindFromStatus(500), "unknown");
+  assert.equal(kindFromStatus(409, "brand_profile_required"), "no_profile");
+  assert.equal(kindFromStatus(409, "creator_profile_required"), "no_profile");
+  assert.equal(kindFromStatus(409, "already_paid"), "unknown");
 });
 
 test("the problem body's reference and the Retry-After wait are kept", () => {
@@ -49,6 +52,7 @@ test("a call with no answer is too slow or offline, never confused", () => {
 test("each failure has words that say what happened", () => {
   assert.equal(errorMessageKey(new ApiError("network")), "common.offline");
   assert.equal(errorMessageKey(new ApiError("busy", 503)), "common.busy");
+  assert.equal(errorMessageKey(new ApiError("no_profile", 409)), "common.needsProfile");
   assert.equal(errorMessageKey(new ApiError("unknown", 500)), "common.somethingWrong");
   assert.equal(errorMessageKey(new Error("not ours")), "common.somethingWrong");
 });

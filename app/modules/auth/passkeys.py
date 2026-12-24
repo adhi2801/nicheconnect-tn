@@ -30,7 +30,7 @@ from typing import Any
 
 from fido2 import cbor
 from fido2.cose import CoseKey
-from fido2.server import Fido2Server
+from fido2.server import Fido2Server, reject_cross_origin
 from fido2.utils import websafe_encode
 from fido2.webauthn import (
     AttestedCredentialData,
@@ -94,6 +94,10 @@ def _server() -> Fido2Server:
         # asking for it only adds a privacy prompt (WebAuthn L3, section 13.4).
         attestation=None,
         verify_origin=lambda origin: origin in origins,
+        # Never from inside another site's frame, where the page around it
+        # decides what the person thinks they are approving (D-245). fido2
+        # accepts such an answer unless told not to.
+        verify_top_origin=reject_cross_origin,
     )
 
 

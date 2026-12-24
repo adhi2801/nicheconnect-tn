@@ -1198,7 +1198,9 @@ def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> l
     All inside one transaction rolled back at the end, so the database keeps
     no row it did not have. `HELD_NUMBERS` made-up numbers get an account
     each (a brand's, made for the run) and three codes apiece, aged 0 to 48
-    hours, which the job never deletes; the rest of the codes go to new
+    hours, the first of them a direct offer's code (D-235), which the job
+    deletes once 24 hours old whoever holds the number, and the other two
+    login codes, which it never deletes; the rest of the codes go to new
     numbers no account holds, four each. Two cases, each inside a savepoint
     of its own: those unheld codes aged 0 to 48 hours (a backlog) or 0 to 25
     hours (near steady); then `ANALYZE`. Each of `runs` runs is timed with
@@ -1224,10 +1226,11 @@ def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> l
         held_codes = min(codes, HELD_NUMBERS * HELD_CODES_PER_NUMBER)
         unheld_numbers = (codes - held_codes) // UNHELD_CODES_PER_NUMBER
 
-        def code(phone: str, max_age: timedelta) -> dict:
+        def code(phone: str, max_age: timedelta, purpose: str = "login") -> dict:
             made = now - max_age * rng.random()
             return {
                 "phone": phone,
+                "purpose": purpose,
                 "code_hash": "0" * 64,
                 "expires_at": made + OTP_TTL,
                 "created_at": made,
@@ -1237,7 +1240,11 @@ def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> l
         for case, unheld_age in (("backlog", 48), ("near steady", 25)):
             made = connection.begin_nested()
             rows = [
-                code(held[n // HELD_CODES_PER_NUMBER], timedelta(hours=48))
+                code(
+                    held[n // HELD_CODES_PER_NUMBER],
+                    timedelta(hours=48),
+                    "direct_offer" if n % HELD_CODES_PER_NUMBER == 0 else "login",
+                )
                 for n in range(held_codes)
             ]
             rows += [
@@ -1250,7 +1257,8 @@ def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> l
             past = connection.execute(
                 text(
                     "SELECT count(*) FROM otp_challenge o WHERE o.created_at <= :cut"
-                    " AND NOT EXISTS (SELECT 1 FROM account a WHERE a.phone = o.phone)"
+                    " AND (o.purpose = 'direct_offer'"
+                    " OR NOT EXISTS (SELECT 1 FROM account a WHERE a.phone = o.phone))"
                 ),
                 {"cut": now - login.CODES_COUNTED_FOR},
             ).scalar_one()
@@ -1259,8 +1267,8 @@ def measure_code_purge(codes: int, runs: int, now: datetime, explain: bool) -> l
             ).scalar_one()
             expected = min(past, direct_offer_service.JOB_BATCH)
             print(
-                f"  code purge, {case}: {total} codes, {past} past 24 hours on numbers "
-                f"no account holds, {expected} deleted a run"
+                f"  code purge, {case}: {total} codes, {past} past 24 hours (numbers "
+                f"no account holds, and offer codes), {expected} deleted a run"
             )
             for _ in range(runs):
                 run = connection.begin_nested()

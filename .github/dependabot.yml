@@ -25,6 +25,12 @@ updates:
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
+    # sentry-sdk stays on 2.x for now (D-242): 3.x drops the settings that keep
+    # personal data out of reports and collects more by default. Minor, patch
+    # and security updates of 2.x still arrive.
+    ignore:
+      - dependency-name: sentry-sdk
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     labels: [dependencies]
 

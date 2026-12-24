@@ -296,10 +296,15 @@ jobs:
       #
       # pip-audit is pinned but deliberately not a project dependency: it is a
       # CI tool, and its own dependencies have no business in the running app.
+      # Accepted knowingly (Adhi, 23 December 2026, D-237): CVE-2026-137940,
+      # Pillow <= 13.0.0, no fixed release yet. It needs ImageMath's divide or
+      # modulo on a crafted TIFF; we never call ImageMath, and Pillow opens
+      # proof files only as JPEG, PNG or WebP, so no TIFF image is ever decoded
+      # (tested). A test fails if Pillow moves off 13.0.0 with this still here.
       - name: Audit dependencies for known vulnerabilities
         run: |
           uv export --locked --no-emit-project --format requirements-txt --no-hashes > audit-requirements.txt
-          uvx pip-audit@2.10.1 --requirement audit-requirements.txt --no-deps --disable-pip --strict --desc
+          uvx pip-audit@2.10.1 --requirement audit-requirements.txt --no-deps --disable-pip --strict --desc --ignore-vuln CVE-2026-137940
 
       # The same, over EVERY dependency group (D-125): the ml group the
       # embeddings image installs, the load group, the tools. The step above
@@ -312,7 +317,8 @@ jobs:
       - name: Audit every dependency group for known vulnerabilities
         run: |
           uv export --locked --all-groups --no-emit-project --format requirements-txt --no-hashes > audit-all-requirements.txt
-          uvx pip-audit@2.10.1 --requirement audit-all-requirements.txt --no-deps --disable-pip --desc
+          # CVE-2026-137940 accepted as in the step above (D-237).
+          uvx pip-audit@2.10.1 --requirement audit-all-requirements.txt --no-deps --disable-pip --desc --ignore-vuln CVE-2026-137940
 
       # Every dependency's licence is one we approved (legal.md section
       # 3.15, D-086). An allow-list, not a deny-list, so a new or unknown

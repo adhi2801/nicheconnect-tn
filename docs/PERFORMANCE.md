@@ -7,7 +7,7 @@ is where they live.
 **Budgets** (`docs/standards/backend.md` section 6): p95 ≤ 300 ms for reads,
 ≤ 500 ms for writes, on seeded local data.
 
-**Last measured: 13 December 2026, every route after D-229 (section "Added 13 December" below); before that, 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
+**Last measured: 19 to 20 December 2026, the direct-offer routes and the code purge after D-235 (section "Added 19 to 20 December" below); before that, 13 December 2026, every route after D-229 (section "Added 13 December" below); before that, 26 November 2026, the deal memo routes after audit C13 (section "Added 26 November" below); before that, **26 November 2026, item 84's admin read and correctable quarters (D-201)** (section "Added 26 November: the rate report's admin read and rebuild" below): 100 timings, 99 within budget, the one over the export job. Before that, **22 November 2026, item 84 after its independent review (D-201)** (section "Added 22 November: the rate report's archive reads no body" below): 98 timings, 97 within budget, the one over the export job. Before that, **20 November 2026, item 84 (D-200)** (section "Added 20 November: the quarterly city rate report" below): 98 timings, all 98 within budget. Before that, **12 November 2026, D-184 with `main` merged in** (section "Added 12 November: the deal domain's locks, measured again on a quiet database" below): 86 timings, 85 within budget, the one over the export job. On 11 November after D-184 (section "Added 11 November: the deal domain's locks" below): 84 timings, 83 within budget, on a machine loaded by another job's test run. Earlier the same day (section "Every route, 11 November" below): 83 timings, all 83 within budget. Before that, 6 November: 73 timings, 71 within budget. Before that, per section as dated:
 30 September 2026 for creator search and reports (next
 section); 26 September 2026 for everything else, on PostgreSQL 18.6 with pgvector 0.8.6
 (D-049), seeded with 10 brands, 200 creators, 150 campaigns, 785
@@ -138,6 +138,23 @@ Planning Time: 0.257 ms    Execution Time: 51.007 ms
 Thirty runs a case make each p95 close to its maximum. The first figures for this section, earlier on 3 December, came from a measuring script kept outside the repository (backlog: job 26.7 / 39.0 / 48.5, statement 23.7 / 44.7 / 72.6; near steady: job 21.7 / 28.5 / 32.1, statement 18.3 / 26.0 / 73.8 ms); the numbers above, from the committed phase, replace them, and agree within the noise of a laptop.
 
 A job has no latency budget; at 50,000 codes a run costs tens of milliseconds, every page from the cache. The plan reads the whole table twice (the cut-off by a sequential scan, then the semi join by id), so its cost grows with the table, not with the 1,000 it deletes. No index was added (an index is an approval gate); none is needed at this size. What decides when one is: the codes of numbers an account holds are never deleted by this job, so the table grows with every login, and it is that growth, not the abandoned sign-ups, that would make an index on `created_at` worth proposing.
+
+## Added 19 to 20 December: a direct offer's codes under limits of their own (D-235)
+
+The routes on the code of the first review's fixes (19 December 2026), `scripts/measure_performance.py` on seeded data, local Postgres 18: asking for a code now also counts the offer's life and the creator's day, takes the creator's codes lock and records the code (3 more statements); accepting reads the offer's latest code under the phone's lock.
+
+| Route | p50 ms | p95 ms | max ms | Budget | Samples |
+|---|---|---|---|---|---|
+| `POST /direct-offers` | 35.1 | 54.7 | 64.6 | 500 | 90 |
+| `GET /direct-offers` | 21.6 | 56.8 | 57.0 | 300 | 30 |
+| `GET /direct-offers/{id}` | 21.5 | 60.9 | 75.6 | 300 | 30 |
+| `GET /direct-offer-link` | 23.9 | 30.4 | 79.6 | 300 | 30 |
+| `POST /auth/direct-offer-link/code` | 38.0 | 45.4 | 46.6 | 500 | 30 |
+| `POST /auth/direct-offer-link/accept` | 88.4 | 108.2 | 110.6 | 500 | 30 |
+| `POST /direct-offers/{id}/withdraw` | 28.2 | 71.8 | 108.3 | 500 | 30 |
+| `POST /direct-offer-link/stop` | 20.3 | 39.8 | 40.5 | 500 | 30 |
+
+The code purge, whose statement gained an `OR` (a direct offer's code goes after 24 hours whoever holds the number), re-measured on 20 December 2026 with offer codes in the data (`--purge-only`; a third of the held numbers' codes are offer codes): 50,000 codes, 1,000 deleted a run; backlog (22,958 past 24 hours) whole job p95 117.7 ms, statement 105.5 ms; near steady (2,785 past) whole job 74.3 ms, statement 67.9 ms. A job has no latency budget; these are under the 30,000 ms bar the script uses. Still over, in the routes' run of 19 December 2026 above: one data export built (p95 700.1 ms against 500), over before D-235 too; D-235 changed only a text of the export.
 
 ## Added 29 November: direct offers after their third review (D-207)
 

@@ -19,7 +19,7 @@ What is kept, and for how long (the privacy impact assessment in D-189):
 - the number's keyed hash (`recipient_phone_hash`) for as long as the row
   lives: it counts the weekly ceilings (in any 7 days, 3 from one creator to
   one number and 10 to one number from everyone; a withdrawn offer counted
-  in neither, a stopped one in no number's 10), and it is
+  in both since D-235, a stopped one in no number's 10), and it is
   the block when the number's holder says "stop these" (`status = 'stopped'`).
   A row that ended any other way and never became a deal is deleted 30 days
   after it ended (`direct_offer_jobs`); a stopped row stays, as the block
@@ -33,12 +33,12 @@ What is kept, and for how long (the privacy impact assessment in D-189):
   fingerprint) and when it was opened are erased when it is stopped
   (`ck_direct_offer_terms_erased_only_when_stopped`; Adhi, 29 November
   2026, D-207). Every other row keeps every term;
-- the login codes sent to the number (`otp_challenge`) are counted by its
-  caps; a number's login codes are deleted once older than 24 hours, by the
-  first hourly run that completes after that (up to 1,000 a run, oldest
-  first), unless an account holds the number, whether or not an offer to it
-  still waits (D-207, "purge after 24 h", and its addendum of 3 December
-  2026).
+- the codes sent to the number (`otp_challenge`) are counted by its caps;
+  they are deleted once older than 24 hours, by the first hourly run that
+  completes after that (up to 1,000 a run, oldest first), whether or not an
+  offer to it still waits: its login codes unless an account holds the
+  number (D-207, "purge after 24 h", and its addendum of 3 December 2026),
+  a direct offer's codes whoever holds it (D-235).
 
 The terms are the creator's own words, theirs to export and erased with
 their account unless they became a deal, when the memo holds them as it
@@ -298,6 +298,58 @@ class DirectOffer(Base):
         ForeignKey("deal_memo.id", ondelete="RESTRICT"),
         nullable=True,
         unique=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class DirectOfferCode(Base):
+    """One code asked for at an offer's link (D-235, the outsider review's DM1).
+
+    Holds only the offer, which code row it recorded and when: no number, no
+    code, no address. It counts an offer's codes for its whole life and a
+    creator's codes in a Tamil Nadu day across every number
+    (`direct_offer_rules`), which the codes' table cannot, since it knows no
+    offer and its rows go after 24 hours. And it binds a code to its offer:
+    only the latest code recorded for an offer can accept it, so a code
+    asked at one link never accepts, or spoils, another offer to the same
+    number. The hourly job deletes a row once it is older than 24 hours and
+    its offer no longer waits (`direct_offer_service.expire_and_erase`): by
+    then it counts for no limit. Deleting the offer deletes its rows.
+    """
+
+    __tablename__ = "direct_offer_code"
+    __table_args__ = (
+        Index(
+            "ix_direct_offer_code_direct_offer_id_created_at",
+            "direct_offer_id",
+            "created_at",
+        ),
+        # The hourly job's purge reads the oldest first.
+        Index("ix_direct_offer_code_created_at", "created_at"),
+        # One code, one offer; also the index ON DELETE SET NULL reads.
+        Index("uq_direct_offer_code_otp_challenge_id", "otp_challenge_id", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    # CASCADE: the rows are the offer's own, and mean nothing without it.
+    direct_offer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("direct_offer.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # SET NULL: the code goes after 24 hours (D-207), and the count must
+    # outlive it; a row with no code accepts nothing.
+    otp_challenge_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("otp_challenge.id", ondelete="SET NULL"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

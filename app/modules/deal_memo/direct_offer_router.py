@@ -181,7 +181,7 @@ def to_read(offer: DirectOffer, now: datetime) -> DirectOfferRead:
         "the number's holder stops your offers. Only that number can accept, "
         "with a code we send it when they ask. Limits: 10 offers a Tamil Nadu "
         "day; in any 7 days, 3 from you to one number and 10 to one number from "
-        "everyone, a withdrawn offer counting in neither and a stopped one not in "
+        "everyone, a withdrawn offer counting in both and a stopped one not in "
         "the number's 10; 5 a minute. Never "
         "replayed for an `Idempotency-Key`: the answer carries the token, which "
         "is never kept."
@@ -283,11 +283,12 @@ def read_my_direct_offer(
     summary="Withdraw a direct offer",
     description=(
         "Takes back an offer still waiting: its link stops working at once, and "
-        "the brand's number and name are erased. A number's login codes are "
-        "deleted once older than 24 hours, by the first hourly run that "
-        "completes after that (up to 1,000 a run, oldest first), unless an "
-        "account holds the number, so its caps on codes still count them "
-        "meanwhile."
+        "the brand's number and name are erased. The number's codes stay "
+        "until they are older than 24 hours, so its caps still count them, "
+        "and the offer keeps its place in the creator's weekly limits. They "
+        "are deleted by the first hourly run after that (up to 1,000 a run, "
+        "oldest first): its login codes unless an account holds the number, "
+        "a direct offer's codes whoever holds it."
     ),
     responses={
         **_CREATOR_ERRORS,
@@ -363,9 +364,10 @@ def read_offer_link(
         "creator, keyed hashes of the number and the link, its status, its "
         "times (sent, changed, due to expire, ended) and its currency; the "
         "number, the brand's name, every term and when it was opened are "
-        "erased. A number's login codes are deleted once older than 24 hours, "
-        "by the first hourly run that completes after that (up to 1,000 a run, "
-        "oldest first), unless an account holds the number. Other creators' "
+        "erased. A number's codes are deleted once older than 24 hours, by the "
+        "first hourly run that completes after that (up to 1,000 a run, oldest "
+        "first): its login codes unless an account holds the number, a direct "
+        "offer's codes whoever holds it. Other creators' "
         "offers, and this creator's accepted or withdrawn ones, are untouched. "
         "Works on a waiting, withdrawn or expired offer, whatever became of the "
         "creator's account, and while direct offers are switched off; a second "
@@ -405,15 +407,28 @@ def stop_offers(
         "Sends a 6-digit code to the number the creator named, never to any "
         "other: the number is not shown, and needs no typing. It goes as the "
         "direct offer's own WhatsApp message, carrying its notice, never the "
-        "login message. The same caps as a login code: 3 codes in 10 minutes "
-        "and 10 a day per number, and 3 requests in 10 minutes per address. "
+        "login message, from a WhatsApp number of its own. The code accepts "
+        "this offer and nothing else, and signs no existing account in. Its "
+        "own limits, "
+        "never the number's login codes, which it leaves untouched: 3 codes "
+        "for the offer's whole life, 3 in any 24 hours to the number from every offer, "
+        "10 a day from all of one creator's offers, and 3 requests in 10 "
+        "minutes per address. "
         "Nothing is sent to a number whose account and the creator have "
         "blocked each other, and the answer is the same as for any number."
     ),
     responses={
         **_LINK_ERRORS,
-        409: problem_doc(f"The offer no longer waits: {_ENDED}"),
-        429: problem_doc("Too many codes requested; see the Retry-After header"),
+        409: problem_doc(
+            f"The offer no longer waits: {_ENDED}; or `direct_offer_codes_used_up`: "
+            "the offer has had its 3 codes, and no wait frees another"
+        ),
+        429: problem_doc(
+            "`otp_send_limit_reached`: the number has had 3 offer codes in the last 24 hours; "
+            "`direct_offer_code_daily_limit`: no more codes today for this "
+            "creator's offers; or too many requests. Wait the seconds in "
+            "Retry-After"
+        ),
         503: retry_later_doc(
             "`codes_resting`, only while the budget refuses (off for now): codes "
             "are paused for everyone for a while (the budget across all numbers, "

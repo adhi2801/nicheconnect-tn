@@ -623,3 +623,24 @@ def test_the_media_kit_counts_a_direct_offer_s_deal_on_its_own(
     assert record["deals_completed"] == 1
     assert record["deals_completed_from_direct_offers"] == 1
     assert record["deals_completed_from_campaigns"] == 0
+
+
+def test_each_direct_offer_s_deal_carries_a_campaign_id_nobody_opens(
+    client, db, clock, on, sender
+):
+    """D-241: a direct offer has a campaign of its own, so two are never one
+    group, and its ID is no way to a campaign page."""
+    creator = creator_user(db, clock)
+    for _ in range(2):
+        phone = fake_phone()
+        offer = sent(client, creator, phone)
+        assert accept(client, sender, offer, phone).status_code == 200
+
+    deals = client.get(f"{MEMOS_URL}/mine", headers=creator.headers).json()["items"]
+
+    assert len({deal["campaign_id"] for deal in deals}) == len(deals) == 2
+    for deal in deals:
+        opened = client.get(
+            f"/api/v1/campaigns/{deal['campaign_id']}", headers=creator.headers
+        )
+        assert opened.status_code == 404

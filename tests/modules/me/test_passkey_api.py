@@ -265,8 +265,16 @@ def test_a_later_passkey_needs_a_passkey_never_a_phone_code(client, db, sender, 
         {"origin": "https://nicheconnect.test.evil.example"},
         {"rp_id": "evil.example"},
         {"verified": False},
+        {"cross_origin": True, "framed_by": "https://evil.example"},
+        {"cross_origin": True},
     ],
-    ids=["another origin", "another domain", "not unlocked by the phone"],
+    ids=[
+        "another origin",
+        "another domain",
+        "not unlocked by the phone",
+        "inside another site's frame",
+        "inside a frame it does not name",
+    ],
 )
 def test_a_wrong_sign_up_answer_is_refused(client, creator, spoil):
     options = sign_up_options(client, creator)
@@ -476,8 +484,16 @@ def test_a_passkey_login_names_its_device_in_the_session_list(client, creator):
         {"origin": "https://elsewhere.example"},
         {"rp_id": "evil.example"},
         {"verified": False},
+        {"cross_origin": True, "framed_by": "https://evil.example"},
+        {"cross_origin": True},
     ],
-    ids=["another origin", "another domain", "not unlocked by the phone"],
+    ids=[
+        "another origin",
+        "another domain",
+        "not unlocked by the phone",
+        "inside another site's frame",
+        "inside a frame it does not name",
+    ],
 )
 def test_a_wrong_login_answer_is_refused(client, creator, spoil):
     key = with_a_passkey(client, creator)
@@ -571,6 +587,28 @@ def test_a_passkey_answer_for_one_change_cannot_approve_another(client, creator)
         json={
             "change": {"action": "add_passkey"},
             "credential": key.get(asked["passkey_options"]),
+        },
+        headers=creator.headers,
+    )
+
+    assert_problem(response, 400, "passkey_invalid")
+
+
+@pytest.mark.parametrize("framed_by", ["https://evil.example", None])
+def test_a_change_is_never_approved_from_inside_another_sites_frame(
+    client, creator, framed_by
+):
+    key = with_a_passkey(client, creator)
+    change = {"action": "log_out_everywhere"}
+    asked = client.post(STEP_UP_URL, json=change, headers=creator.headers).json()
+
+    response = client.post(
+        GRANT,
+        json={
+            "change": change,
+            "credential": key.get(
+                asked["passkey_options"], cross_origin=True, framed_by=framed_by
+            ),
         },
         headers=creator.headers,
     )
