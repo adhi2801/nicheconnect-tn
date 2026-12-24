@@ -3147,7 +3147,7 @@ Newest entries at the bottom.
 
 ## D-241: Every deal says which campaign it is on, by its ID
 - Date: 2026-12-24
-- Approved by: Adhi, in session, 24 December 2026 ("for 4 things go with your answers i agree with it"), to the change as proposed to him. His own area (`CLAUDE.md` section 0b rule 2). Reviewed by Adhi only; no second person.
+- Approved by: Adhi, in session, 24 December 2026 ("for 4 things go with your answers i agree with it"), to the change as proposed to him. Their own area (`CLAUDE.md` section 0b rule 2). Reviewed by Adhi only; no second person.
 - Context: the brand's Deals page of pull request #180 groups deals by campaign and offers a filter, but a deal carried only its campaign's title. So the page merged two campaigns that share a title, and made a third call, waiting on the first, to fetch the campaigns: `docs/standards/ux.md` section 7 allows two calls, and `docs/standards/frontend.md` section 4 allows no chain.
 - Options considered: A) `campaign_id` on every deal read; B) leave it, and keep the third call and the merged groups.
 - Chosen: A.
@@ -3158,3 +3158,18 @@ Newest entries at the bottom.
   3. The ID does not promise the campaign can be opened: `GET /campaigns/{campaign_id}` answers 404 to a creator once the campaign is no longer open, and to both sides for a direct offer. The field says so, so no screen links a deal to its campaign without handling that.
   4. Each direct offer has a campaign of its own, titled "Direct offer", so a list grouped by ID shows each as its own group, and no field marks a deal as a direct offer. Direct offers are switched off today; **before they are switched on**, the Deals page needs a way to tell them apart (a field on the deal, to be proposed).
   5. Its response time was not measured again: the same single query returns one more column of a row it already read.
+
+## D-242: Fifteen minor updates, sentry-sdk 2.78.0, and Sentry's version 3 not taken yet
+- Date: 2026-12-24
+- Approved by: Adhi, in session, 24 December 2026: the fifteen updates when he asked for pull requests #180, #184 and #188 to be sorted, and Sentry staying on 2.x at 2.78.0 ("for 4 things go with your answers i agree with it"), as proposed to him. Reviewed by Adhi only; no second person.
+- Context: Dependabot's pull request #188 raises fifteen packages (minor and patch), and failed on one type error; #184 raises sentry-sdk to 3.1.0, a major version, and failed because the settings our privacy rests on are gone.
+- Options considered, for Sentry: A) 3.1.0 now, every kind of collection switched off and our own scrubbing rebuilt; B) 2.78.0 now, and 3.x when it helps us.
+- Chosen: the fifteen, and B.
+- Reason: D-047's rule takes a new version when it measurably helps us. Version 3 brings nothing we use (we send errors only, no tracing), removes `send_default_pii`, `include_local_variables` and `event_scrubber`, and by its own migration guide its defaults collect more than `send_default_pii=False` did. Version 2 is maintained beside it: 2.78.0 came out on 9 December 2026, after 3.0.0 on 23 November 2026.
+- Consequences / follow-ups:
+  1. fastapi 0.168.1, uvicorn 0.58.0, psycopg 3.3.10, redis 8.2.1, httpx2 2.18.1, dbos 3.8.0, boto3 1.45.2, anthropic 2.22.0, pyotp 2.12.5, fido2 2.3.0, ruff 0.17.7, mypy 2.5.0, schemathesis 4.36.2, moto 5.2.7, hypothesis 6.177.0, and sentry-sdk 2.78.0.
+  2. mypy 2.5.0 refuses to unpack a list of unknown length into a query's columns, so `_quartiles` (`app/modules/insights/rate_report_figures.py`) says it returns three. The query is the same.
+  3. `.github/dependabot.yml` no longer proposes a major version of sentry-sdk. **Looked at again** before launch, or when 2.x stops getting fixes, whichever is first. Security fixes never wait (D-047).
+  4. dbos 3.8.0 changes its own tables (its schema, not ours) when the app next starts: six migrations, new columns and a replaced SQL function. Going back to 3.7.0 is expected to work, because its code does not call that function; that was read in the code, not run.
+  5. **Owed before passkeys open:** fido2 2.3.0 can refuse a passkey answer made inside another site's frame, and accepts one by default, as every version before it did. Passkeys are off until the domain exists, so nobody is exposed. Refusing them is a security change and needs its own yes.
+  6. Proof: the full suite ran on the fifteen updates before the sentry one (7,820 tests: 6 skipped, none failed); 19 tests of `tests/test_restore_check.py` passed and then timed out while cleaning up, on a busy machine, and the file passed clean when run alone. On the final versions, with sentry-sdk 2.78.0: the error-tracking, restore-copy and passkey tests pass, mypy, ruff and the import rules are clean, and pip-audit knows of no vulnerability but the one already accepted. The full run on the final versions is CI's. An independent review read the change; its findings are fixed or listed above.
