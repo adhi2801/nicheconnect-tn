@@ -12,13 +12,14 @@ work reads the clock instead: a crashed run is replayed with its first input,
 hours or days later, and the deal record must say when it really happened.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from dbos import DBOS, ScheduleInput
 
 from app.core.job_runs import run_alone
 from app.db.session import SessionLocal
+from app.modules.auth.dependencies import get_now
 from app.modules.deal_memo import review_clock_service
 
 HOURLY_CRON = "35 * * * *"
@@ -27,7 +28,7 @@ SCHEDULE_NAME = "review-clock-approve-overdue"
 
 def run() -> review_clock_service.ClockRun:
     """The work itself, callable without DBOS (tests, and a manual rerun)."""
-    return review_clock_service.approve_overdue(SessionLocal, lambda: datetime.now(UTC))
+    return review_clock_service.approve_overdue(SessionLocal, get_now)
 
 
 @DBOS.step(name="review_clock.approve_overdue")
