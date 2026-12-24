@@ -95,7 +95,7 @@ What moves a row from **(decision)** to binding: a founder's yes, recorded in `d
   - admins cannot change their number through the API, only through `scripts/make_admin.py`;
   - **a lost current number** (D-110): `POST /api/v1/me/phone-change/without-current-number` needs a login at least 14 days old (30 until D-174, which no login could reach once logins ended at 30) and a code from the new number, waits 7 days, and any login with the current number before then cancels it (a new session family, which a refresh never starts), with the account told;
   - **enforced by** `tests/modules/me/test_phone_change_api.py`, `test_phone_change_concurrency.py`, `tests/modules/auth/test_phone_change_properties.py` and `test_account_phone_change_model.py`; each rule broken on purpose and seen caught.
-- **Passkeys** (item 79, D-113; WebAuthn Level 3, fido2 2.2.1), off until the domain exists:
+- **Passkeys** (item 79, D-113; WebAuthn Level 3, fido2 2.3.0), off until the domain exists:
   - a key pair on the person's own device, bound to our domain and unlocked by the device's own lock; we hold only public keys;
   - every answer checked: our domain, our origins, a single-use 5-minute challenge made for this purpose, account and, for a change, this exact change; the person verified; the signature; a counter that only rises (or stays 0, synced passkeys);
   - **once an account has a passkey, only a passkey proves a risky change**: no code is sent, and a phone code proves nothing for it;
