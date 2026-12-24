@@ -52,7 +52,9 @@ protection and two weeks of backups.
    tofu apply  (same -var values)
    ```
    The first apply creates the image registries; the images are pushed to
-   them next, and the service starts once they exist.
+   them next, and the service starts once they exist. Every task waits for
+   the secrets' values (`depends_on` in `modules/app/compute.tf`), because the
+   API refuses to start without its keys, `CLIENT_IP_KEYS` among them (D-231).
 5. **DNS**: add the `certificate_validation_records` it prints, and point the
    API's name at `load_balancer_dns_name` with a CNAME. HTTPS works from then.
 6. **Push the images** (`docker build --target api` and `--target

@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 const MOCK = "http://localhost:8098";
-const state = async (): Promise<{ reuseDetected: boolean; refreshCalls: number; lastForwardedFor: string | null; liveLogins: number }> => (await fetch(`${MOCK}/__state`)).json();
+const state = async (): Promise<{ reuseDetected: boolean; refreshCalls: number; lastForwardedFor: string | null; signedAddresses: Record<string, string | null>; liveLogins: number }> => (await fetch(`${MOCK}/__state`)).json();
 
 test.beforeEach(async () => { await fetch(`${MOCK}/__reset`, { method: "POST", body: "{}" }); });
 
@@ -153,9 +153,23 @@ test("a cookie the backend refuses sends the person to sign in and is cleared", 
   expect(await refreshCookie(context)).toBeUndefined();
 });
 
-test("the person's address is passed on, so the backend's limits count the person and not the website", async ({ page }) => {
+test("the person's address reaches the backend signed, and an address the browser forged never does (D-231)", async ({ page }) => {
+  // The browser writes an address of its own in front of the one the load balancer appended: only the appended one may count.
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": "198.51.100.66, 203.0.113.7" });
   await signIn(page);
-  expect((await state()).lastForwardedFor).toBe("203.0.113.7");
+  await page.reload();
+  await expect.poll(async () => (await state()).refreshCalls).toBeGreaterThan(0);
+  await signOutFrom(page);
+  // Logging out reaches the backend after the page is answered (D-218), so wait for it.
+  await expect.poll(async () => (await state()).signedAddresses["/api/v1/auth/logout"]).toBe("203.0.113.7");
+
+  const seen = await state();
+  expect(seen.lastForwardedFor).toBeNull();
+  expect(seen.signedAddresses).toEqual({
+    "/api/v1/auth/otp/verify": "203.0.113.7",
+    "/api/v1/auth/refresh": "203.0.113.7",
+    "/api/v1/auth/logout": "203.0.113.7",
+  });
 });
 
 test("a page that is not the website's own cannot use the session routes", async ({ request }) => {

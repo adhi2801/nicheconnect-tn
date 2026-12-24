@@ -78,6 +78,7 @@ def test_the_api_docs_are_gone_in_production():
         print(json.dumps({path: client.get(path).status_code for path in paths}))
         """,
         ENVIRONMENT="production",
+        CLIENT_IP_KEYS="k" * 40,  # required outside local and test (D-231); a test value
         CORS_ALLOWED_ORIGINS="",
     )
 

@@ -89,3 +89,20 @@ def test_five_attempts_is_allowed(db):
 
 def test_challenge_without_expiry_is_rejected(db):
     assert_rejected_by(db, build_otp_challenge(expires_at=None), "expires_at")
+
+
+def test_a_new_challenge_is_a_login_code_unless_told(db):
+    """Existing rows and every login path get 'login' (D-235)."""
+    challenge = build_otp_challenge()
+    db.add(challenge)
+    db.flush()
+    db.refresh(challenge)
+
+    assert challenge.purpose == "login"
+
+
+@pytest.mark.parametrize("purpose", ["", "LOGIN", "step_up", "direct-offer"])
+def test_a_purpose_outside_the_two_is_refused(db, purpose):
+    assert_rejected_by(
+        db, build_otp_challenge(purpose=purpose), "ck_otp_challenge_purpose_allowed"
+    )

@@ -17,6 +17,17 @@ OTP_TTL = timedelta(minutes=5)
 MAX_OTP_ATTEMPTS = 5
 CODE_HASH_PATTERN = r"^[0-9a-f]{64}$"
 
+# What a code may be spent on (D-235, the outsider review's DM1 and DM10).
+# A login code signs in, and proves a number wherever one must be proven
+# (a second factor, a passkey reset, a new number); a direct offer's code
+# only accepts that number's offer. Each kind is sent under caps of its
+# own, and only the latest code of the purpose asked counts, so asking for
+# one kind never spends, replaces or unlocks the other. Guesses are counted
+# per kind too (`auth.service.seconds_until_verify_allowed`).
+LOGIN_PURPOSE = "login"
+DIRECT_OFFER_PURPOSE = "direct_offer"
+CODE_PURPOSES = (LOGIN_PURPOSE, DIRECT_OFFER_PURPOSE)
+
 
 class OtpChallenge(Base):
     __tablename__ = "otp_challenge"
@@ -26,10 +37,16 @@ class OtpChallenge(Base):
         CheckConstraint(
             f"attempts BETWEEN 0 AND {MAX_OTP_ATTEMPTS}", name="attempts_range"
         ),
-        # Latest code for a phone, and send-limit counts per phone.
+        CheckConstraint(
+            "purpose IN (" + ", ".join(f"'{p}'" for p in CODE_PURPOSES) + ")",
+            name="purpose_allowed",
+        ),
+        # A phone's latest code of a purpose, and send-limit counts per
+        # phone and purpose; the guess cap reads the phone's leading part.
         Index(
-            "ix_otp_challenge_phone_created_at",
+            "ix_otp_challenge_phone_purpose_created_at",
             "phone",
+            "purpose",
             text("created_at DESC"),
         ),
     )
@@ -41,6 +58,10 @@ class OtpChallenge(Base):
     )
     phone: Mapped[str] = mapped_column(String(16), nullable=False)
     code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # One of CODE_PURPOSES (D-235); every code before it was a login code.
+    purpose: Mapped[str] = mapped_column(
+        String(12), nullable=False, server_default=text("'login'")
+    )
     attempts: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, server_default=text("0")
     )

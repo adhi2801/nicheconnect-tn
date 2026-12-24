@@ -41,20 +41,29 @@ _LINK_TOKEN = re.compile(LINK_TOKEN_PATTERN)
 # 7 days, at most 3 from one creator to one number, and 10 to one number
 # from everyone (Adhi, 18 November 2026, after the independent review: a
 # number-wide 3 let three creators shut a busy brand's number to everyone
-# else for a week). An offer its creator withdrew counts in neither weekly
-# ceiling: it reached nobody it was not taken back from. A stopped one counts
-# in no number's 10 (Adhi, 19 November 2026, after the independent
-# re-review): its creator can send that number nothing more anyway, and
-# counting it would let one creator's stopped offers shut the number to
-# everyone else.
+# else). A withdrawn offer counts in both weekly ceilings since D-235 (the
+# outsider review's DM1): left out, "send, ask for codes, withdraw, send
+# again" never ran out. A stopped one counts in no number's 10 (Adhi, 19
+# November 2026, after the independent re-review): its creator can send
+# that number nothing more anyway, and counting it would let one creator's
+# stopped offers shut the number to everyone else.
 DAILY_OFFERS_PER_CREATOR = 10
 WEEKLY_OFFERS_FROM_CREATOR_TO_NUMBER = 3
 WEEKLY_OFFERS_PER_NUMBER = 10
 NUMBER_WINDOW = timedelta(days=7)
-# The status both weekly ceilings leave out.
-NOT_COUNTED_WEEKLY = "withdrawn"
-# The status the number's 10 from everyone leaves out as well.
+# The status the number's 10 from everyone leaves out.
 NOT_COUNTED_FOR_NUMBER = "stopped"
+# A direct offer's codes (D-235, the outsider review's DM1 and DM10), each
+# limit its own, apart from the number's login codes: at most 3 for one
+# offer in its whole life, and 10 from one creator's offers in a Tamil Nadu
+# day across every number. The third, 3 to one number in any 24 hours from
+# every creator's offers together, is a cap on the number, kept with the
+# login's own (`auth.service.OFFER_CODE_SEND_LIMITS`). So one creator can
+# make our sender message strangers at most 10 times a day in all, and any
+# one stranger at most 3 times an offer; and no offer code ever uses up a
+# number's login codes.
+CODES_PER_OFFER = 3
+DAILY_CODES_PER_CREATOR = 10
 # A due date further ahead than a year is a typing mistake, not a plan; it
 # also bounds a value a person types (the standards' checklist).
 MAX_DUE_AHEAD = timedelta(days=365)
@@ -153,14 +162,14 @@ def number_ceiling(
     sent: Sequence[SentToNumber], creator_id: uuid.UUID, now: datetime
 ) -> NumberCeiling | None:
     """Whether one more offer from `creator_id` to this number passes a weekly
-    ceiling, or None. Counts offers sent in the 7 days before `now`, never a
-    withdrawn one, and for the number's 10 never a stopped one either; the
-    creator's own ceiling is asked first, as the nearer.
+    ceiling, or None. Counts every offer sent in the 7 days before `now`, a
+    withdrawn one included (D-235), and for the number's 10 never a stopped
+    one; the creator's own ceiling is asked first, as the nearer.
     """
     counted = sorted(
         (row.created_at, row.creator_id, row.status)
         for row in sent
-        if row.status != NOT_COUNTED_WEEKLY and row.created_at > now - NUMBER_WINDOW
+        if row.created_at > now - NUMBER_WINDOW
     )
     mine = [created for created, creator, _ in counted if creator == creator_id]
     if len(mine) >= WEEKLY_OFFERS_FROM_CREATOR_TO_NUMBER:

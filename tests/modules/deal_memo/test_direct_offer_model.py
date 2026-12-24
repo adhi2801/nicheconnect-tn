@@ -316,3 +316,32 @@ def test_one_deal_comes_from_one_offer(client, db, clock, offer):
             text(f"UPDATE direct_offer SET {accepted} WHERE id = :id"),  # noqa: S608 - a fixed change
             {"id": second, "memo": memo},
         )
+
+
+# --- the record of each code asked at a link (D-235) ---------------------------
+
+
+def test_a_code_s_record_names_a_real_offer(db):
+    with (
+        pytest.raises(IntegrityError, match="fk_direct_offer_code_direct_offer_id"),
+        db.begin_nested(),
+    ):
+        db.execute(
+            text("INSERT INTO direct_offer_code (direct_offer_id) VALUES (:id)"),
+            {"id": uuid.uuid4()},
+        )
+
+
+def test_a_code_s_record_goes_with_its_offer(db, offer):
+    db.execute(
+        text("INSERT INTO direct_offer_code (direct_offer_id) VALUES (:id)"),
+        {"id": offer["id"]},
+    )
+
+    db.execute(text("DELETE FROM direct_offer WHERE id = :id"), {"id": offer["id"]})
+
+    left = db.execute(
+        text("SELECT count(*) FROM direct_offer_code WHERE direct_offer_id = :id"),
+        {"id": offer["id"]},
+    ).scalar_one()
+    assert left == 0

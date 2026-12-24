@@ -17,6 +17,7 @@ from sqlalchemy import (
     event,
     exists,
     func,
+    or_,
     select,
     text,
     union_all,
@@ -42,7 +43,13 @@ from app.modules.auth.exceptions import (
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_phone_change import AccountPhoneChange
 from app.modules.auth.models.auth_session import AuthSession, refresh_token_expiry
-from app.modules.auth.models.otp_challenge import MAX_OTP_ATTEMPTS, OTP_TTL, OtpChallenge
+from app.modules.auth.models.otp_challenge import (
+    DIRECT_OFFER_PURPOSE,
+    LOGIN_PURPOSE,
+    MAX_OTP_ATTEMPTS,
+    OTP_TTL,
+    OtpChallenge,
+)
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.auth.sender import OtpSender
 from app.modules.auth.tokens import (
@@ -71,9 +78,34 @@ OTP_SEND_LIMITS: tuple[tuple[timedelta, int], ...] = (
     (timedelta(minutes=10), 3),
     (timedelta(days=1), 10),
 )
-# How long a login code is counted by any cap: the longest window above.
-# Older, a code counts for nothing (forget_old_codes_of_unheld_numbers).
-CODES_COUNTED_FOR = max(VERIFY_ATTEMPT_WINDOW, *(window for window, _ in OTP_SEND_LIMITS))
+# A direct offer's codes to one number (D-235, the outsider review's DM10):
+# 3 in any 24 hours from every creator's offers together, counted apart from
+# the limits above, so an offer's codes never use up the number's login
+# codes and a harasser holding an offer to someone's number cannot lock them
+# out of signing in. The offer's own limits (per offer, per creator) are
+# `deal_memo.direct_offer_rules`.
+OFFER_CODE_SEND_LIMITS: tuple[tuple[timedelta, int], ...] = ((timedelta(days=1), 3),)
+# How long a code is counted by any cap: the longest window above. Older, a
+# code counts for nothing (forget_old_codes_of_unheld_numbers).
+CODES_COUNTED_FOR = max(
+    VERIFY_ATTEMPT_WINDOW,
+    *(
+        window
+        for limits in (OTP_SEND_LIMITS, OFFER_CODE_SEND_LIMITS)
+        for window, _ in limits
+    ),
+)
+
+
+def send_limits(purpose: str) -> tuple[tuple[timedelta, int], ...]:
+    """The caps on sending a code of `purpose` (D-235), read when asked, so
+    the measuring script's lifting of a cap for its run takes effect.
+    Raises ValueError for a purpose that is neither."""
+    if purpose == LOGIN_PURPOSE:
+        return OTP_SEND_LIMITS
+    if purpose == DIRECT_OFFER_PURPOSE:
+        return OFFER_CODE_SEND_LIMITS
+    raise ValueError(f"no code has the purpose {purpose!r}")
 
 
 @dataclass(frozen=True)
@@ -83,6 +115,9 @@ class PendingOtp:
     phone: str
     code: str
     expires_at: datetime
+    # The code's row, for a caller that records which code it sent (a
+    # direct offer's, D-235); None where none is kept (step-up's).
+    challenge_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -141,19 +176,32 @@ def lock_phones(db: Session, *phones: str) -> None:
 
 
 def codes_for_phone(
-    db: Session, phone: str, since: datetime, *, sent_only: bool = False
+    db: Session,
+    phone: str,
+    since: datetime,
+    *,
+    purpose: str,
+    sent_only: bool = False,
 ) -> list[tuple[datetime, int]]:
-    """Every code for `phone` after `since`, with the wrong tries each used.
+    """Every code of `purpose` for `phone` after `since`, with the wrong
+    tries each used, as each cap counts them (D-235).
 
-    Login codes and step-up codes (item 82) together, so the caps on sending
-    and guessing are one budget per phone: asking for step-up codes buys no
-    extra messages and no extra guesses. `sent_only` leaves out grants a
-    passkey earned (D-113), which no message carried; their wrong tries
-    still count.
+    Login codes come with step-up codes (item 82), so asking for step-up
+    codes buys no extra messages and no extra guesses; a direct offer's
+    codes come alone, so they never use up the login's, nor the login's
+    theirs. `sent_only` leaves out step-up grants a passkey earned (D-113),
+    which no message carried; their wrong tries still count.
     """
+    send_limits(purpose)  # an unknown purpose is a bug, refused
     login_codes = select(OtpChallenge.created_at, OtpChallenge.attempts).where(
-        OtpChallenge.phone == phone, OtpChallenge.created_at > since
+        OtpChallenge.phone == phone,
+        OtpChallenge.created_at > since,
+        OtpChallenge.purpose == purpose,
     )
+    if purpose == DIRECT_OFFER_PURPOSE:
+        return [
+            (created_at, attempts) for created_at, attempts in db.execute(login_codes)
+        ]
     step_up_codes = (
         select(StepUpChallenge.created_at, StepUpChallenge.attempts)
         .join(Account, Account.id == StepUpChallenge.account_id)
@@ -167,15 +215,21 @@ def codes_for_phone(
     ]
 
 
-def seconds_until_send_allowed(db: Session, phone: str, now: datetime) -> int:
-    """0 if a code may be sent now, otherwise whole seconds until one may."""
-    longest = max(window for window, _ in OTP_SEND_LIMITS)
+def seconds_until_send_allowed(
+    db: Session, phone: str, now: datetime, *, purpose: str = LOGIN_PURPOSE
+) -> int:
+    """0 if a code of `purpose` may be sent now, otherwise whole seconds
+    until one may, under that purpose's own caps (D-235)."""
+    limits = send_limits(purpose)
+    longest = max(window for window, _ in limits)
     sent = sorted(
         created_at
-        for created_at, _ in codes_for_phone(db, phone, now - longest, sent_only=True)
+        for created_at, _ in codes_for_phone(
+            db, phone, now - longest, sent_only=True, purpose=purpose
+        )
     )
     wait = 0
-    for window, max_codes in OTP_SEND_LIMITS:
+    for window, max_codes in limits:
         sent_at = [created_at for created_at in sent if created_at > now - window]
         if len(sent_at) >= max_codes:
             # The window reopens when enough of the oldest codes fall out of it.
@@ -192,7 +246,7 @@ def request_otp(
     address: str | None,
     device_pass: str | None = None,
 ) -> PendingOtp:
-    """Create a one-time code for `phone` and return it for delivery.
+    """Create a login code for `phone` and return it for delivery.
 
     Behaves the same whether or not the phone has an account. `address` is
     the caller's, for the budget's per-network cap, or None where no
@@ -201,8 +255,49 @@ def request_otp(
     Raises OtpSendLimitReached if a per-phone send limit is reached, and
     CodesResting if the budget across everyone is (D-227).
     """
+    pending = _make_code(
+        db, phone, now, purpose=LOGIN_PURPOSE, address=address, device_pass=device_pass
+    )
+    db.commit()
+    return pending
+
+
+def request_offer_code(
+    db: Session, phone: str, now: datetime, *, address: str | None
+) -> PendingOtp:
+    """Create a direct offer's code for `phone` (D-235) and return it for delivery.
+
+    Its purpose lets it accept an offer to the number and nothing else, and
+    it is sent under the offer codes' own cap on the number
+    (`OFFER_CODE_SEND_LIMITS`), never the login's, so it uses up none of the
+    number's login codes (the outsider review's DM10). It spends the budget
+    across every number as a login code does (D-227), with the caller's
+    address for the network cap; no device pass applies, since the person
+    asking holds a link, not a sign-in. Flushed, not committed: the caller
+    records which code it sent (`PendingOtp.challenge_id`) in the same
+    transaction, then commits, so a code is never made without its record.
+    Raises OtpSendLimitReached and CodesResting, having rolled back.
+    """
+    pending = _make_code(
+        db, phone, now, purpose=DIRECT_OFFER_PURPOSE, address=address, device_pass=None
+    )
+    db.flush()
+    return pending
+
+
+def _make_code(
+    db: Session,
+    phone: str,
+    now: datetime,
+    *,
+    purpose: str,
+    address: str | None,
+    device_pass: str | None,
+) -> PendingOtp:
+    """A code of `purpose` for `phone`, under that purpose's caps and the
+    budget, added to the session; the caller commits."""
     lock_phone(db, phone)
-    retry_after = seconds_until_send_allowed(db, phone, now)
+    retry_after = seconds_until_send_allowed(db, phone, now, purpose=purpose)
     if retry_after > 0:
         db.rollback()
         raise OtpSendLimitReached(headers={"Retry-After": str(retry_after)})
@@ -219,6 +314,7 @@ def request_otp(
     challenge = OtpChallenge(
         id=challenge_id,
         phone=phone,
+        purpose=purpose,
         code_hash=hash_otp_code(code),
         expires_at=now + OTP_TTL,
         # Set from the same clock the limits use.
@@ -226,21 +322,23 @@ def request_otp(
         updated_at=now,
     )
     db.add(challenge)
-    db.commit()
-    return PendingOtp(phone=phone, code=code, expires_at=challenge.expires_at)
+    return PendingOtp(
+        phone=phone, code=code, expires_at=challenge.expires_at, challenge_id=challenge_id
+    )
 
 
 def forget_old_codes_of_unheld_numbers(db: Session, now: datetime, *, limit: int) -> int:
-    """Delete up to `limit` login codes older than every cap's window
-    (`CODES_COUNTED_FOR`, 24 hours) of numbers no account holds, oldest
-    first; return how many. The caller commits.
+    """Delete up to `limit` codes older than every cap's window
+    (`CODES_COUNTED_FOR`, 24 hours), oldest first: those of numbers no
+    account holds, and a direct offer's codes whoever holds the number
+    (D-235); return how many. The caller commits.
 
     A code that old is counted by no cap on sending or guessing, and was
     good for 5 minutes, so for a number no account holds it has no purpose
     left (D-207, "purge after 24 h"), whether or not an offer to the number
     still waits (D-207, 3 December 2026). A code inside the window is never
-    touched, so every cap holds exactly. Codes of a number an account holds
-    are its own login's and are left alone, with one edge: an account
+    touched, so every cap holds exactly. The login codes of a number an
+    account holds are its own and are left alone, with one edge: an account
     created for the number while this statement runs, not yet committed
     when it looks, does not stop it, so that number can lose codes older
     than 24 hours, which count for nothing. Each row is asked both
@@ -252,7 +350,10 @@ def forget_old_codes_of_unheld_numbers(db: Session, now: datetime, *, limit: int
         select(OtpChallenge.id)
         .where(
             OtpChallenge.created_at <= now - CODES_COUNTED_FOR,
-            ~exists().where(Account.phone == OtpChallenge.phone),
+            or_(
+                ~exists().where(Account.phone == OtpChallenge.phone),
+                OtpChallenge.purpose == DIRECT_OFFER_PURPOSE,
+            ),
         )
         .order_by(OtpChallenge.created_at)
         .limit(limit)
@@ -287,13 +388,19 @@ def deliver_otp(sender: OtpSender, pending: PendingOtp) -> None:
         logger.error("otp.send_failed error_type=%s", type(exc).__name__)
 
 
-def seconds_until_verify_allowed(db: Session, phone: str, now: datetime) -> int:
-    """0 if another guess is allowed for this number, else seconds to wait.
+def seconds_until_verify_allowed(
+    db: Session, phone: str, now: datetime, *, purpose: str = LOGIN_PURPOSE
+) -> int:
+    """0 if another guess at a code of `purpose` is allowed for this number,
+    else seconds to wait.
 
-    Counts wrong guesses across every code sent to the phone in the window,
-    step-up codes included.
+    Counts wrong guesses across every code of that kind sent to the phone in
+    the window: login codes with step-up codes, or a direct offer's codes
+    alone (D-235, the outsider review's DM10), so wrong guesses at a link
+    never lock the number out of signing in. An offer's codes are bounded
+    beside it: 3 a day to the number, 5 tries each.
     """
-    rows = codes_for_phone(db, phone, now - VERIFY_ATTEMPT_WINDOW)
+    rows = codes_for_phone(db, phone, now - VERIFY_ATTEMPT_WINDOW, purpose=purpose)
     used = sum(attempts for _, attempts in rows)
     if used < MAX_VERIFY_ATTEMPTS_PER_WINDOW:
         return 0
@@ -322,7 +429,7 @@ def verify_otp(
     or the other side on it is waiting to move off); for those the code
     stays usable.
     """
-    challenge = check_phone_code(db, phone, code, now)
+    challenge = check_phone_code(db, phone, code, now, purpose=LOGIN_PURPOSE)
 
     if role == "admin":
         # An admin logs in with two factors, at /auth/admin/login (D-105);
@@ -389,27 +496,48 @@ def ensure_second_side_allowed(db: Session, on_number: list[Account]) -> None:
         raise PhoneChangeWaiting()
 
 
-def check_phone_code(db: Session, phone: str, code: str, now: datetime) -> OtpChallenge:
-    """The phone's latest challenge, if `code` is right for it. The caller commits.
+def check_phone_code(
+    db: Session,
+    phone: str,
+    code: str,
+    now: datetime,
+    *,
+    purpose: str,
+    challenge_id: uuid.UUID | None = None,
+) -> OtpChallenge:
+    """The challenge `code` must match, if it is right. The caller commits.
 
-    Locks the phone for the rest of the transaction, so the same number's
-    logins run one at a time. A wrong code uses up an attempt, committed here
-    since the request then fails.
+    Only a code made for `purpose` can match (D-235): a direct offer's code
+    signs nobody in through login and proves no number elsewhere, and a login code accepts
+    no offer. For a login, the phone's latest login code. For a direct
+    offer, exactly `challenge_id`, the latest code the offer recorded, or
+    none if it recorded none, so a code asked at one link never accepts,
+    or spoils, another offer to the number. A code of another kind or
+    another offer sent since neither replaces nor spends it. Locks the phone
+    for the rest of the transaction, so the same number's checks run one at
+    a time. A wrong code uses up an attempt, committed here since the
+    request then fails; wrong guesses are capped per number for each kind
+    apart (`seconds_until_verify_allowed`).
     Raises OtpVerifyLimitReached (too many wrong tries for this phone) and
     OtpInvalid (wrong, expired, used, exhausted or no code).
     """
+    send_limits(purpose)  # an unknown purpose is a bug, refused before anything
     lock_phone(db, phone)
-    retry_after = seconds_until_verify_allowed(db, phone, now)
+    retry_after = seconds_until_verify_allowed(db, phone, now, purpose=purpose)
     if retry_after > 0:
         db.rollback()
         raise OtpVerifyLimitReached(headers={"Retry-After": str(retry_after)})
 
-    challenge = db.scalars(
-        select(OtpChallenge)
-        .where(OtpChallenge.phone == phone)
-        .order_by(OtpChallenge.created_at.desc())
-        .limit(1)
-    ).first()
+    query = select(OtpChallenge).where(
+        OtpChallenge.phone == phone, OtpChallenge.purpose == purpose
+    )
+    if purpose == DIRECT_OFFER_PURPOSE:
+        query = query.where(OtpChallenge.id == challenge_id)
+    challenge = (
+        None
+        if purpose == DIRECT_OFFER_PURPOSE and challenge_id is None
+        else db.scalars(query.order_by(OtpChallenge.created_at.desc()).limit(1)).first()
+    )
 
     if (
         challenge is None

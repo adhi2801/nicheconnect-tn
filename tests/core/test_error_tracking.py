@@ -227,6 +227,33 @@ def test_a_known_device_pass_never_reaches_a_report(sent):
     assert device_pass.partition(".")[2] not in text_of(sent.events[0])
 
 
+SIGNED_HEADERS = {
+    # The website's signed address and signature (D-231): a person's IP
+    # address and a signature good for 30 seconds. Sentry's own list drops
+    # X-Forwarded-For and X-Real-IP, never these.
+    "X-Colyv-Client-IP": "203.0.113.7",
+    "X-Colyv-Client-Signature": "t=1765612800;v1=" + "ab" * 32,
+}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("post", "/crash"), ("get", "/log-error")],
+    ids=["crash", "error line"],
+)
+def test_the_signed_address_and_its_signature_never_reach_a_report(sent, method, path):
+    """A crash, and an error line such as the bad-signature alarm, carry the
+    request's headers; both of D-231's must arrive filtered."""
+    client = TestClient(make_app(), raise_server_exceptions=False)
+    getattr(client, method)(path, headers=SIGNED_HEADERS)
+
+    headers = sent.events[0]["request"]["headers"]
+    assert headers["x-colyv-client-ip"] == "[Filtered]"
+    assert headers["x-colyv-client-signature"] == "[Filtered]"
+    assert "203.0.113.7" not in text_of(sent.events[0])
+    assert "ab" * 32 not in text_of(sent.events[0])
+
+
 def test_a_crash_report_still_says_what_went_wrong(sent):
     TestClient(make_app(), raise_server_exceptions=False).post("/crash")
 

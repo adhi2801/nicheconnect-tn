@@ -39,6 +39,7 @@ from tests.direct_offers import (
     accept,
     code_for,
     link,
+    offer_body,
     phone_of,
     sent,
     switch_on,
@@ -298,35 +299,54 @@ def test_the_job_deletes_old_codes_even_while_another_offer_to_the_number_waits(
     assert db.get_one(DirectOffer, waiting["id"]).status == "sent"
 
 
-def test_the_job_never_touches_the_codes_of_a_number_an_account_holds(
+def test_the_job_never_touches_the_login_codes_of_a_number_an_account_holds(
     client, db, clock, on, sender
 ):
+    """A held number's login codes are its holder's own and stay, however
+    old; the direct offer's code to the same number goes after 24 hours
+    (D-235)."""
     creator, brand = creator_user(db, clock), brand_user(db, clock)
     phone = phone_of(db, brand)
     offer = sent(client, creator, phone)
     code_for(client, sender, offer["link_token"], phone)
+    assert client.post(REQUEST_URL, json={"phone": phone}).status_code == 202
     asked_at = clock.now
     end("withdraw", client, db, clock, creator, offer)
-    before = codes_for(db, phone)
-    assert before >= 1
+    logins_before = db.scalar(
+        select(func.count())
+        .select_from(OtpChallenge)
+        .where(OtpChallenge.phone == phone, OtpChallenge.purpose == "login")
+    )
+    assert logins_before >= 1
 
     job_at(db, asked_at + PAST_THE_WINDOW)
 
-    assert codes_for(db, phone) == before
+    left = db.scalars(
+        select(OtpChallenge.purpose).where(OtpChallenge.phone == phone)
+    ).all()
+    assert sorted(left) == ["login"] * logins_before
 
 
 def test_withdrawing_and_sending_again_never_resets_the_number_s_caps(
     client, db, clock, on, sender, unlimited
 ):
-    """The abuse an immediate purge allowed: a creator holding the links,
-    withdrawing and sending again, asking three codes each time, ten minutes
-    apart. The number's own 10 codes a day still hold across every offer,
-    since a withdrawal deletes none of them (D-207)."""
+    """The abuse an immediate purge allowed, and then the outsider review's
+    DM1: a creator holding the links, withdrawing and sending again, asking
+    three codes each time. Since D-235 a withdrawn offer keeps its place in
+    the creator's weekly 3, and the number has 3 offer codes a day from
+    every offer, so the loop gets 3 codes in all, the first offer's, and a
+    fourth offer is never sent."""
     creator = creator_user(db, clock)
     phone = fake_phone()
-    answers = []
+    answers, sends = [], []
     for _ in range(4):
-        offer = sent(client, creator, phone)
+        response = client.post(
+            OFFERS_URL, json=offer_body(phone), headers=creator.headers
+        )
+        sends.append(response.status_code)
+        if response.status_code != 201:
+            continue
+        offer = response.json()
         for _ in range(3):
             answers.append(
                 client.post(CODE_URL, headers=link(offer["link_token"])).status_code
@@ -334,8 +354,9 @@ def test_withdrawing_and_sending_again_never_resets_the_number_s_caps(
         end("withdraw", client, db, clock, creator, offer)
         clock.advance(timedelta(minutes=11))
 
-    assert answers == [202] * 10 + [429, 429]
-    assert len([code for code in sender.sent if code.phone == phone]) == 10
+    assert sends == [201, 201, 201, 429]
+    assert answers == [202] * 3 + [429] * 6
+    assert len([code for code in sender.sent if code.phone == phone]) == 3
 
 
 def test_codes_are_counted_for_exactly_one_day():

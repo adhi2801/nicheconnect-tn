@@ -18,6 +18,7 @@ def valid_values(**overrides: Any) -> dict[str, Any]:
         "secret_key": secrets.token_urlsafe(32),
         "otp_hash_key": secrets.token_urlsafe(32),
         "second_factor_key": secrets.token_urlsafe(32),
+        "client_ip_keys": secrets.token_urlsafe(32),
     }
     values.update(overrides)
     return values
@@ -306,6 +307,33 @@ def test_msg91_needs_the_number_as_msg91_writes_it(number):
 @pytest.mark.parametrize("template", ["Login Code", "login-code", ""])
 def test_msg91_template_must_be_a_whatsapp_template_name(template):
     assert_startup_refused("MSG91_OTP_TEMPLATE", **msg91(msg91_otp_template=template))
+
+
+def test_direct_offer_codes_may_have_a_whatsapp_number_of_their_own():
+    settings = load(**msg91(msg91_direct_offer_whatsapp_number="919876543211"))
+
+    assert settings.msg91_direct_offer_whatsapp_number == "919876543211"
+    assert (
+        load(msg91_direct_offer_whatsapp_number="").msg91_direct_offer_whatsapp_number
+        is None
+    )
+
+
+@pytest.mark.parametrize("number", ["+919876543211", "9876543211", "91987654321"])
+def test_the_offer_codes_number_is_written_as_msg91_writes_it(number):
+    assert_startup_refused(
+        "MSG91_DIRECT_OFFER_WHATSAPP_NUMBER",
+        **msg91(msg91_direct_offer_whatsapp_number=number),
+    )
+
+
+def test_the_offer_codes_number_is_never_the_login_s():
+    """D-235 (the outsider review's DM1): spam reports against offer codes
+    on the login's number would count their spam reports against sign-in's."""
+    assert_startup_refused(
+        "a sender of its own",
+        **msg91(msg91_direct_offer_whatsapp_number="919876543210"),
+    )
 
 
 def test_an_unknown_sender_stops_the_app():

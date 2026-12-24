@@ -74,6 +74,7 @@ def msg91_on(monkeypatch, template: str | None) -> None:
     monkeypatch.setattr(settings, "msg91_auth_key", SecretStr("test-key-not-a-secret"))
     monkeypatch.setattr(settings, "msg91_whatsapp_number", "919000000001")
     monkeypatch.setattr(settings, "msg91_direct_offer_template", template)
+    monkeypatch.setattr(settings, "msg91_direct_offer_whatsapp_number", "919000000002")
 
 
 def test_a_direct_offer_s_code_goes_on_its_own_template(monkeypatch):
@@ -86,6 +87,24 @@ def test_a_direct_offer_s_code_goes_on_its_own_template(monkeypatch):
 
     assert sender._template == "direct_offer_code"  # type: ignore[attr-defined]
     assert sender._template != settings.msg91_otp_template  # type: ignore[attr-defined]
+    # D-235: from the offer codes' own number, never the login's.
+    assert sender._integrated_number == "919000000002"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("number", [None, "919000000001"])
+def test_without_a_number_of_its_own_a_direct_offer_s_code_is_never_sent(
+    monkeypatch, number
+):
+    """D-235: unset, or the login's own number, and nothing goes out."""
+    from app.modules.auth.sender import direct_offer_code_sender
+
+    msg91_on(monkeypatch, "direct_offer_code")
+    monkeypatch.setattr(settings, "msg91_direct_offer_whatsapp_number", number)
+    login = FakeOtpSender()
+
+    with pytest.raises(OtpSenderNotConfigured):
+        direct_offer_code_sender(login).send_code(fake_phone(), "123456")
+    assert login.sent == []
 
 
 def test_without_its_template_a_direct_offer_s_code_is_never_sent(monkeypatch):

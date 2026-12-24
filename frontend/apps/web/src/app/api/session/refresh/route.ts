@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { REFRESH_SERVER_TIME_LIMIT_MS } from "@colyv/api";
-import { REFRESH_COOKIE, askBackend, backendHeaders, forBrowser, isSameOrigin, jsonResponse, problem, refreshCookie, relayFailure, unanswered, type LoginTokens } from "@/lib/server/backend";
+import { REFRESH_COOKIE, askBackend, backendCall, forBrowser, isSameOrigin, jsonResponse, problem, refreshCookie, relayFailure, unanswered, type LoginTokens } from "@/lib/server/backend";
 
 // Swaps the cookie's refresh token for a new access token and a new refresh token (the backend ends the old one). A refused
 // token clears the cookie; a busy, slow or unreachable backend does not, because the person is still signed in. It waits the
@@ -12,7 +12,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!token) return problem(401, "no_session");
   let upstream: Response;
   try {
-    upstream = await askBackend("/api/v1/auth/refresh", backendHeaders(request), { refresh_token: token }, REFRESH_SERVER_TIME_LIMIT_MS);
+    upstream = await askBackend(backendCall(request, "/api/v1/auth/refresh"), { refresh_token: token }, REFRESH_SERVER_TIME_LIMIT_MS);
   } catch (error) {
     return unanswered(error);
   }

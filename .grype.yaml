@@ -93,6 +93,17 @@
 # Dockerfile uses tarfile, extractall or shutil.unpack_archive (git grep,
 # 3 December 2026); pip is removed from the image.
 #
+# A twelfth, accepted on 19 December 2026 (D-234): CVE-2026-147483
+# (Medium, CVSS 4.0 6.9; published 11 December), http.client choosing one
+# of several Content-Length headers in a response instead of refusing it,
+# so a client behind a proxy can be fed a split response. Fixed in
+# 3.16.0a3 (cpython#163335); 3.14.11 (8 December) predates the fix, so no
+# 3.14 release carries it. Our use, as D-149's: nothing in app/, scripts/
+# or alembic/ imports http.client (git grep, 19 December 2026); it is
+# reached only through urllib3 inside boto3 (S3 proof files) and Sentry,
+# over verified TLS straight to AWS and Sentry, with no proxy configured;
+# our own outbound calls use httpx2, whose parser is not http.client's.
+#
 # Remove each entry when a 3.14 release carries its fix.
 ignore:
   - vulnerability: CVE-2025-15367
@@ -128,3 +139,6 @@ ignore:
   - vulnerability: CVE-2026-107784
     package: { name: python, version: 3.14.10, type: binary }
     reason: "tarfile extraction filters miss drive-relative names on Windows only; the image is Linux and nothing extracts archives (D-208)."
+  - vulnerability: CVE-2026-147483
+    package: { name: python, version: 3.14.10, type: binary }
+    reason: "http.client accepts multiple Content-Length headers; reached only via urllib3 over verified TLS to AWS S3 and Sentry, no proxy (D-234)."

@@ -159,6 +159,13 @@ class Settings(BaseSettings):
     # (e.g. "10.0.0.0/8,172.16.0.0/12"). Empty means trust nothing, which is
     # right for local development and any direct-to-internet deployment.
     trusted_proxies: str = ""
+    # Keys the website's server signs a person's address with, so the API can
+    # count that person and not the website (D-231, the outsider review's
+    # CO5). Comma separated: the website signs with the first, the API accepts
+    # any, so a key is rotated by putting the new one first and dropping the
+    # old once both servers run it. Empty means no signed address is
+    # accepted, which is right for local development; required elsewhere.
+    client_ip_keys: SecretStr | None = None
     # Where rate-limit counters live. "memory://" is per process, so it only
     # works with a single process (D-003). Point it at Redis before running
     # more than one, e.g. "redis://localhost:6379/1".
@@ -212,6 +219,15 @@ class Settings(BaseSettings):
     msg91_direct_offer_template: str | None = Field(
         default=None, pattern=r"^[a-z0-9_]{1,512}$"
     )
+    # The WhatsApp number a direct offer's codes go out from (D-235, the
+    # outsider review's DM1), registered with MSG91 as its own sender, never
+    # the login's: blocks and reports against offer codes then count against
+    # that number's own quality rating and throughput, not the login's. Meta
+    # sets messaging limits per business portfolio, so only a portfolio of
+    # its own keeps those apart too, a choice made outside the code. With
+    # MSG91 as the sender, direct offers stay off until it is set, and the
+    # app refuses to start with it equal to MSG91_WHATSAPP_NUMBER.
+    msg91_direct_offer_whatsapp_number: str | None = None
     # Proof files (D-065): the private bucket infra/ creates, and its region.
     # Unset in local and test, which use the in-memory store instead.
     uploads_bucket: str | None = Field(
@@ -361,6 +377,7 @@ class Settings(BaseSettings):
         "retention_takedown_days",
         "retention_admin_log_days",
         "msg91_direct_offer_template",
+        "msg91_direct_offer_whatsapp_number",
         "restore_check_source_db",
         "restore_check_subnet_group",
         "restore_check_security_group",
@@ -569,6 +586,18 @@ class Settings(BaseSettings):
                 "MSG91_OTP_TEMPLATE must be a WhatsApp template name: "
                 "lower case letters, digits and underscores"
             )
+        offer_number = self.msg91_direct_offer_whatsapp_number
+        if offer_number is not None and not MSG91_NUMBER.fullmatch(offer_number):
+            raise ValueError(
+                "MSG91_DIRECT_OFFER_WHATSAPP_NUMBER must be the registered "
+                "number as digits, e.g. 919876543210"
+            )
+        if offer_number is not None and offer_number == self.msg91_whatsapp_number:
+            raise ValueError(
+                "MSG91_DIRECT_OFFER_WHATSAPP_NUMBER must be a sender of its own, "
+                "not MSG91_WHATSAPP_NUMBER: a direct offer's codes on the login's "
+                "number would count their spam reports against sign-in's (D-235)"
+            )
         return self
 
     @model_validator(mode="after")
@@ -582,6 +611,41 @@ class Settings(BaseSettings):
         ):
             raise ValueError("TRACES_ENDPOINT must use https:// outside local and test")
         return self
+
+    @model_validator(mode="after")
+    def client_ip_keys_are_usable(self) -> Settings:
+        """Without them every website user counts as one address (D-231)."""
+        keys = self.client_ip_key_list()
+        if not keys:
+            if self.environment not in PLAIN_HTTP_ENVIRONMENTS:
+                raise ValueError("CLIENT_IP_KEYS must be set outside local and test")
+            return self
+        if any(len(key) < MIN_KEY_LENGTH for key in keys):
+            raise ValueError(
+                f"each of CLIENT_IP_KEYS must be at least {MIN_KEY_LENGTH} characters"
+            )
+        if any(key.startswith(PLACEHOLDER_PREFIX.encode()) for key in keys):
+            raise ValueError("CLIENT_IP_KEYS is still a placeholder; generate a key")
+        if len(set(keys)) != len(keys):
+            raise ValueError("CLIENT_IP_KEYS lists the same key twice")
+        others = {
+            key.get_secret_value().encode()
+            for key in (
+                self.secret_key,
+                self.otp_hash_key,
+                self.second_factor_key,
+                self.platform_token_key,
+            )
+            if key is not None
+        }
+        if others & set(keys):
+            raise ValueError("CLIENT_IP_KEYS must differ from every other key")
+        return self
+
+    def client_ip_key_list(self) -> tuple[bytes, ...]:
+        """The keys a signed address is checked with, the signing one first."""
+        raw = self.client_ip_keys.get_secret_value() if self.client_ip_keys else ""
+        return tuple(key.strip().encode() for key in raw.split(",") if key.strip())
 
     @model_validator(mode="after")
     def a_pause_fits_the_whole_read(self) -> Settings:
