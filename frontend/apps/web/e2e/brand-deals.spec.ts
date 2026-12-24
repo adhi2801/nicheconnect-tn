@@ -178,6 +178,7 @@ test("on a laptop every to-do button keeps its words on one line, all the same w
   await page.setViewportSize({ width: 1280, height: 900 });
   await brandDeals(page);
   const buttons = page.getByRole("region", { name: "You have 6 things to do" }).getByRole("link");
+  await expect(buttons).toHaveCount(6); // all() does not wait: without this it can count none, before the to-dos arrive
   const boxes = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
   // A wrapped label still fits a 48 px button, so count the label's lines, not the button's height.
   for (const button of await buttons.all()) {
