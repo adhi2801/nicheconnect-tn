@@ -132,7 +132,8 @@ def _team_hearing(
 ) -> list[tuple[uuid.UUID, uuid.UUID, uuid.UUID, str]]:
     """(owner, member, brand id, brand name) for each member who hears a
     notice of this kind to one of `owners`, in one query for all of them;
-    none, and no query, when no role hears this kind. Never whoever acted."""
+    none, and no query, when no role hears this kind. Never whoever acted,
+    unless the clock did (`brand_acts.BY_THE_CLOCK`)."""
     roles = brand_acts.roles_hearing(notification_type)
     if not roles or not owners:
         return []
@@ -153,7 +154,9 @@ def _team_hearing(
     return [
         (owner, member, brand_id, brand_name)
         for owner, member, brand_id, brand_name in team
-        if acting is None or member != acting.account_id
+        if acting is None
+        or member != acting.account_id
+        or notification_type in brand_acts.BY_THE_CLOCK
     ]
 
 

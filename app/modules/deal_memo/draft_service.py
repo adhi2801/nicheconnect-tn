@@ -13,8 +13,8 @@ fingerprints; the record never holds the words themselves. A draft may carry
 images (piece 2), uploaded and cleaned exactly as proof files are (D-065):
 their fingerprints are sealed with the draft, and a brand only ever opens
 the cleaned copies. Approval by the
-clock needs no job: it is settled whenever a draft is read or acted on, as
-proof's is.
+clock is settled whenever a draft is read or acted on, and hourly for those
+nobody opened (`review_clock_jobs`, D-244), as proof's is.
 """
 
 import uuid
@@ -214,8 +214,8 @@ def settle_if_overdue(
 ) -> ContentDraft:
     """Approve a draft whose window has passed, and say so. Commits only then.
 
-    Called whenever a draft is read or acted on, so the outcome never waits
-    for a scheduled job. It took effect at the deadline and is recorded now,
+    Called whenever a draft is read or acted on, and hourly for those nobody
+    opened (`review_clock_jobs`, D-244). It took effect at the deadline and is recorded now,
     when it was noticed; the record shows both. Only if the deal was still
     agreed at the deadline: a draft left waiting when the deal was cancelled
     is never approved, but one whose deadline passed before a later
@@ -257,9 +257,10 @@ def settle_if_overdue(
         facts={"draft_id": str(draft.id)},
     )
     if memo.status == "accepted":  # nothing to act on once the deal has ended
-        _notify_other_side(
-            db, memo, to="creator", notification_type="draft_auto_approved", now=now
-        )
+        for side in ("creator", "brand"):
+            _notify_other_side(
+                db, memo, to=side, notification_type="draft_auto_approved", now=now
+            )
     db.commit()
     db.refresh(draft)
     return draft

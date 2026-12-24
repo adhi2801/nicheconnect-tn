@@ -3173,3 +3173,28 @@ Newest entries at the bottom.
   4. dbos 3.8.0 changes its own tables (its schema, not ours) when the app next starts: six migrations, new columns and a replaced SQL function. Going back to 3.7.0 is expected to work, because its code does not call that function; that was read in the code, not run.
   5. **Owed before passkeys open:** fido2 2.3.0 can refuse a passkey answer made inside another site's frame, and accepts one by default, as every version before it did. Passkeys are off until the domain exists, so nobody is exposed. Refusing them is a security change and needs its own yes.
   6. Proof: the full suite ran on the fifteen updates before the sentry one (7,820 tests: 6 skipped, none failed); 19 tests of `tests/test_restore_check.py` passed and then timed out while cleaning up, on a busy machine, and the file passed clean when run alone. On the final versions, with sentry-sdk 2.78.0: the error-tracking, restore-copy and passkey tests pass, mypy, ruff and the import rules are clean, and pip-audit knows of no vulnerability but the one already accepted. The full run on the final versions is CI's. An independent review read the change; its findings are fixed or listed above.
+
+## D-244: Work a brand never answered is approved on time, even if nobody opens the deal
+- Date: 2026-12-24
+- Approved by: Adhi, in session, 24 December 2026, asked to approve "an hourly job that opens payments for work that approved itself" ("yes if make them to the level"). Reviewed by Adhi only; no second person.
+- Context: the independent review of pull request #180 found that D-025's approval by silence was made only when someone read or acted on the submission. A deal nobody opened stayed as it was: the creator was not told, and no payment record was opened, so the brand had no "pay" to-do for work it owed money for, while its "review" to-do had already gone.
+- Options considered: A) leave it to reads; B) an hourly job that settles what is overdue; C) work it out inside every list that shows a payment.
+- Chosen: B.
+- Reason: a payment and a notice are records, and a record has to be written by something. C would repeat the rule in every list. The job calls the same functions a read calls, so there is one rule and one lock order, and what a person sees still never waits for the job.
+- Consequences / follow-ups:
+  1. `review_clock_service.approve_overdue`, run by `review_clock_jobs` at 35 minutes past every hour. Windows close at midnight in Tamil Nadu (18:30 UTC), so the night's are settled at 00:05. The fifteenth schedule.
+  2. Proof and drafts, both. The search asks whether the memo's **first** submission is at least one window old, which every deadline is later than, so a resubmission running on an earlier clock (D-025) is never missed; the settling functions alone decide whether it is due.
+  3. **The brand is told too**, of the proof and of the draft, with the same notice types the creator gets (`proof_auto_approved`, `draft_auto_approved`), on a read as well as from the job. On a brand's team it goes, by D-148's rule, to whoever does the work next: those who pay hear of approved proof, those who judge proof hear of an approved draft; and to a member whose own late answer noticed it, since the clock approved it, not they. No migration.
+  4. Each is settled in its own transaction, at the time on the clock then, never the run's scheduled time: a run replayed after a crash repeats its first input, and an entry stamped with it could fall beneath a daily checkpoint already sealed (D-060), a false sign of tampering. One that fails is logged by its id and the error's type, and tried again the next hour. If proof cannot be searched, drafts still are, and the run ends as failed.
+  5. A deal cancelled before the deadline is still never approved by the clock (D-146); one cancelled after it still owes (D-147).
+  6. Not included: a reminder before the window closes. That needs push or email sending (E1).
+  7. Proven by: 19 rules broken on purpose, each caught by a test; the search's plan uses the index of waiting submissions and the memo's own indexes. A run has no limit on how many it settles; each is its own short transaction, so a long run holds no lock for long. Its time on a full table is **not measured**: no seeded table of overdue work exists yet. Two independent reviews found three medium and eight small faults or missing tests, all fixed here.
+
+## D-245: A passkey answer made inside another site's frame is refused
+- Date: 2026-12-24
+- Approved by: Adhi, in session, 24 December 2026, asked to approve "refusing framed passkey sign-ins" ("yes if make them to the level"). Reviewed by Adhi only; no second person.
+- Context: D-242 point 5. WebAuthn lets a page inside another site's frame use a passkey when that site allows it, and marks the answer as cross-origin. fido2 2.3.0 accepts such an answer unless told not to. The site around the frame decides what the person believes they are approving.
+- Options considered: A) refuse every framed answer; B) accept those from a list of sites we name; C) leave it.
+- Chosen: A.
+- Reason: Colyv is never shown inside another site, so no real answer is lost. fido2 will refuse them by default from version 3.
+- Consequences / follow-ups: `reject_cross_origin` in `app/modules/auth/passkeys.py`, for adding a passkey, signing in and approving a change alike, whether or not the browser names the framing site. If Colyv is ever embedded somewhere on purpose, that site is added by a new decision. Passkeys are still off until the domain exists (D-113).

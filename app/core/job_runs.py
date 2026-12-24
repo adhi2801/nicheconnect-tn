@@ -87,7 +87,7 @@ KEEPALIVE_COUNT = 3
 
 # Its own connections, one per run while it lasts, never pooled: the lock is
 # held for the whole run, and the API's pool is kept for requests (D-093).
-# At most one per schedule holds a lock at a time, 12 across every
+# At most one per schedule holds a lock at a time, 15 across every
 # container; a run that finds its schedule taken has one only for the try
 # (docs/ARCHITECTURE_SCALE.md S9). A session's advisory lock needs the
 # session itself, so behind a pooler in transaction mode (item 113) these

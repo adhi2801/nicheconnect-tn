@@ -4,7 +4,7 @@ It makes real WebAuthn answers, with a real P-256 key and real signatures,
 in exactly the JSON a browser or phone sends, so every check fido2 and our
 own code make runs for real; only the phone's fingerprint prompt is skipped.
 Each part a test may want to get wrong (the origin, the domain, the
-counter, the verified-user flag) can be set per answer.
+counter, the verified-user flag, the site framing the page) can be set per answer.
 """
 
 import hashlib
@@ -58,6 +58,8 @@ class SoftAuthenticator:
         origin: str = ORIGIN,
         rp_id: str = RP_ID,
         verified: bool = True,
+        framed_by: str | None = None,
+        cross_origin: bool = False,
     ) -> dict[str, Any]:
         """The answer to a sign-up challenge: a new key for this account."""
         public = options["publicKey"]
@@ -66,6 +68,8 @@ class SoftAuthenticator:
             type="webauthn.create",
             challenge=websafe_decode(public["challenge"]),
             origin=origin,
+            cross_origin=cross_origin,
+            top_origin=framed_by,
         )
         attested = AttestedCredentialData.create(
             bytes(16),
@@ -98,6 +102,8 @@ class SoftAuthenticator:
         rp_id: str = RP_ID,
         verified: bool = True,
         counter: int | None = None,
+        framed_by: str | None = None,
+        cross_origin: bool = False,
     ) -> dict[str, Any]:
         """The answer to a login or change challenge, signed by this key."""
         public = options["publicKey"]
@@ -105,6 +111,8 @@ class SoftAuthenticator:
             type="webauthn.get",
             challenge=websafe_decode(public["challenge"]),
             origin=origin,
+            cross_origin=cross_origin,
+            top_origin=framed_by,
         )
         self.counter += self.counter_step
         auth_data = AuthenticatorData.create(

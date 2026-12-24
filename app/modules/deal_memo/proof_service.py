@@ -1,8 +1,9 @@
 """Proof rules (D-024, D-025).
 
-Auto-approval needs no scheduled job: whenever anyone touches a submission we
-check whether its window has passed and settle it then. A job can send the
-day-3 reminder later, but the outcome never waits for one.
+Whenever anyone touches a submission we check whether its window has passed and
+settle it then, so what a person sees never waits for a job. An hourly job
+(`review_clock_jobs`, D-244) settles the ones nobody opened, through the same
+function, so both sides are told and the payment is opened on time.
 """
 
 import uuid
@@ -211,9 +212,11 @@ def settle_if_overdue(
         occurred_at=proof.approved_at,
         facts={"proof_id": str(proof.id)},
     )
-    _notify_other_side(
-        db, memo, to="creator", notification_type="proof_auto_approved", now=now
-    )
+    # Both sides: the creator's work is accepted, and the brand now owes for it.
+    for side in ("creator", "brand"):
+        _notify_other_side(
+            db, memo, to=side, notification_type="proof_auto_approved", now=now
+        )
     # Approval is what starts the payment clock (D-027). Opened here, in
     # the same transaction, so a memo can never be approved without the
     # payment it is owed existing.

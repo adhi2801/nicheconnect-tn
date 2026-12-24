@@ -31,6 +31,7 @@ from app.modules.deal_memo import (
     direct_offer_jobs,
     proof_cleaning_jobs,
     proof_reading_jobs,
+    review_clock_jobs,
 )
 from app.modules.deal_memo.anchor_models import DealRecordCheckpoint, DealRecordTimestamp
 from app.modules.deal_memo.timestamp_authority import Stamp
@@ -458,6 +459,31 @@ def test_direct_offers_are_expired_and_erased_hourly_with_no_backfill(launched):
     assert schedule["automatic_backfill"] is False
 
 
+def test_overdue_work_is_approved_hourly_just_after_midnight_in_tamil_nadu(launched):
+    """D-244: windows close at midnight IST, 18:30 UTC; the run is at 18:35 UTC."""
+    schedule = DBOS.get_schedule(review_clock_jobs.SCHEDULE_NAME)
+
+    assert schedule is not None
+    assert schedule["schedule"] == review_clock_jobs.HOURLY_CRON == "35 * * * *"
+    assert schedule["automatic_backfill"] is False
+
+
+def test_the_review_clock_workflow_runs_through_dbos(launched, monkeypatch):
+    """And works by the clock, not the scheduled time a replay would repeat."""
+    clocks = []
+    monkeypatch.setattr(
+        review_clock_jobs.review_clock_service,
+        "approve_overdue",
+        lambda sessions, clock: clocks.append(clock()),
+    )
+    before = datetime.now(UTC)
+
+    review_clock_jobs.approve_overdue_hourly(SCHEDULED, None)
+
+    [used] = clocks
+    assert before <= used <= datetime.now(UTC)
+
+
 def test_the_direct_offer_workflow_runs_through_dbos(launched, monkeypatch):
     runs = []
     monkeypatch.setattr(
@@ -551,6 +577,7 @@ JOBS = [
     (connection_jobs, "run_refresh", "refresh_connections", LONG_BUDGET_SECONDS),
     (rate_report_jobs, "run_build", "build_rate_report", None),
     (direct_offer_jobs, "run", "hourly", None),
+    (review_clock_jobs, "run", "approve_overdue_hourly", None),
     (report_clock_jobs, "run_warnings", "warn_about_report_deadlines", None),
     (alert_jobs, "run_sending", "send_campaign_alerts", None),
     (passkey_jobs, "run_resets", "settle_passkey_resets", None),
@@ -581,7 +608,7 @@ def test_every_schedule_is_bounded_here():
         for schedule in module.schedules()
     }
 
-    assert len(scheduled) == 14
+    assert len(scheduled) == 15
     assert scheduled == set(JOB_IDS)
 
 
@@ -591,16 +618,18 @@ def test_each_run_is_given_its_budget(
 ):
     given = []
     own_lock_name(monkeypatch, module)
-    monkeypatch.setattr(
-        module, work, lambda scheduled_at, *budgets: given.append((scheduled_at, budgets))
-    )
+    monkeypatch.setattr(module, work, lambda *args: given.append(args))
 
     getattr(module, workflow)(SCHEDULED, None)
 
-    [(scheduled_at, budgets)] = given
+    if module is review_clock_jobs:
+        # Works by the real clock, so it is handed no time at all (D-244).
+        assert given == [()]
+        return
+    [(scheduled_at, *budgets)] = given
     assert scheduled_at == SCHEDULED
     if budget is None:
-        assert budgets == ()
+        assert budgets == []
     else:
         [deadline] = budgets
         assert budget - 5 < deadline.remaining() <= budget

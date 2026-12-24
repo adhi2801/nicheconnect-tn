@@ -7,8 +7,8 @@ approved. A window the memo left empty reads `not_agreed`, never a guess.
 What the window means in law is a Confirm item (legal.md section 3.11):
 the library states the memo's terms, never a right.
 
-Approval by the clock is written lazily, when a submission is next read
-(`proof_service.settle_if_overdue`), so the brand's overdue submissions are
+Approval by the clock is written when a submission is next read, or by the
+hourly job (`proof_service.settle_if_overdue`, D-244), so the brand's overdue submissions are
 settled before a page is read, and the library never depends on whether
 anyone happened to look at the deal.
 """

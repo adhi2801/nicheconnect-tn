@@ -121,8 +121,8 @@ def is_approved(
 ) -> bool:
     """Approved, including by the clock (D-025).
 
-    Auto-approval is written lazily, when somebody next reads the proof, so a
-    submission whose window has passed is approved here even if the row
+    Auto-approval is written when somebody next reads the proof, or by the
+    hourly job (D-244), whichever is first, so a submission whose window has passed is approved here even if the row
     still says `submitted`. Otherwise the record would depend on whether
     anyone happened to look.
     """

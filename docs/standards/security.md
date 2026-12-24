@@ -98,6 +98,7 @@ What moves a row from **(decision)** to binding: a founder's yes, recorded in `d
 - **Passkeys** (item 79, D-113; WebAuthn Level 3, fido2 2.3.0), off until the domain exists:
   - a key pair on the person's own device, bound to our domain and unlocked by the device's own lock; we hold only public keys;
   - every answer checked: our domain, our origins, a single-use 5-minute challenge made for this purpose, account and, for a change, this exact change; the person verified; the signature; a counter that only rises (or stays 0, synced passkeys);
+  - an answer made inside another site's frame is refused, named or not, for adding a passkey, signing in and approving a change (D-245); **enforced by** `tests/modules/me/test_passkey_api.py`;
   - **once an account has a passkey, only a passkey proves a risky change**: no code is sent, and a phone code proves nothing for it;
   - the first passkey needs a phone code and a login at least 7 days old (or the account's very first login); every later one a passkey;
   - **passkey-only sign-in**, optional: a phone code then cannot log in, only start a 7-day reset that any passkey sign-in cancels;
