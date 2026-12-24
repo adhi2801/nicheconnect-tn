@@ -3144,3 +3144,17 @@ Newest entries at the bottom.
   1. `uv.lock`: the versions above; `pyproject.toml` unchanged (transformers comes through sentence-transformers 6.3.0).
   2. Proof, 24 December 2026: the embeddings image built before and after (`docker build --target embeddings`); the same six sentences embedded through `app.modules.matching.embedder.embed` in each, with the network cut off (`docker run --network none`): every vector identical (cosine 1.00000000, largest difference 0.0, same nearest-neighbour ranking for every sentence), so stored embeddings stay valid and matching does not move; `kernels` fetched nothing (no network). Both pip-audit steps pass with CI's arguments ("No known vulnerabilities found, 1 ignored"; the audit of every group skips torch's CPU build only, as before). Licences read inside the image: kernels Apache-2.0, tomlkit MIT, huggingface-hub Apache-2.0, hf-xet Apache-2.0, tokenizers Apache. The full suite: the full suite passed on 24 December 2026 (7,732 passed, 6 skipped, 0 failed).
   3. Pull request #186 is closed by this change.
+
+## D-241: Every deal says which campaign it is on, by its ID
+- Date: 2026-12-24
+- Approved by: Adhi, in session, 24 December 2026 ("for 4 things go with your answers i agree with it"), to the change as proposed to him. His own area (`CLAUDE.md` section 0b rule 2). Reviewed by Adhi only; no second person.
+- Context: the brand's Deals page of pull request #180 groups deals by campaign and offers a filter, but a deal carried only its campaign's title. So the page merged two campaigns that share a title, and made a third call, waiting on the first, to fetch the campaigns: `docs/standards/ux.md` section 7 allows two calls, and `docs/standards/frontend.md` section 4 allows no chain.
+- Options considered: A) `campaign_id` on every deal read; B) leave it, and keep the third call and the merged groups.
+- Chosen: A.
+- Reason: both sides already receive this ID (in the payments list and on applications), and `GET /deal-memos/mine` already filters by it, so nothing new is shown. The query that finds the title already reads the campaign's row, so there is no extra query and no migration.
+- Consequences / follow-ups:
+  1. `campaign_id` on `MemoWithStageRead` (`GET /deal-memos/mine` and `GET /deal-memos/{id}`). An added field, so no reader breaks; it stays for good once a client reads it.
+  2. Pull request #180 groups and filters by it and drops its call to the campaigns list.
+  3. The ID does not promise the campaign can be opened: `GET /campaigns/{campaign_id}` answers 404 to a creator once the campaign is no longer open, and to both sides for a direct offer. The field says so, so no screen links a deal to its campaign without handling that.
+  4. Each direct offer has a campaign of its own, titled "Direct offer", so a list grouped by ID shows each as its own group, and no field marks a deal as a direct offer. Direct offers are switched off today; **before they are switched on**, the Deals page needs a way to tell them apart (a field on the deal, to be proposed).
+  5. Its response time was not measured again: the same single query returns one more column of a row it already read.

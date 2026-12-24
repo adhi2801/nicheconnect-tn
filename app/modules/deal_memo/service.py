@@ -48,6 +48,7 @@ from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 from app.modules.deal_memo.proof_reading_models import ProofFileReading
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.schemas import DealNames
 from app.modules.notifications import service as notifications
 
 # Tables this module answers for in a data export (see
@@ -962,9 +963,9 @@ def agreed_amounts(db: Session, memos: list[DealMemo]) -> dict[uuid.UUID, int | 
 
 def names_for(
     db: Session, memos: list[DealMemo], reader: str
-) -> dict[uuid.UUID, tuple[str, str]]:
-    """Each memo's campaign title and the other side's name, for a `reader`
-    on the brand's side ("brand") or the creator's. One query for all.
+) -> dict[uuid.UUID, DealNames]:
+    """Each memo's campaign (its ID and title) and the other side's name, for a
+    `reader` on the brand's side ("brand") or the creator's. One query for all.
 
     A brand knows a creator by their handle, a creator a brand by its name,
     as the attention list and the payments list already show them.
@@ -972,7 +973,7 @@ def names_for(
     if not memos:
         return {}
     rows = db.execute(
-        select(DealMemo.id, Campaign.title, Brand.name, Creator.handle)
+        select(DealMemo.id, Campaign.id, Campaign.title, Brand.name, Creator.handle)
         .join(Application, Application.id == DealMemo.application_id)
         .join(Campaign, Campaign.id == Application.campaign_id)
         .join(Brand, Brand.id == Campaign.brand_id)
@@ -980,8 +981,10 @@ def names_for(
         .where(DealMemo.id.in_([memo.id for memo in memos]))
     ).all()
     return {
-        memo_id: (title, handle if reader == "brand" else brand_name)
-        for memo_id, title, brand_name, handle in rows
+        memo_id: DealNames(
+            campaign_id, title, handle if reader == "brand" else brand_name
+        )
+        for memo_id, campaign_id, title, brand_name, handle in rows
     }
 
 
