@@ -49,7 +49,7 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-from tests.factories import build_auth_session, create_account
+from tests.factories import build_auth_session, create_account, unused_quarter
 from tests.step_up import ask_for_export, build_exports
 
 SHA = "a" * 64
@@ -471,7 +471,7 @@ def world(
     direct_offer_id = sent(client, creator)["id"]
     # A published quarterly rate report (item 84): public by design. A
     # quarter of this test's own, so a report another test left cannot clash.
-    quarter = f"{1000 + uuid.uuid4().int % 9000}-Q{1 + uuid.uuid4().int % 4}"
+    quarter = unused_quarter()
     one(
         "INSERT INTO city_rate_report (quarter, method_version, body, body_sha256,"
         " built_at, published_at, published_by_account_id)"

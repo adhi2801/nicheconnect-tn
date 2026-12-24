@@ -1,0 +1,72 @@
+name: Dependabot merge when ready
+
+# A Dependabot pull request that `scripts/dependabot_merge_rule.py` accepts
+# (patch and minor updates only, never Docker images, OpenTofu providers or
+# the embeddings stack) is set to merge on its own (D-239). It still merges
+# only after Adhi approves it and all five checks `main` requires are green:
+# the ruleset on `main` requires the code owner's review, and this changes
+# none of that. It removes the waiting, never the review (D-082).
+on:
+  pull_request:
+    branches: [main]
+
+# Nothing by default; the one job below asks for what it needs.
+permissions: {}
+
+# One run per pull request at a time: a newer push replaces an older run.
+concurrency:
+  group: dependabot-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  queue:
+    name: Set to merge when ready
+    # Only Dependabot's own pull requests, only in this repository (a fork's
+    # copy of this file does nothing).
+    # Who opened it (not github.actor, which can be spoofed: zizmor's
+    # bot-conditions audit). Pushes by anyone else are caught by the rule,
+    # which requires every commit on the pull request to be Dependabot's.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'adhi2801/nicheconnect-tn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Turning on "merge when ready" needs both (GitHub's documentation,
+      # "Automating Dependabot with GitHub Actions").
+      contents: write # merging writes to main, once ready
+      pull-requests: write # turning on "merge when ready"
+    steps:
+      # main's copy of the rule, never the pull request's: code from a pull
+      # request never runs with this job's write access.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Decide whether it may merge itself
+        id: rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          gh api "repos/$REPOSITORY/pulls/$NUMBER/commits" > commits.json
+          jq -r '.[0].commit.message' commits.json > message.txt
+          authors=$(jq -r '[.[] | .author.login // "unknown"] | unique | join(",")' commits.json)
+          python3 -m scripts.dependabot_merge_rule "$BRANCH" "$authors" < message.txt | tee -a "$GITHUB_OUTPUT"
+
+      - name: Merge once approved and green
+        if: steps.rule.outputs.queue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$URL"
+
+      # Dependabot updates a group pull request in place: one queued earlier
+      # that now carries, say, a torch update must stop being queued.
+      - name: Otherwise make sure it is not queued
+        if: steps.rule.outputs.queue != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --disable-auto "$URL" || true

@@ -5,7 +5,6 @@ held open a moment, so the bad ordering happens on every run (testing.md
 section 4).
 """
 
-import random
 import threading
 import time
 import uuid
@@ -27,7 +26,7 @@ from app.modules.insights.exceptions import (
     RateReportNotWithdrawn,
 )
 from app.modules.insights.rate_report_models import CityRateReport
-from tests.factories import create_account, unique_test_phone
+from tests.factories import create_account, unique_test_phone, unused_quarter
 from tests.modules.conftest import CONCURRENCY_NOW
 from tests.owner import owner_engine
 
@@ -35,8 +34,11 @@ THREADS = 4
 
 
 def far_moment() -> datetime:
-    """A moment whose last closed quarter no other test builds."""
-    return datetime(random.randint(3000, 8999), 2, 3, 0, 30, tzinfo=UTC)
+    """A moment whose last closed quarter no other test is given."""
+    while True:
+        year, quarter = unused_quarter().split("-")
+        if quarter == "Q4" and 3000 <= int(year) < 9000:
+            return datetime(int(year) + 1, 2, 3, 0, 30, tzinfo=UTC)
 
 
 def remove(quarters: list[str], admins: list[uuid.UUID]) -> None:
@@ -273,7 +275,7 @@ def test_a_rebuild_that_waited_is_refused_before_it_builds_anything(
 def test_two_first_builds_of_a_new_quarter_under_two_versions_leave_one(moment):
     """D-201 review: FOR UPDATE locks nothing on a quarter with no row, so the
     trigger takes an advisory lock on the quarter; only one version stands."""
-    quarter = f"{random.randint(1000, 9999)}-Q2"
+    quarter = unused_quarter()
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
 
