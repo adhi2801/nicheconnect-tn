@@ -778,3 +778,11 @@ def test_an_email_and_a_upi_id_in_one_text_are_each_cut_exactly(text, left):
     the cut took the words between ("then pay") or failed (the nightly
     mutation run of 12 December 2026)."""
     assert without_contact_details(text) == left
+
+
+def test_payment_details_are_flagged_only_when_a_caller_asks():
+    text = "UPI meena@ybl, a/c 12345678901"
+
+    assert flags_in(text, money=True, contact=False) == []
+    assert field_flags({"note": text}, money=True, contact=False) == []
+    assert field_flags({"note": text}, money=True, contact=False, payment=True) != []

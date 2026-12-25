@@ -310,9 +310,13 @@ def _phones(text: str) -> Iterator[tuple[int, int]]:
     yield from _spoken_mobiles(text)
 
 
-def _bank_details(text: str) -> Iterator[tuple[int, int]]:
+def _payable_accounts(text: str) -> Iterator[tuple[int, int]]:
     yield from _spans_of(_BANK_ACCOUNT, "number")(text)
     yield from _spans_of(_IFSC)(text)
+
+
+def _bank_details(text: str) -> Iterator[tuple[int, int]]:
+    yield from _payable_accounts(text)
     yield from _spans_of(_PAN)(text)
 
 
@@ -329,11 +333,6 @@ _CONTACT_CHECKS: tuple[tuple[TextFlag, Spans], ...] = (
     ("messaging_link", _spans_of(_MESSAGING)),
     ("bank_details", _bank_details),
 )
-
-
-def _payable_accounts(text: str) -> Iterator[tuple[int, int]]:
-    yield from _spans_of(_BANK_ACCOUNT, "number")(text)
-    yield from _spans_of(_IFSC)(text)
 
 
 _PAYMENT_CHECKS: tuple[tuple[TextFlag, Spans], ...] = (
