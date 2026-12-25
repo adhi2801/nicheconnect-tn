@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toRow, type AttentionItem } from "@/lib/attention";
-import { t } from "@/lib/messages";
+import { tToday } from "@/lib/today-messages";
 import type { Role } from "@/lib/session";
 import { AttentionRow } from "./attention-row";
 
@@ -17,7 +17,7 @@ export function NeedsYou({ items, total, truncated, role }: { items: AttentionIt
   return (
     <Card id="needs-you" className="grid gap-5 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="font-display text-xl font-semibold tracking-tight">{t("today.needsYou")}</h2>
+        <h2 className="font-display text-xl font-semibold tracking-tight">{tToday("needsYou")}</h2>
         <span aria-hidden className="rounded-full bg-sunk px-3 py-1 text-sm font-semibold tabular-nums">{total}</span>
       </div>
       <ul className="grid gap-3">
@@ -28,10 +28,10 @@ export function NeedsYou({ items, total, truncated, role }: { items: AttentionIt
       </ul>
       {items.length > VISIBLE && (
         <Button variant="secondary" onClick={() => setAll((v) => !v)} aria-expanded={all} className="w-full sm:w-auto sm:justify-self-start">
-          {all ? t("today.showFewer") : t("today.showAll", { count: items.length })}
+          {all ? tToday("showFewer") : tToday("showAll", { count: items.length })}
         </Button>
       )}
-      {truncated && <p className="text-sm text-muted">{t("today.truncated", { shown: items.length, total })}</p>}
+      {truncated && <p className="text-sm text-muted">{tToday("truncated", { shown: items.length, total })}</p>}
     </Card>
   );
 }

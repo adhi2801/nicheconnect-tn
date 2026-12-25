@@ -1,5 +1,6 @@
 {
   "common": {
+    "setUpProfile": "Set up my profile",
     "retry": "Try again",
     "retrying": "Trying again…",
     "stale": "This may be out of date",
@@ -52,102 +53,6 @@
     "roleConflict": "This number cannot sign in as a {role} right now. Check the number, or try the other role.",
     "phoneChangeWaiting": "An account is waiting to move onto this number. Sign in with that account's current number until the change is made.",
     "safety": "Colyv never asks you to share this code with anyone."
-  },
-  "today": {
-    "greeting": {
-      "morning": "Good morning, {name}",
-      "afternoon": "Good afternoon, {name}",
-      "evening": "Good evening, {name}",
-      "welcome": "Welcome to Colyv"
-    },
-    "greetingPlain": {
-      "morning": "Good morning",
-      "afternoon": "Good afternoon",
-      "evening": "Good evening"
-    },
-    "profileError": "Your name could not be loaded. The rest of this page is fine.",
-    "summary": {
-      "none": "You are all caught up.",
-      "one": "One thing needs you.",
-      "other": "{count} things need you."
-    },
-    "needsYou": "Needs you",
-    "showAll": "Show all {count}",
-    "showFewer": "Show fewer",
-    "truncated": "Showing the first {shown} of {total}. Finish some to see the rest.",
-    "allClear": {
-      "title": "Nothing needs you right now",
-      "body": {
-        "creator": "When a brand answers, a payment is marked or a deadline comes close, it appears here. Meanwhile, see who is hiring.",
-        "brand": "When a creator applies, sends work or a payment is due, it appears here. Meanwhile, start a campaign."
-      },
-      "ctaCreator": "Browse campaigns",
-      "ctaBrand": "See your campaigns"
-    },
-    "firstRun": {
-      "title": "Finish setting up your profile",
-      "body": {
-        "creator": "Two short steps, and brands can find you and you can apply.",
-        "brand": "Two short steps, and creators can find your campaigns."
-      },
-      "cta": "Set up my profile"
-    },
-    "errorTitle": "We could not load Today",
-    "retrying": "Trying again",
-    "money": {
-      "title": "Payments",
-      "finished": "Confirmed so far",
-      "late": "{amount} is late",
-      "none": "Nothing yet",
-      "count": {
-        "one": "1 payment",
-        "other": "{count} payments"
-      },
-      "creator": {
-        "awaiting": "Waiting for you to confirm",
-        "notReceived": "{amount} you say hasn't arrived",
-        "toPay": "Not yet marked as paid"
-      },
-      "brand": {
-        "awaiting": "Waiting for creators to confirm",
-        "notReceived": "{amount} creators say hasn't arrived",
-        "toPay": "To mark as paid"
-      }
-    },
-    "moneyError": "Payments could not be loaded. The rest of this page is fine.",
-    "actions": {
-      "browse": "Browse campaigns",
-      "deals": "See my deals",
-      "newCampaign": "New campaign",
-      "dealsBrand": "See your deals"
-    },
-    "stats": {
-      "needsYou": "Needs you",
-      "mostUrgent": "Most urgent",
-      "allClearFoot": "All caught up",
-      "confirmed": "Confirmed so far",
-      "open": "Open {label}"
-    },
-    "gauge": {
-      "title": "Payments",
-      "centre": "confirmed",
-      "legendConfirmed": "Confirmed",
-      "legendWaiting": "Waiting to confirm",
-      "legendNotReceived": "Said not to have arrived",
-      "legendNotMarked": "Not yet marked as paid",
-      "empty": "No payments yet",
-      "emptyHint": {
-        "creator": "Once a brand marks a payment, it shows here.",
-        "brand": "Once you mark a payment, it shows here."
-      }
-    },
-    "next": {
-      "title": "Next deadline",
-      "today": "Today",
-      "tomorrow": "Tomorrow",
-      "days": "{days} days",
-      "open": "Open"
-    }
   },
   "attention": {
     "view": "Open",

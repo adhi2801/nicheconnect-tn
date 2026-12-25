@@ -4,7 +4,7 @@ import { useId } from "react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPaise } from "@/lib/format";
-import { t } from "@/lib/messages";
+import { tToday } from "@/lib/today-messages";
 import { usePaymentTotals } from "@/lib/queries";
 import type { Role } from "@/lib/session";
 
@@ -37,14 +37,14 @@ export function PaymentGauge({ role }: { role: Role }) {
   ] : [];
   let start = 0;
   const legend = [
-    { label: t("today.gauge.legendConfirmed"), amount: done, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-deep" /> },
-    { label: t("today.gauge.legendWaiting"), amount: waiting, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-mid" /> },
-    ...(denied > 0 ? [{ label: t("today.gauge.legendNotReceived"), amount: denied, swatch: <span aria-hidden className="crossed size-3 rounded-full ring-1 ring-bad" /> }] : []),
-    { label: t("today.gauge.legendNotMarked"), amount: notMarked, swatch: <span aria-hidden className="hatch size-3 rounded-full ring-1 ring-gauge-mid" /> },
+    { label: tToday("gauge.legendConfirmed"), amount: done, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-deep" /> },
+    { label: tToday("gauge.legendWaiting"), amount: waiting, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-mid" /> },
+    ...(denied > 0 ? [{ label: tToday("gauge.legendNotReceived"), amount: denied, swatch: <span aria-hidden className="crossed size-3 rounded-full ring-1 ring-bad" /> }] : []),
+    { label: tToday("gauge.legendNotMarked"), amount: notMarked, swatch: <span aria-hidden className="hatch size-3 rounded-full ring-1 ring-gauge-mid" /> },
   ];
   return (
     <Card className="grid gap-4 p-5 sm:p-6">
-      <h2 className="font-display text-xl font-semibold tracking-tight">{t("today.gauge.title")}</h2>
+      <h2 className="font-display text-xl font-semibold tracking-tight">{tToday("gauge.title")}</h2>
       <div className="relative mx-auto w-full max-w-[16rem]">
         <svg viewBox="0 0 220 118" className="w-full" aria-hidden fill="none">
           <defs>
@@ -69,14 +69,14 @@ export function PaymentGauge({ role }: { role: Role }) {
           {sum > 0 ? (
             <>
               <span className="font-display text-[2.5rem] font-medium tracking-tight tabular-nums">{pct}%</span>
-              <span className="mt-1.5 text-sm text-muted">{t("today.gauge.centre")}</span>
+              <span className="mt-1.5 text-sm text-muted">{tToday("gauge.centre")}</span>
             </>
           ) : (
-            <span className="text-sm font-medium text-muted">{t("today.gauge.empty")}</span>
+            <span className="text-sm font-medium text-muted">{tToday("gauge.empty")}</span>
           )}
         </div>
       </div>
-      {sum === 0 && <p className="text-center text-sm text-muted">{t(`today.gauge.emptyHint.${role}`)}</p>}
+      {sum === 0 && <p className="text-center text-sm text-muted">{tToday(`gauge.emptyHint.${role}`)}</p>}
       <ul className="grid gap-2.5 text-sm">
         {legend.map((l) => (
           <li key={l.label} className="flex items-center gap-2.5">

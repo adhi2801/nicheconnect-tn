@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRightIcon } from "@/components/ui/icons";
-import { t } from "@/lib/messages";
+import { tToday } from "@/lib/today-messages";
 
 type Props = { tone?: "light" | "hero"; label: string; value: ReactNode; foot?: ReactNode; href: string; wide?: boolean };
 
@@ -14,7 +14,7 @@ export function StatCard({ tone = "light", label, value, foot, href, wide = fals
       <div className={`grid h-full content-between gap-5 rounded-3xl p-4 sm:gap-6 sm:p-5 ${hero ? "hero on-dark" : "bg-surface shadow-card"}`}>
         <div className="flex items-start justify-between gap-3">
           <p className="text-[15px] font-medium leading-snug">{label}</p>
-          <Link href={href} aria-label={t("today.stats.open", { label })} className={`t-base grid size-9 shrink-0 place-items-center rounded-full ${hero ? "bg-surface text-ink hover:bg-highlight" : "border border-line-strong hover:bg-sunk"}`}>
+          <Link href={href} aria-label={tToday("stats.open", { label })} className={`t-base grid size-9 shrink-0 place-items-center rounded-full ${hero ? "bg-surface text-ink hover:bg-highlight" : "border border-line-strong hover:bg-sunk"}`}>
             <ArrowUpRightIcon width={16} height={16} />
           </Link>
         </div>

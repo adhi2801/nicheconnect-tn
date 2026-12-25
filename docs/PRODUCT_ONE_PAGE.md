@@ -40,7 +40,7 @@ Both sides price in the other's risk **[untested: how much this hurts, and which
 4. The two agree a **deal memo**: what will be made, by when, for how much, and the ad disclosure the law asks for. Built.
 5. The creator delivers, with proof files cleaned of location and hidden data, and sealed. Built.
 6. The brand pays the creator **directly**, by UPI or bank transfer, from its own account. Colyv records that it happened. Built.
-7. Each brand's record of paying on time, and each creator's record of delivering, is shown to the other side **before** they say yes. Built in part **[not built: today a brand's own "paid" mark counts before the creator confirms it (the outsider review's PP1), and deals between two accounts of one person are not caught (S3)]**.
+7. Each brand's record of paying on time, and each creator's record of delivering, is shown to the other side **before** they say yes. Built in part **[not built: deals between two accounts of one person are not caught (S3); and the day a payment was sent is still the brand's own word, though only the creator can say it arrived (PP1)]**.
 
 Every night, two independent timestamp authorities sign a fingerprint of the deal records. Anyone holding a record can check it was not rewritten, without asking us. Built (D-057, D-060).
 
@@ -69,7 +69,7 @@ No. Brands pay creators directly, from their own bank or UPI app, and Colyv reco
 Instagram, Meta and YouTube help you **find** creators, and Meta names no fee for its hub: what a brand pays is the creator's fee and any ad spend (third-party guides summarising Meta's help pages, read 23 December 2026; **not confirmed at a page of Meta's own**). We do not compete with finding. They leave the rest to you: whether the handle is really theirs, whether the audience is real and local, the terms, the delivery, the payment, and the record. The creator's fee, the contract and the payment are settled between the brand and the creator, outside Meta (Billo's guide to the hub, read 23 December 2026). **[The quote `COMPETITIVE_LANDSCAPE.md` gives for this, read 6 November 2026, was not found at any source on 23 December 2026, so it is not quoted here.]** You pay us for a short list you can trust, and the deal is then kept honest at no further cost.
 
 **4. Then how do I know the brand will pay?**
-You see the brand's record **before** you say yes: how many deals it marked paid, and how many on time. Neither the brand nor we can edit what is recorded. **[Not built: the creator's confirmation counting before "paid" does (PP1), and catching deals between two accounts of one person (S3).]** A brand that asks you for a fee is flagged. Built.
+You see the brand's record **before** you say yes: how many deals its creators confirmed it paid, and how many on time. Neither the brand nor we can edit what is recorded. On time means by the day the brand says it sent the money. **[Not built: catching deals between two accounts of one person (S3).]** A brand that asks you for a fee is flagged. Built.
 
 **5. How do I know a creator's numbers are real?**
 - **The handle is theirs:** proven before they appear in any shortlist **[not built: S7]**.
@@ -113,11 +113,11 @@ For now: Instagram and YouTube creators, and local businesses as brands, adults 
 | Finding creators | Yes (no fee named by Meta: **reported by third parties**, see question 3) | Yes, 70,000+ vetted | A short list of 3 to 5 who fit, handles proven |
 | Terms in writing both accept | No | Yes, run by the agency | Yes, a deal memo, self-serve |
 | Who handles the money | Nobody | The agency processes payments | Nobody: the brand pays the creator directly |
-| A record of who paid and delivered on time, shown before a deal | No | No | **Yes, and nobody can edit it** (the creator's confirmation and the self-dealing check not built: PP1, S3) |
+| A record of who paid and delivered on time, shown before a deal | No | No | **Yes, and nobody can edit it** (the self-dealing check not built: S3) |
 | A record anyone can check was not rewritten | No | No | **Yes, timestamped nightly by outside authorities** |
 | Who it is priced for | Everyone, free | Brands with agency budgets (Indian tools: ₹25,000 to ₹3 lakh a month, or 8 to 15% of spend) | A local shop: one fee per campaign **[untested]** |
 
-What nobody else has, in one line: **a record of real behaviour, shown before you say yes, that no one can rewrite** (real behaviour once PP1 and S3 are fixed), together with a short list of checked local creators priced for a single shop's single campaign.
+What nobody else has, in one line: **a record of real behaviour, shown before you say yes, that no one can rewrite** (real behaviour once S3 is fixed), together with a short list of checked local creators priced for a single shop's single campaign.
 
 **4. What will it NOT do?**
 - **Never hold, move or take a share of campaign money** (constraint 1).

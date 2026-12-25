@@ -17,7 +17,7 @@ export function LoadError({ query, title }: { query: Failed; title?: string }) {
   const error = query.error ?? last;
   if (error instanceof ApiError && error.kind === "no_profile") {
     return (
-      <Notice action={<ButtonLink href="/app/onboarding" variant="secondary" className="px-4 text-sm">{t("today.firstRun.cta")}</ButtonLink>}>
+      <Notice action={<ButtonLink href="/app/onboarding" variant="secondary" className="px-4 text-sm">{t("common.setUpProfile")}</ButtonLink>}>
         <p>{t(errorMessageKey(error))}</p>
       </Notice>
     );

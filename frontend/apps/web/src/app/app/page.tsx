@@ -17,6 +17,7 @@ import { formatLongDate, partOfDay } from "@/lib/format";
 import { t } from "@/lib/messages";
 import { useAttention, usePaymentTotals, useProfile } from "@/lib/queries";
 import { useSession } from "@/lib/use-session";
+import { tToday } from "@/lib/today-messages";
 
 // Today (frontend/design/screen-plan.md C1 and B1): what needs the person, before anything else.
 function errorWords(error: unknown): string {
@@ -42,21 +43,21 @@ export default function TodayPage() {
           <div className="grid gap-1.5">
             <p className="text-sm font-medium text-muted">{data ? formatLongDate(data.as_of) : attention.isError ? null : <Skeleton className="h-5 w-40" />}</p>
             <h1 className="font-display text-[2rem] font-semibold leading-[1.1] tracking-tight sm:text-[2.5rem]">
-              {name ? t(`today.greeting.${partOfDay()}`, { name }) : noProfile ? t("today.greeting.welcome") : profile.isError ? t(`today.greetingPlain.${partOfDay()}`) : <Skeleton className="h-10 w-3/4 max-w-md" />}
+              {name ? tToday(`greeting.${partOfDay()}`, { name }) : noProfile ? tToday("greeting.welcome") : profile.isError ? tToday(`greetingPlain.${partOfDay()}`) : <Skeleton className="h-10 w-3/4 max-w-md" />}
             </h1>
-            {!noProfile && <p className="text-base text-muted">{data ? t(count === 0 ? "today.summary.none" : count === 1 ? "today.summary.one" : "today.summary.other", { count }) : ""}</p>}
+            {!noProfile && <p className="text-base text-muted">{data ? tToday(count === 0 ? "summary.none" : count === 1 ? "summary.one" : "summary.other", { count }) : ""}</p>}
           </div>
           {!noProfile && (
             <div className="flex flex-wrap gap-2.5">
-              <ButtonLink href={role === "creator" ? "/app/discover" : "/app/campaigns/new"}>{t(role === "creator" ? "today.actions.browse" : "today.actions.newCampaign")}</ButtonLink>
-              <ButtonLink href="/app/deals" variant="secondary">{t(role === "creator" ? "today.actions.deals" : "today.actions.dealsBrand")}</ButtonLink>
+              <ButtonLink href={role === "creator" ? "/app/discover" : "/app/campaigns/new"}>{tToday(role === "creator" ? "actions.browse" : "actions.newCampaign")}</ButtonLink>
+              <ButtonLink href="/app/deals" variant="secondary">{tToday(role === "creator" ? "actions.deals" : "actions.dealsBrand")}</ButtonLink>
             </div>
           )}
         </header>
         {profile.isError && profile.data === undefined && (
           <div className="mt-4">
             <Notice tone="error" action={<Button variant="secondary" className="min-h-10 px-4 text-sm" onClick={() => void profile.refetch()}>{t("common.retry")}</Button>}>
-              <p>{t("today.profileError")} {errorWords(profile.error)}</p>
+              <p>{tToday("profileError")} {errorWords(profile.error)}</p>
             </Notice>
           </div>
         )}
@@ -75,7 +76,7 @@ export default function TodayPage() {
               {!attention.isFetched ? (
                 <div aria-busy="true" className="grid gap-3 rounded-3xl bg-sunk p-5"><Skeleton className="h-8 w-1/3 bg-line" /><Skeleton className="h-24 bg-line" /><Skeleton className="h-24 bg-line" /></div>
               ) : data === undefined ? (
-                <LoadError query={attention} title={t("today.errorTitle")} />
+                <LoadError query={attention} title={tToday("errorTitle")} />
               ) : hasItems ? (
                 <NeedsYou items={data.items} total={data.total} truncated={data.truncated} role={role} />
               ) : (

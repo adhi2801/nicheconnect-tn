@@ -221,6 +221,7 @@ Criminal defamation is now section 356 of the Bharatiya Nyaya Sanhita, 2023, in 
 - only facts the record holds, with dates (`unpaid` is "not marked paid by day N", never "a defaulter");
 - the sample size beside every figure, and `null` below the floor (D-038);
 - the other side's account beside a dispute (D-028, D-035), and "unresolved is a fact about the dispute, not a finding about either of you";
+- a payment the brand marked sent and the creator says has not arrived (D-249) is shown as what each side says: "marked paid; creator says not received", never "did not pay". **Confirm** the wording, and that a count of these beside a business's record is fine;
 - no adjectives about a person, ever.
 - a look-alike name (item 75, D-118, D-248) is shown as two facts: which brand's name it reads as, and that this account has not verified that brand's domain; never "fake". **Confirm** whether naming other companies' brands in the curated list needs anything, and the wording of the publishing hold;
 - a brand's verified domain (item 74, D-106) is shown as what was checked: the domain, since when, and when the registry says it was registered; never "verified brand". It changes no ranking (section 3.4). **Confirm** whether showing a business's registration date needs wording.
