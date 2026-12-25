@@ -9,7 +9,8 @@ How it works (D-122, choices 1A, 2A and 3A):
 1. The owner asks (`request_deletion`), with a step-up code for
    `delete_account`. It is refused while any deal of theirs is unfinished
    (`deal_memo.unfinished`), so a brand cannot leave to avoid paying, and
-   nobody loses the person they are working with mid-deal.
+   nobody loses the person they are working with mid-deal. A creator who says
+   the money never came is not held by that deal (D-249).
 2. It takes effect 30 days later. Until then the account works as before,
    the owner is told by a notice nobody can mute, it leads their attention
    list, and they cancel at any time with no code (`cancel`).

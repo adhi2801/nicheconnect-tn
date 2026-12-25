@@ -121,7 +121,7 @@ class CreatorCheckRead(BaseModel):
         description="How long the creator takes to answer a memo"
     )
     payment_confirmed: ResponseTimeRead = Field(
-        description="How long the creator takes to confirm a payment arrived"
+        description="How long the creator takes to say whether a payment arrived"
     )
     disputes: DisputeHistoryRead
     profile_withheld: bool = Field(

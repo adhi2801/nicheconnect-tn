@@ -61,6 +61,7 @@ EXPORT_FIELDS = allow(
     "reference",
     "marked_paid_at",
     "confirmed_at",
+    "not_received_at",
     "created_at",
     "updated_at",
 )
@@ -71,9 +72,18 @@ LATE = "late"
 UNPAID = "unpaid"
 PAID = "paid"
 UNCONFIRMED = "unconfirmed"
+NOT_RECEIVED = "not_received"
 CONFIRMED = "confirmed"
 
-PAYMENT_STATES: tuple[str, ...] = (DUE, LATE, UNPAID, PAID, UNCONFIRMED, CONFIRMED)
+PAYMENT_STATES: tuple[str, ...] = (
+    DUE,
+    LATE,
+    UNPAID,
+    PAID,
+    UNCONFIRMED,
+    NOT_RECEIVED,
+    CONFIRMED,
+)
 
 # How long a creator has to confirm before the record says so plainly.
 #
@@ -142,14 +152,15 @@ def derive_state(
 ) -> str:
     """What this payment record means, as of `today`.
 
-    `has_open_dispute` is always False until the dispute table exists
-    (D-028). The argument is here because D-027 makes `unpaid` conditional on
-    there being no dispute, and leaving the seam is more honest than
-    pretending the condition does not exist.
+    `has_open_dispute` holds an unsent payment short of `unpaid` (D-027).
+    `not_received` is what the creator says about money the brand says it
+    sent, never a finding that either is wrong (D-028, D-249).
     """
     if payment.confirmed_at is not None:
         return CONFIRMED
     if payment.marked_paid_at is not None:
+        if payment.not_received_at is not None:
+            return NOT_RECEIVED
         if today >= confirmation_deadline(payment):
             return UNCONFIRMED
         return PAID
@@ -347,7 +358,9 @@ def confirm_received(
     if payment.marked_paid_at is None:
         raise PaymentNotMarkedPaid()
 
-    payment.confirmed_at = now
+    # Never before it was marked: two servers' clocks can differ by a moment.
+    payment.confirmed_at = max(now, payment.marked_paid_at)
+    payment.not_received_at = None
     payment.updated_at = now
     record.append_for_payment(
         db,
@@ -364,6 +377,65 @@ def confirm_received(
     db.commit()
     db.refresh(payment)
     return payment
+
+
+def say_not_received(
+    db: Session, payment: PaymentStatus, *, now: datetime
+) -> PaymentStatus:
+    """The creator says the money has not arrived (D-249).
+
+    Only the creator may, and nothing the brand does can stop or undo it. No
+    dispute is needed, and one the brand raised first is no obstacle. Saying
+    it again changes nothing, so a repeated tap is safe. The brand is told the
+    first time only: said, taken back and said again, it would be a stream of
+    notices nobody can mute. Locked first, for the same reason as mark_paid.
+    """
+    db.refresh(payment, with_for_update=True)
+    if payment.confirmed_at is not None:
+        raise PaymentAlreadyConfirmed()
+    if payment.marked_paid_at is None:
+        raise PaymentNotMarkedPaid()
+    if payment.not_received_at is not None:
+        return payment
+
+    # Never before it was marked: two servers' clocks can differ by a moment.
+    payment.not_received_at = max(now, payment.marked_paid_at)
+    payment.updated_at = now
+    said_before = record.has_entry(db, payment.deal_memo_id, "payment_not_received")
+    _record_creators_answer(db, payment, "payment_not_received", now)
+    if not said_before:
+        memo = db.get_one(DealMemo, payment.deal_memo_id)
+        deal_memos.notify_party(
+            db, memo, to="brand", notification_type="payment_not_received", now=now
+        )
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def take_back_not_received(db: Session, payment: PaymentStatus, *, now: datetime) -> None:
+    """The creator no longer says it has not arrived. It is not a confirmation:
+    the payment goes back to what only the brand says. Safe to repeat."""
+    db.refresh(payment, with_for_update=True)
+    if payment.not_received_at is None:
+        return
+    payment.not_received_at = None
+    payment.updated_at = now
+    _record_creators_answer(db, payment, "payment_not_received_withdrawn", now)
+    db.commit()
+
+
+def _record_creators_answer(
+    db: Session, payment: PaymentStatus, kind: str, now: datetime
+) -> None:
+    record.append_for_payment(
+        db,
+        payment.id,
+        kind=kind,
+        actor_role="creator",
+        now=now,
+        facts={"payment_id": str(payment.id)},
+    )
 
 
 def get_for_memo(db: Session, memo_id: uuid.UUID) -> PaymentStatus | None:
@@ -417,7 +489,8 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             table="payment_status",
             purpose=(
                 "What was owed on each deal, by when, what the brand said it "
-                "sent and whether the creator confirmed it arrived. "
+                "sent, and whether the creator confirmed it arrived or said "
+                "it has not. "
                 "NicheConnect TN never holds this money; the row is only the "
                 "record of it."
             ),

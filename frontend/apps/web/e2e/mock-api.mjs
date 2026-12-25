@@ -64,8 +64,8 @@ createServer((req, res) => {
       if (path === "/api/v1/payments/mine/totals") {
         if (scenario.totals === "error") return fail(res, 500, "unexpected_error");
         const z = { amount_paise: 0, count: 0, currency: "INR" };
-        if (scenario.totals === "zero") return send(res, 200, { as_of: "2026-10-28", to_pay: z, overdue: z, awaiting_confirmation: z, finished: z });
-        return send(res, 200, { as_of: "2026-10-28", to_pay: { amount_paise: 1_150_000, count: 2, currency: "INR" }, overdue: { amount_paise: 650_000, count: 1, currency: "INR" }, awaiting_confirmation: { amount_paise: 700_000, count: 1, currency: "INR" }, finished: { amount_paise: 12_500_000, count: 9, currency: "INR" } });
+        if (scenario.totals === "zero") return send(res, 200, { as_of: "2026-10-28", to_pay: z, overdue: z, awaiting_confirmation: z, not_received: z, finished: z });
+        return send(res, 200, { as_of: "2026-10-28", to_pay: { amount_paise: 1_150_000, count: 2, currency: "INR" }, overdue: { amount_paise: 650_000, count: 1, currency: "INR" }, awaiting_confirmation: { amount_paise: 700_000, count: scenario.totals === "denied" ? 2 : 1, currency: "INR" }, not_received: scenario.totals === "denied" ? { amount_paise: 300_000, count: 1, currency: "INR" } : z, finished: { amount_paise: 12_500_000, count: 9, currency: "INR" } });
       }
 
       if (path === "/api/v1/deal-memos/mine") {

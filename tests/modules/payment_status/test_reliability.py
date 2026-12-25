@@ -6,12 +6,13 @@ it is built carelessly.
 """
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from app.modules.payment_status import reliability
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.service import unpaid_date_for
 
 BRAND = uuid.uuid4()
 RRN = "412345678901"
@@ -39,6 +40,18 @@ def paid_on(day: int, **overrides) -> PaymentStatus:
         reference=RRN,
         marked_paid_at=datetime(2026, 9, day, 10, 0, tzinfo=UTC),
         **overrides,
+    )
+
+
+def confirmed_on(day: int, **overrides) -> PaymentStatus:
+    """Marked sent on that day of September, and confirmed by the creator."""
+    return paid_on(day, confirmed_at=datetime(2026, 9, 19, 9, 0, tzinfo=UTC), **overrides)
+
+
+def denied_on(day: int, **overrides) -> PaymentStatus:
+    """Marked sent on that day of September; the creator says it never came."""
+    return paid_on(
+        day, not_received_at=datetime(2026, 9, 19, 9, 0, tzinfo=UTC), **overrides
     )
 
 
@@ -72,7 +85,7 @@ def test_a_brand_with_no_deals_has_nothing_to_report():
 
 def test_figures_are_withheld_below_three_completed_deals():
     """D-027. Two out of two is not evidence of anything."""
-    result = build([paid_on(5), paid_on(6)])
+    result = build([confirmed_on(5), confirmed_on(6)])
 
     assert result.status == reliability.NO_HISTORY_YET
     assert result.deals_completed == 2
@@ -81,14 +94,14 @@ def test_figures_are_withheld_below_three_completed_deals():
 
 def test_withheld_is_not_the_same_as_zero():
     """None must never be rendered as 0%. It means 'not enough to say'."""
-    result = build([paid_on(5)])
+    result = build([confirmed_on(5)])
 
     assert result.paid_on_time_share is None
     assert result.deals_paid == 1
 
 
 def test_three_completed_deals_is_enough_to_speak():
-    result = build([paid_on(5), paid_on(6), paid_on(7)])
+    result = build([confirmed_on(5), confirmed_on(6), confirmed_on(7)])
 
     assert result.status == reliability.HAS_HISTORY
     assert result.deals_completed == 3
@@ -128,7 +141,7 @@ def test_never_paying_leaves_the_speed_figure_undefined():
 
 
 def test_one_unpaid_deal_drags_the_share_down():
-    result = build([paid_on(5), paid_on(6), paid_on(7), never_paid()])
+    result = build([confirmed_on(5), confirmed_on(6), confirmed_on(7), never_paid()])
 
     assert result.deals_completed == 4
     assert result.paid_on_time_share == 0.75
@@ -147,7 +160,14 @@ def test_a_brand_owing_money_right_now_never_simply_reads_as_new():
 
 
 def test_overdue_is_reported_above_the_floor_too():
-    result = build([paid_on(5), paid_on(6), paid_on(7), record(due_on=date(2026, 9, 15))])
+    result = build(
+        [
+            confirmed_on(5),
+            confirmed_on(6),
+            confirmed_on(7),
+            record(due_on=date(2026, 9, 15)),
+        ]
+    )
 
     assert result.status == reliability.HAS_HISTORY
     assert result.currently_overdue == 1
@@ -161,7 +181,7 @@ def test_a_payment_still_inside_its_deadline_is_not_overdue():
 
 
 def test_a_settled_record_is_not_counted_as_overdue():
-    result = build([paid_on(5), paid_on(6), paid_on(7)])
+    result = build([confirmed_on(5), confirmed_on(6), confirmed_on(7)])
 
     assert result.currently_overdue == 0
 
@@ -179,37 +199,145 @@ def test_a_payment_that_is_merely_late_is_not_yet_a_failure():
     assert result.currently_overdue == 1
 
 
-def test_a_payment_the_creator_never_confirmed_still_counts_for_the_brand():
-    """D-033: the creator's silence is not the brand's fault. The brand did
-    the thing being measured."""
-    unconfirmed = paid_on(5)  # marked long ago, never confirmed
+def test_a_payment_only_the_brand_vouches_for_is_counted_apart():
+    """D-249. Until 25 December 2026 marking every payment sent, and sending
+    none, read as paying everyone on time."""
+    word_only = [paid_on(5), paid_on(6), paid_on(7)]
 
-    result = build([unconfirmed, paid_on(6), paid_on(7)], today=date(2026, 10, 30))
+    for today in (TODAY, date(2026, 10, 30)):  # inside the window, and long after
+        result = build(word_only, today=today)
 
+        assert result.deals_paid_unconfirmed == 3
+        assert result.deals_completed == 0
+        assert result.deals_paid == 0
+        assert result.status == reliability.NO_HISTORY_YET
+        assert result.paid_on_time_share is None
+        assert result.median_days_to_pay is None
+
+
+def test_a_confirmed_payment_counts():
+    result = build([confirmed_on(5), paid_on(6), paid_on(7)])
+
+    assert result.deals_paid == 1
+    assert result.deals_completed == 1
+    assert result.deals_paid_unconfirmed == 2
+
+
+def test_a_payment_the_creator_says_never_came_counts_as_answered_and_not_paid():
+    result = build([denied_on(5), confirmed_on(6), confirmed_on(7), paid_on(8)])
+
+    assert result.deals_not_received == 1
+    assert result.deals_paid == 2
+    assert result.deals_unpaid == 0
+    assert result.deals_paid_unconfirmed == 1
     assert result.deals_completed == 3
+    assert result.paid_on_time_share == pytest.approx(2 / 3)
+    assert result.median_days_to_pay == 5.5  # 5 and 6 days; the denied one in neither
+
+
+def test_what_a_creator_denies_shows_below_the_floor_too():
+    result = build([denied_on(5)])
+
+    assert result.status == reliability.NO_HISTORY_YET
+    assert result.deals_not_received == 1
+
+
+def test_a_payment_denied_until_long_after_it_was_marked_is_paid_but_not_on_time():
+    """The brand's date is on time; the creator said otherwise for months."""
+    late = confirmed_on(5, id=uuid.uuid4())
+    others = [confirmed_on(6), confirmed_on(7)]
+
+    result = reliability.build_record(
+        [late, *others], BRAND, TODAY, denied_until_late={late.id}
+    )
+
+    assert (result.deals_paid, result.deals_completed) == (3, 3)
+    assert result.paid_on_time_share == pytest.approx(2 / 3)
+    assert result.median_days_to_pay == 5.5  # 5 and 6 days; its own is unknown
+
+
+def test_with_no_day_anybody_stands_behind_there_is_no_usual_speed():
+    late = [confirmed_on(5, id=uuid.uuid4()) for _ in range(3)]
+
+    result = reliability.build_record(
+        late, BRAND, TODAY, denied_until_late={payment.id for payment in late}
+    )
+
+    assert (result.deals_paid, result.paid_on_time_share) == (3, 0.0)
+    assert result.median_days_to_pay is None
+
+
+# --- disputing a debt does not wipe it off --------------------------------
+
+
+def test_disputing_old_debts_does_not_improve_the_share():
+    """Three confirmed and five long unpaid is 37.5%. Disputing the five read
+    100% for a month until the second review of 25 December 2026."""
+    confirmed = [confirmed_on(5), confirmed_on(6), confirmed_on(7)]
+    debts = [never_paid() for _ in range(5)]
+    for debt in debts:
+        debt.id = uuid.uuid4()
+
+    result = reliability.build_record(
+        [*confirmed, *debts], BRAND, TODAY, {debt.id for debt in debts}
+    )
+
+    assert (result.paid_on_time_share, result.deals_completed) == (0.375, 8)
+    assert result.deals_unpaid == 0  # never called unpaid while they argue
+    assert result.currently_overdue == 5
+
+
+def test_a_disputed_debt_counts_from_the_day_it_would_have_read_unpaid():
+    debt = record(id=uuid.uuid4())
+    day = unpaid_date_for(DUE_ON)
+
+    def completed(today):
+        return reliability.build_record([debt], BRAND, today, {debt.id}).deals_completed
+
+    assert completed(day - timedelta(days=1)) == 0
+    assert completed(day) == 1
+
+
+# --- marking a debt does not wipe it off ----------------------------------
+
+
+def test_marking_old_unpaid_debts_sent_does_not_improve_the_share():
+    """Three confirmed and five long unpaid is 37.5%. Marking the five sent
+    read 100% until the independent review of 25 December 2026."""
+    confirmed = [confirmed_on(5), confirmed_on(6), confirmed_on(7)]
+    unpaid = [never_paid() for _ in range(5)]
+    assert build([*confirmed, *unpaid]).paid_on_time_share == 0.375
+
+    for debt in unpaid:
+        debt.method, debt.reference = "cash", "cash"
+        debt.marked_paid_at = datetime(2026, 9, 20, 9, 0, tzinfo=UTC)
+    result = build([*confirmed, *unpaid])
+
+    assert result.paid_on_time_share == 0.375
+    assert result.deals_completed == 8
     assert result.deals_paid == 3
-    assert result.paid_on_time_share == 1.0
+    assert result.deals_paid_unconfirmed == 5
+    assert result.deals_unpaid == 0
 
 
-def test_a_confirmed_payment_counts(db=None):
-    confirmed = paid_on(5, confirmed_at=datetime(2026, 9, 6, 9, 0, tzinfo=UTC))
+def test_marked_on_the_due_date_waits_for_the_creator_and_a_day_later_counts():
+    on_the_day, a_day_late = build([paid_on(8)]), build([paid_on(9)])
 
-    result = build([confirmed, paid_on(6), paid_on(7)])
-
-    assert result.deals_paid == 3
+    assert (on_the_day.deals_completed, a_day_late.deals_completed) == (0, 1)
+    assert on_the_day.deals_paid_unconfirmed == a_day_late.deals_paid_unconfirmed == 1
 
 
 # --- being on time --------------------------------------------------------
 
 
 def test_paying_on_the_due_date_is_on_time():
-    result = build([paid_on(8), paid_on(8), paid_on(8)])
+    result = build([confirmed_on(8), confirmed_on(8), confirmed_on(8)])
 
     assert result.paid_on_time_share == 1.0
 
 
 def test_paying_the_day_after_is_not():
-    result = build([paid_on(9), paid_on(8), paid_on(8)])
+    result = build([confirmed_on(9), confirmed_on(8), confirmed_on(8)])
 
     assert result.paid_on_time_share == pytest.approx(2 / 3)
 
@@ -217,14 +345,14 @@ def test_paying_the_day_after_is_not():
 def test_the_median_is_the_usual_wait_not_the_worst_one():
     """One slow payment among three should not read as though every payment
     is slow."""
-    result = build([paid_on(3), paid_on(4), paid_on(30)])
+    result = build([confirmed_on(3), confirmed_on(4), confirmed_on(30)])
 
     assert result.median_days_to_pay == 3  # 2, 3 and 29 days
 
 
 def test_days_are_counted_from_approval():
     """The question a creator asks is "how long after I finished?"."""
-    result = build([paid_on(5), paid_on(5), paid_on(5)])
+    result = build([confirmed_on(5), confirmed_on(5), confirmed_on(5)])
 
     assert result.median_days_to_pay == 4  # approved 1 Sep, paid 5 Sep
 
@@ -239,10 +367,13 @@ def test_the_indian_calendar_decides_whether_a_payment_was_on_time():
     """
     just_past_midnight_in_india = datetime(2026, 9, 8, 19, 0, tzinfo=UTC)
     missed_it = record(
-        method="upi", reference=RRN, marked_paid_at=just_past_midnight_in_india
+        method="upi",
+        reference=RRN,
+        marked_paid_at=just_past_midnight_in_india,
+        confirmed_at=datetime(2026, 9, 19, 9, 0, tzinfo=UTC),
     )
 
-    result = build([missed_it, paid_on(8), paid_on(8)])
+    result = build([missed_it, confirmed_on(8), confirmed_on(8)])
 
     assert result.paid_on_time_share == pytest.approx(2 / 3)
 
@@ -253,7 +384,7 @@ def test_the_indian_calendar_decides_whether_a_payment_was_on_time():
 def test_the_figure_is_what_happened_not_a_number_pulled_toward_average():
     """Shrinkage is right for opinions and wrong for records. Three out of
     four is reported as three out of four."""
-    result = build([paid_on(5), paid_on(6), paid_on(7), never_paid()])
+    result = build([confirmed_on(5), confirmed_on(6), confirmed_on(7), never_paid()])
 
     assert result.paid_on_time_share == 0.75
     assert result.deals_completed == 4
@@ -261,7 +392,7 @@ def test_the_figure_is_what_happened_not_a_number_pulled_toward_average():
 
 def test_the_count_always_travels_with_the_figures():
     """People ignore sample size unless it is in front of them, so it is."""
-    result = build([paid_on(5), paid_on(6), paid_on(7)])
+    result = build([confirmed_on(5), confirmed_on(6), confirmed_on(7)])
 
     assert result.deals_completed == 3
     assert result.deals_paid == 3
@@ -272,7 +403,7 @@ def test_the_count_always_travels_with_the_figures():
 
 
 def test_the_record_says_how_many_different_creators_it_rests_on():
-    payments = [paid_on(5), paid_on(6), never_paid()]
+    payments = [confirmed_on(5), confirmed_on(6), never_paid()]
     for payment in payments:
         payment.id = uuid.uuid4()  # pure rows: give them the ids a database would
     first, second = uuid.uuid4(), uuid.uuid4()

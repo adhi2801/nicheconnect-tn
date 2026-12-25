@@ -33,17 +33,20 @@ export function StatRow({ role, items, total }: { role: Role; items: AttentionIt
       </div>
     );
   }
-  const { awaiting_confirmation: awaiting, to_pay: toPay, overdue, finished } = totals.data;
+  const { awaiting_confirmation: marked, not_received: denied, to_pay: toPay, overdue, finished } = totals.data;
+  // Money the creator says never came is not waiting for their confirmation (D-249).
+  const awaiting = { amount_paise: marked.amount_paise - denied.amount_paise, count: marked.count - denied.count };
+  const missing = denied.count > 0 ? <Pill tone="bad">{t(`today.money.${role === "creator" ? "creator" : "brand"}.notReceived`, { amount: formatPaise(denied.amount_paise) })}</Pill> : null;
   const late = overdue.amount_paise > 0 ? <Pill tone="bad">{t("today.money.late", { amount: formatPaise(overdue.amount_paise) })}</Pill> : null;
   // What each person acts on comes first: a creator confirms what a brand sent, a brand pays.
   const cards = role === "creator"
     ? [
-        { label: t("today.money.creator.awaiting"), bucket: awaiting, extra: null },
+        { label: t("today.money.creator.awaiting"), bucket: awaiting, extra: missing },
         { label: t("today.money.creator.toPay"), bucket: toPay, extra: late },
       ]
     : [
         { label: t("today.money.brand.toPay"), bucket: toPay, extra: late },
-        { label: t("today.money.brand.awaiting"), bucket: awaiting, extra: null },
+        { label: t("today.money.brand.awaiting"), bucket: awaiting, extra: missing },
       ];
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[repeat(4,minmax(0,1fr))]">

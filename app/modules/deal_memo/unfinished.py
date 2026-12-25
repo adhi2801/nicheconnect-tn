@@ -9,6 +9,10 @@ it: a deal cancelled after its proof was approved still owes its payment
 until the creator confirms it arrived (D-147). A draft or a memo
 waiting for an answer counts as unfinished: someone is waiting on it, and
 either side can cancel or decline it in one step.
+
+A creator who says the money never came is not held by that deal (D-249):
+only confirming money they never got would free them. It still holds the
+brand, and an open dispute about it still holds both.
 """
 
 import uuid
@@ -17,6 +21,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo import stage
@@ -50,18 +55,25 @@ def unfinished_deals(
         (
             memo.id
             for memo in memos
-            if stages[memo.id].stage not in DONE
-            or stages[memo.id].has_open_dispute
-            or stages[memo.id].money_owed
+            if _holds(stages[memo.id], creator=creator_id is not None)
         ),
         key=str,
     )
+
+
+def _holds(at: stage.DealStage, *, creator: bool) -> bool:
+    if at.has_open_dispute:
+        return True
+    if creator and at.not_received:
+        return False
+    return at.stage not in DONE or at.money_owed
 
 
 def creators_waiting_on(
     db: Session, now: datetime, brand_id: uuid.UUID
 ) -> dict[uuid.UUID, int]:
     """Each creator account with a deal unfinished with this brand, and how many.
+    None for a creator who has deleted theirs.
 
     For telling them when the brand changes hands (D-151). Five queries at
     most, however many deals.
@@ -75,7 +87,8 @@ def creators_waiting_on(
         .select_from(DealMemo)
         .join(Application, Application.id == DealMemo.application_id)
         .join(Creator, Creator.id == Application.creator_id)
-        .where(DealMemo.id.in_(memos))
+        .join(Account, Account.id == Creator.account_id)
+        .where(DealMemo.id.in_(memos), Account.deleted_at.is_(None))
     ):
         waiting[account_id] = waiting.get(account_id, 0) + 1
     return waiting

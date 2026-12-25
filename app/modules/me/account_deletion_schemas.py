@@ -63,7 +63,9 @@ class AccountDeletionRead(BaseModel):
     unfinished_deals: int = Field(
         description=(
             "Your deals not yet finished, declined or cancelled, or with a "
-            "payment dispute open. Asking is refused while any is, and an "
+            "payment dispute open, or approved work not yet confirmed as paid. "
+            "Not one whose money you, its creator, say has not arrived, unless a "
+            "dispute about it is open. Asking is refused while any is, and an "
             "erasure is held by one begun meanwhile"
         )
     )

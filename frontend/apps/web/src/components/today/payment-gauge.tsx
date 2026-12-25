@@ -14,28 +14,32 @@ const CY = 108;
 const ARC = `M ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${CX + R} ${CY}`;
 const GAP = 1.4; // between segments, in hundredths of the arc
 
-/** Where all the person's payments stand as one half-circle: confirmed, waiting to be confirmed, and not yet marked as paid
- *  (striped, because it is the part still to come). The words and amounts beside it say the same thing. */
+/** Where all the person's payments stand as one half-circle: confirmed, waiting to be confirmed, said not to have arrived, and not yet marked as paid
+ *  (striped, because it is the part still to come; the part said not to have arrived is crossed). The words and amounts beside it say the same thing. */
 export function PaymentGauge({ role }: { role: Role }) {
   const totals = usePaymentTotals();
   const hatchId = useId();
+  const crossedId = useId();
   if (totals.isPending) return <Skeleton className="h-64 rounded-[1.75rem]" />;
   if (totals.data === undefined) return null; // the figure cards above already say the payments could not be loaded
 
   const done = totals.data.finished.amount_paise;
-  const waiting = totals.data.awaiting_confirmation.amount_paise;
+  const denied = totals.data.not_received.amount_paise; // the creator says it never came (D-249), so nobody waits for them to confirm it
+  const waiting = totals.data.awaiting_confirmation.amount_paise - denied;
   const notMarked = totals.data.to_pay.amount_paise;
-  const sum = done + waiting + notMarked;
+  const sum = done + waiting + denied + notMarked;
   const pct = sum > 0 ? Math.round((done / sum) * 100) : 0;
   const parts = sum > 0 ? [
     { key: "done", share: (done / sum) * 100, stroke: "var(--c-gauge-deep)" },
     { key: "waiting", share: (waiting / sum) * 100, stroke: "var(--c-gauge-mid)" },
+    { key: "denied", share: (denied / sum) * 100, stroke: `url(#${crossedId})` },
     { key: "notMarked", share: (notMarked / sum) * 100, stroke: `url(#${hatchId})` },
   ] : [];
   let start = 0;
   const legend = [
     { label: t("today.gauge.legendConfirmed"), amount: done, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-deep" /> },
     { label: t("today.gauge.legendWaiting"), amount: waiting, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-mid" /> },
+    ...(denied > 0 ? [{ label: t("today.gauge.legendNotReceived"), amount: denied, swatch: <span aria-hidden className="crossed size-3 rounded-full ring-1 ring-bad" /> }] : []),
     { label: t("today.gauge.legendNotMarked"), amount: notMarked, swatch: <span aria-hidden className="hatch size-3 rounded-full ring-1 ring-gauge-mid" /> },
   ];
   return (
@@ -47,6 +51,10 @@ export function PaymentGauge({ role }: { role: Role }) {
             <pattern id={hatchId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="7" height="7" fill="var(--c-highlight-soft)" />
               <line x1="0" y1="0" x2="0" y2="7" stroke="var(--c-gauge-mid)" strokeWidth="2.2" />
+            </pattern>
+            <pattern id={crossedId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="7" height="7" fill="var(--c-bad-soft)" />
+              <path d="M0 0V7M0 0H7" stroke="var(--c-bad)" strokeWidth="2.2" />
             </pattern>
           </defs>
           <path d={ARC} stroke="var(--c-surface-sunk)" strokeWidth={26} pathLength={100} />

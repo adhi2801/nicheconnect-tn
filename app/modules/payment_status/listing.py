@@ -31,7 +31,8 @@ from app.modules.payment_status.models import PaymentStatus
 VIEWS: dict[str, ColumnElement[bool]] = {
     # The brand has not said it paid yet: due, late or unpaid.
     "to_pay": PaymentStatus.marked_paid_at.is_(None),
-    # Said to be sent, not yet confirmed as arrived.
+    # Said to be sent, not confirmed as arrived: unanswered, or the creator says
+    # it never came. The row's state says which.
     "awaiting_confirmation": and_(
         PaymentStatus.marked_paid_at.is_not(None), PaymentStatus.confirmed_at.is_(None)
     ),
@@ -65,6 +66,7 @@ class PaymentTotals:
     to_pay: Bucket
     overdue: Bucket
     awaiting_confirmation: Bucket
+    not_received: Bucket
     finished: Bucket
 
 
@@ -128,13 +130,15 @@ def totals(db: Session, party: Brand | Creator, today: date) -> PaymentTotals:
     """How many payments, and how much, in each view, in one query.
 
     `overdue` is the part of `to_pay` past its due date, so it is always
-    shown and never hidden inside a bigger number (D-027).
+    shown and never hidden inside a bigger number (D-027). `not_received` is
+    the part of `awaiting_confirmation` the creator says never came (D-249).
     """
     overdue = and_(VIEWS["to_pay"], PaymentStatus.due_on < today)
     conditions = {
         "to_pay": VIEWS["to_pay"],
         "overdue": overdue,
         "awaiting_confirmation": VIEWS["awaiting_confirmation"],
+        "not_received": PaymentStatus.not_received_at.is_not(None),
         "finished": VIEWS["finished"],
     }
     columns: list[ColumnElement[int]] = []

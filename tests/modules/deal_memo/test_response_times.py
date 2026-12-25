@@ -7,6 +7,7 @@ from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.response_times import (
     MEMO_ANSWERED,
     MIN_EXAMPLES,
+    PAYMENT_CONFIRMED,
     WORK_REVIEWED,
     summarise,
     waits,
@@ -40,6 +41,17 @@ def test_an_approval_by_the_clock_counts_as_the_wait_it_was():
     ]
 
     assert waits(entries, *WORK_REVIEWED) == [168]
+
+
+def test_saying_the_money_never_came_is_an_answer():
+    """D-249: the wait after it is the brand's, not the creator's."""
+    entries = [
+        entry(DEAL_A, "payment_marked_paid", 0),
+        entry(DEAL_A, "payment_not_received", 2),
+        entry(DEAL_A, "payment_confirmed", 40 * 24),
+    ]
+
+    assert waits(entries, *PAYMENT_CONFIRMED) == [2]
 
 
 def test_a_resubmission_is_timed_again():

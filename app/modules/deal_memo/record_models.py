@@ -87,6 +87,10 @@ RECORD_KINDS: tuple[str, ...] = (
     # creator named. A direct deal's record opens with the first.
     "direct_offer_proposed",
     "direct_offer_accepted",
+    # The creator saying the money marked sent has not arrived, and taking that
+    # back (D-249).
+    "payment_not_received",
+    "payment_not_received_withdrawn",
 )
 # The entries that open a chain of their own; any other first entry is
 # preceded by `record_started`.

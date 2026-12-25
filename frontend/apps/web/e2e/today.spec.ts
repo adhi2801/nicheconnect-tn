@@ -58,6 +58,19 @@ test("payments show what each role acts on first, with late money called out", a
   await expect(page.getByText("₹1,25,000").first()).toBeVisible(); // confirmed so far, Indian grouping
 });
 
+for (const [role, pill] of [["Creator", "₹3,000 you say hasn't arrived"], ["Brand", "₹3,000 creators say hasn't arrived"]] as const) {
+  test(`money the creator says never came is not shown as waiting, for a ${role.toLowerCase()}`, async ({ page }) => {
+    await scenario({ totals: "denied" });
+    await signIn(page, role);
+    await expect(page.getByText(pill)).toBeVisible();
+    const gauge = page.getByRole("list").filter({ hasText: "Said not to have arrived" });
+    await expect(gauge.getByRole("listitem").filter({ hasText: "Said not to have arrived" })).toContainText("₹3,000");
+    await expect(gauge.getByRole("listitem").filter({ hasText: "Waiting to confirm" })).toContainText("₹4,000"); // of the ₹7,000 marked sent
+    const card = page.getByText(pill).locator("xpath=ancestor::*[contains(., '₹4,000')][1]"); // the figure card the note sits on
+    await expect(card).toContainText("1 payment"); // two were marked sent, one of them denied
+  });
+}
+
 test("when nothing needs the person, Today says so calmly and points forward", async ({ page }) => {
   await scenario({ attention: "empty", totals: "zero" });
   await signIn(page);

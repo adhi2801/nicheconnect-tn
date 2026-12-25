@@ -39,6 +39,10 @@
         "titleAfterDraft": "{name} sent the finished work. Check it matches the draft",
         "button": "See the work"
       },
+      "payment_not_received": {
+        "title": "{name} says your payment has not arrived",
+        "button": "Check the payment"
+      },
       "pay_creator": {
         "title": "Pay {name} {amount}",
         "titleNoAmount": "Pay {name}",

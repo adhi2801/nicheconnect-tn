@@ -124,7 +124,11 @@ class ReportDealRead(BaseModel):
         description="When the creator confirmed it arrived"
     )
     paid_on_time: bool | None = Field(
-        description="Marked as sent on or before the due date. Null until marked"
+        description=(
+            "Marked as sent on or before the due date. Null until marked, and "
+            "while the creator says it has not arrived. False when they said so "
+            "and confirmed it only more than three days after it was marked"
+        )
     )
     results: ReportResultsRead
     record: ReportSealRead
@@ -145,7 +149,13 @@ class ReportTotalsRead(BaseModel):
     )
     delivered_on_time: int
     payments_sent: int = Field(description="Payments the brand marked as sent")
-    payments_sent_on_time: int
+    payments_sent_on_time: int = Field(
+        description=(
+            "Of those, sent on time. Not one the creator says has not arrived, "
+            "or said so and then confirmed more than three days after it was "
+            "marked"
+        )
+    )
     results: ReportResultsRead
     records_intact: bool = Field(description="Every deal's record checks")
 

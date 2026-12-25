@@ -12,6 +12,7 @@ import pytest
 
 from app.modules.admin.numbers_router import NUMBERS_LIMIT
 from app.modules.campaigns.models import Application
+from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import User, brand_user, creator_user
@@ -253,6 +254,29 @@ def test_paid_on_time_is_marked_paid_by_the_due_date_in_tamil_nadu(client, admin
     assert current["payments_confirmed"] == 5
     assert current["paid_on_time"] == 4
     assert current["paid_on_time_share"] == pytest.approx(0.8)
+
+
+def test_paid_on_time_leaves_out_what_the_creator_denied_until_long_after(
+    client, admin, world, db
+):
+    """D-249: as the brand's own record reads it (`late_confirmation`)."""
+    campaign = world.campaign(at(10))
+    for n, confirmed in enumerate((at(25), at(28), at(28))):
+        memo = world.deal(campaign, at(11 + n))
+        payment = world.payment(memo, date(2024, 3, 26), at(22), confirmed)
+        if n < 2:  # the third creator only forgot to confirm
+            record_service.append_for_payment(
+                db,
+                payment.id,
+                kind="payment_not_received",
+                actor_role="creator",
+                now=at(23),
+                facts={"payment_id": str(payment.id)},
+            )
+
+    current = numbers(client, admin, world.city)["current"]
+
+    assert (current["payments_confirmed"], current["paid_on_time"]) == (3, 2)
 
 
 def test_active_brands_and_creators_did_something_that_moves_a_deal(client, admin, world):

@@ -26,9 +26,9 @@ def brand_id_of(db, user) -> str:
     return str(db.scalar(select(Brand.id).where(Brand.account_id == user.account_id)))
 
 
-def approved_deal(client: TestClient, db, clock, brand) -> str:
+def approved_deal(client: TestClient, db, clock, brand, creator=None) -> str:
     """One deal taken all the way to approved work, so payment is open."""
-    creator = creator_user(db, clock)
+    creator = creator or creator_user(db, clock)
     memo_id = accepted_memo(client, brand, creator)
     proof_id = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
@@ -47,6 +47,21 @@ def pay(client, brand, memo_id) -> None:
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
         json={"method": "upi", "reference": RRN},
         headers=brand.headers,
+    )
+    assert response.status_code == 200, response.text
+
+
+def paid_deal(client, db, clock, brand) -> None:
+    """A deal the brand says it paid and the creator confirmed."""
+    creator = creator_user(db, clock)
+    memo_id = approved_deal(client, db, clock, brand, creator)
+    pay(client, brand, memo_id)
+    confirm(client, creator, memo_id)
+
+
+def confirm(client, creator, memo_id) -> None:
+    response = client.post(
+        f"{MEMOS_URL}/{memo_id}/payment/confirm", headers=creator.headers
     )
     assert response.status_code == 200, response.text
 
@@ -71,7 +86,7 @@ def test_a_brand_with_no_deals_reads_as_new(client, db, brand):
 
 def test_figures_stay_hidden_until_three_deals(client, db, brand, clock):
     for _ in range(2):
-        pay(client, brand, approved_deal(client, db, clock, brand))
+        paid_deal(client, db, clock, brand)
 
     body = client.get(
         reliability_url(brand_id_of(db, brand)), headers=brand.headers
@@ -84,7 +99,7 @@ def test_figures_stay_hidden_until_three_deals(client, db, brand, clock):
 
 def test_three_deals_paid_on_time_reads_as_a_clean_record(client, db, brand, clock):
     for _ in range(3):
-        pay(client, brand, approved_deal(client, db, clock, brand))
+        paid_deal(client, db, clock, brand)
 
     body = client.get(
         reliability_url(brand_id_of(db, brand)), headers=brand.headers
@@ -130,12 +145,13 @@ def test_a_new_brand_cannot_hide_a_creator_it_is_still_owing(client, db, brand, 
 
 
 def test_paying_late_shows_in_the_share(client, db, brand, clock):
-    on_time = [approved_deal(client, db, clock, brand) for _ in range(2)]
-    slow = approved_deal(client, db, clock, brand)
-    for memo_id in on_time:
-        pay(client, brand, memo_id)
+    late_creator = creator_user(db, clock)
+    slow = approved_deal(client, db, clock, brand, late_creator)
+    for _ in range(2):
+        paid_deal(client, db, clock, brand)
     clock.advance(timedelta(days=10))
     pay(client, brand, slow)
+    confirm(client, late_creator, slow)
 
     body = client.get(
         reliability_url(brand_id_of(db, brand)), headers=brand.headers
@@ -152,7 +168,7 @@ def test_a_creator_can_check_a_brand_before_applying(client, db, brand, clock):
     """The only moment this can change a decision."""
     creator = creator_user(db, clock)
     for _ in range(3):
-        pay(client, brand, approved_deal(client, db, clock, brand))
+        paid_deal(client, db, clock, brand)
 
     response = client.get(
         reliability_url(brand_id_of(db, brand)), headers=creator.headers
@@ -184,7 +200,7 @@ def test_an_unknown_brand_is_not_found(client, brand):
 def test_one_brands_deals_never_land_on_another_brands_record(client, db, brand, clock):
     other = brand_user(db, clock)
     for _ in range(3):
-        pay(client, brand, approved_deal(client, db, clock, brand))
+        paid_deal(client, db, clock, brand)
 
     body = client.get(
         reliability_url(brand_id_of(db, other)), headers=other.headers

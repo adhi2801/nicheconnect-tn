@@ -15,6 +15,7 @@ from app.modules.deal_memo.stage import (
     DealStage,
     stage_of,
 )
+from app.modules.deal_memo.unfinished import _holds
 from app.modules.payment_status.models import PaymentStatus
 
 NOW = datetime(2026, 10, 4, 9, 0, tzinfo=UTC)
@@ -234,6 +235,19 @@ def test_a_deal_cancelled_before_any_approved_work_owes_nothing():
     assert (
         stage_of(memo("cancelled"), [proof("submitted")], None, NOW).money_owed is False
     )
+
+
+@pytest.mark.parametrize("status", ["accepted", "cancelled"])
+def test_a_deal_whose_money_never_came_holds_the_brand_and_not_the_creator(status):
+    """D-249: whether the deal ran to its end or was cancelled after the work."""
+    said = payment(marked=True)
+    said.not_received_at = said.marked_paid_at
+
+    found = stage_of(memo(status), [proof("approved")], said, NOW)
+
+    assert found.not_received is True
+    assert _holds(found, creator=False) is True
+    assert _holds(found, creator=True) is False
 
 
 def test_a_submitted_draft_waits_on_the_brand_and_an_approved_one_moves_the_deal_on():

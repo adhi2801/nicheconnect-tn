@@ -77,7 +77,7 @@ def brand_response_times(
     description=(
         "From a memo sent to its answer (accepted, declined or a change "
         "requested), and from a payment marked as sent to the creator "
-        "confirming it arrived. " + _MEANING
+        "confirming it arrived, or saying it has not. " + _MEANING
     ),
     responses={
         **_ERRORS,

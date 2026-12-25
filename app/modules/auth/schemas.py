@@ -399,6 +399,7 @@ class PublicCreatorSummary(BaseModel):
 AttentionKind = Literal[
     "respond_to_dispute",
     "pay_creator",
+    "payment_not_received",
     "review_proof",
     "review_draft",
     "revise_memo",

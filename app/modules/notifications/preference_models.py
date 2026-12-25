@@ -46,6 +46,8 @@ URGENT_TYPES: tuple[str, ...] = (
     "proof_submitted",
     "proof_revision_requested",
     "payment_marked_paid",
+    # A creator says money the brand marked sent never came (D-249).
+    "payment_not_received",
     "report_due_soon",
     "report_overdue",
     "content_withheld",

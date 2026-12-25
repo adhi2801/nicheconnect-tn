@@ -34,6 +34,8 @@ DELETION_PENDING = "deletion_pending"
 BRAND_KINDS: tuple[str, ...] = (
     "respond_to_dispute",
     "pay_creator",
+    # Marked sent, and the creator says it has not arrived (D-249).
+    "payment_not_received",
     "review_proof",
     # A draft shown before posting, waiting for the brand (item 27).
     "review_draft",
@@ -88,6 +90,7 @@ _PRIORITY = {
             "phone_change_pending",
             "upi_change_pending",
             "respond_to_dispute",
+            "payment_not_received",
             "pay_creator",
             "confirm_payment",
             "payment_overdue",

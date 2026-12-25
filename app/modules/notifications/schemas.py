@@ -28,6 +28,7 @@ NotificationType = Literal[
     "proof_revision_requested",
     "payment_marked_paid",
     "payment_confirmed",
+    "payment_not_received",
     "invitation_received",
     "invitation_accepted",
     "invitation_declined",

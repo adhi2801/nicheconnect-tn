@@ -102,8 +102,8 @@ test("anything late comes first, whatever its kind (Erode Harish, 16 December 20
   assert.deepEqual(todosOf(items, null).map((t) => t.memoId), ["c", "b", "d", "a"]);
 });
 
-test("the order of kinds: a dispute, a change asked, an unsent offer, a draft, a post, a payment", () => {
-  const kinds = ["pay_creator", "review_proof", "review_draft", "draft_memo", "revise_memo", "respond_to_dispute"] as const;
+test("the order of kinds: a dispute, money that never came, a change asked, an unsent offer, a draft, a post, a payment", () => {
+  const kinds = ["pay_creator", "review_proof", "review_draft", "draft_memo", "revise_memo", "payment_not_received", "respond_to_dispute"] as const;
   const items = kinds.map((kind, i) => item(kind, { memo_id: `m${i}`, days_left: 3 }));
   assert.deepEqual(todosOf(items, null).map((t) => t.kind), [...kinds].reverse());
 });
@@ -118,6 +118,7 @@ test("a change asked and an unsent offer show no date; a draft and a post say by
   const due = (kind: AttentionItem["kind"], days: number) => todosOf([item(kind, { days_left: days, due_on: "2026-12-20" })], null)[0]?.due;
   assert.equal(due("revise_memo", -3), null);
   assert.equal(due("draft_memo", 2), null);
+  assert.equal(due("payment_not_received", -9), null);
   assert.deepEqual(due("review_proof", 4), { key: "brandDeals.check.date", vars: { date: "20 Dec" }, tone: "neutral" });
   assert.equal(due("review_draft", 0)?.key, "brandDeals.look.today");
   assert.equal(due("pay_creator", 1)?.key, "brandDeals.due.tomorrow");

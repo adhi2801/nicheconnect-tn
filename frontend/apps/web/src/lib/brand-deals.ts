@@ -9,7 +9,7 @@ import type { BrandDealsKey } from "./brand-deals-messages.ts";
 /** The to-dos a brand answers on a deal, most serious first. Campaign-level and account items live elsewhere.
  * An offer written but never sent is one (Erode Harish, 16 December 2026): sending it is the brand's move.
  * payment_overdue is not here: the API sends it to creators only (payment_status/attention.py). */
-export const TODO_KINDS = ["respond_to_dispute", "revise_memo", "draft_memo", "review_draft", "review_proof", "pay_creator"] as const satisfies readonly Kind[];
+export const TODO_KINDS = ["respond_to_dispute", "payment_not_received", "revise_memo", "draft_memo", "review_draft", "review_proof", "pay_creator"] as const satisfies readonly Kind[];
 export type TodoKind = (typeof TODO_KINDS)[number];
 const todoKind = (kind: Kind): TodoKind | undefined => TODO_KINDS.find((k) => k === kind);
 
@@ -34,7 +34,8 @@ export type Todo = {
 // date (ux.md: "the approval window always visible"; Erode Harish, 16 December 2026, HD-032), with Figma's verbs.
 const GROUP: Partial<Record<Kind, "look" | "check">> = { review_draft: "look", review_proof: "check" };
 // A change request has no answer deadline in the API (its due_on is the content date, HD-017), and an unsent offer none.
-const NO_DATE: Kind[] = ["revise_memo", "draft_memo"];
+// Money the creator says never came is not "late" by the brand's account: the two sides disagree (D-249).
+const NO_DATE: Kind[] = ["revise_memo", "draft_memo", "payment_not_received"];
 
 function dueOf(kind: Kind, days: number | null | undefined, dueOn: string | null | undefined): Todo["due"] {
   if (days === null || days === undefined || NO_DATE.includes(kind)) return null;

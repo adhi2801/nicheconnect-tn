@@ -42,9 +42,10 @@ BrandId = Annotated[uuid.UUID, Path(description="The brand's id")]
         "reviews. The figures are withheld until three deals have completed, "
         "because two out of two is not evidence of anything; `null` there "
         "means **not enough to say**, and must not be shown as zero. "
-        "`currently_overdue` is always reported, including for a brand with "
-        "no completed deals, so a new account can never hide a creator who "
-        "is still waiting to be paid."
+        "`currently_overdue`, `deals_not_received` and "
+        "`deals_paid_unconfirmed` are always reported, including for a brand "
+        "with no completed deals, so a new account can never hide a creator "
+        "who is still waiting to be paid."
     ),
     responses={
         401: problem_doc("No access token, or it is invalid or expired"),

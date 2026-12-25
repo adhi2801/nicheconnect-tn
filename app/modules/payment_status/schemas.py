@@ -38,7 +38,9 @@ from app.modules.profiles.schemas import (
 )
 
 PaymentMethod = Literal["upi", "bank_transfer", "cash"]
-PaymentState = Literal["due", "late", "unpaid", "paid", "unconfirmed", "confirmed"]
+PaymentState = Literal[
+    "due", "late", "unpaid", "paid", "unconfirmed", "not_received", "confirmed"
+]
 
 # Keeps these lists honest against the database's own allow-lists.
 ensure_same_values("PaymentMethod", PaymentMethod, PAYMENT_METHODS)
@@ -73,8 +75,10 @@ class PaymentRead(BaseModel):
     """A payment record, with its state read from the dates.
 
     `state` is not a stored column. It is worked out from `due_on`,
-    `marked_paid_at` and `confirmed_at` against today, so it can never be
-    stale (see models.py).
+    `marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be
+    stale (see models.py). `not_received`: the brand says it paid, and the
+    creator says it has not arrived. Show it as what each says, never as a
+    finding about the brand.
     """
 
     id: uuid.UUID
@@ -91,6 +95,9 @@ class PaymentRead(BaseModel):
     reference_auto_matchable: bool
     marked_paid_at: datetime | None
     confirmed_at: datetime | None
+    not_received_at: datetime | None = Field(
+        description="When the creator said it has not arrived; null once they confirm"
+    )
     # A payment being argued about is held at `late` rather than hardening
     # into `unpaid` (D-027), so the UI can say why.
     has_open_dispute: bool
@@ -99,7 +106,10 @@ class PaymentRead(BaseModel):
 
 
 def to_read(
-    payment: PaymentStatus, today: date, *, has_open_dispute: bool = False
+    payment: PaymentStatus,
+    today: date,
+    *,
+    has_open_dispute: bool = False,
 ) -> PaymentRead:
     """Build the response, including the parts that are worked out."""
     return PaymentRead(
@@ -115,6 +125,7 @@ def to_read(
         reference_auto_matchable=is_auto_matchable(payment),
         marked_paid_at=payment.marked_paid_at,
         confirmed_at=payment.confirmed_at,
+        not_received_at=payment.not_received_at,
         has_open_dispute=has_open_dispute,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
@@ -133,16 +144,40 @@ class BrandReliabilityRead(BaseModel):
     has three completed deals (D-027). **Null means "not enough to say" and
     must never be shown as zero** — the two mean opposite things here.
 
-    `currently_overdue` is reported whatever the status, including for a
-    brand with no completed deals at all, so that "new" can never be a place
-    to hide an unpaid creator.
+    A completed deal is one whose outcome somebody other than the brand
+    settles (D-249): the creator confirmed it (`deals_paid`), it ran past its
+    deadline unpaid (`deals_unpaid`), or the creator says it has not arrived
+    (`deals_not_received`). One the brand marked sent after its due date also
+    counts, as not on time, because the brand itself dates it late; so does one
+    never marked sent, as old as an unpaid one and held short of `deals_unpaid`
+    only by an open dispute.
+
+    A payment the creator denied, and confirmed only more than three days after
+    it was marked sent, is in `deals_paid` and is not on time.
+
+    `deals_paid_unconfirmed` is every payment only the brand says it sent,
+    late or not. Show it, `deals_not_received` and `currently_overdue`
+    whatever the status.
     """
 
     brand_id: uuid.UUID
     status: ReliabilityStatus
     deals_completed: int
-    deals_paid: int
+    deals_paid: int = Field(description="The creator confirmed the money arrived")
     deals_unpaid: int
+    deals_not_received: int = Field(
+        description=(
+            "The brand says it paid; the creator says it has not arrived. What each "
+            "side says, not a finding. Always reported"
+        )
+    )
+    deals_paid_unconfirmed: int = Field(
+        description=(
+            "The brand says it paid; the creator has not answered. Never counted as "
+            "paid. One marked sent after its due date is also in `deals_completed`, "
+            "as not on time. Always reported"
+        )
+    )
     currently_overdue: int
     paid_on_time_share: float | None
     median_days_to_pay: float | None
@@ -182,6 +217,8 @@ def to_reliability_read(
         deals_completed=record.deals_completed,
         deals_paid=record.deals_paid,
         deals_unpaid=record.deals_unpaid,
+        deals_not_received=record.deals_not_received,
+        deals_paid_unconfirmed=record.deals_paid_unconfirmed,
         currently_overdue=record.currently_overdue,
         paid_on_time_share=record.paid_on_time_share,
         median_days_to_pay=record.median_days_to_pay,
@@ -291,13 +328,16 @@ class PaymentTotalsRead(BaseModel):
     """How many payments, and how much, in each view, as of `as_of`.
 
     `overdue` is the part of `to_pay` past its due date. It is always
-    returned, zero included, so a screen can never hide it.
+    returned, zero included, so a screen can never hide it. `not_received` is
+    the part of `awaiting_confirmation` the creator says has not arrived: the
+    creator is not being waited on for it, the brand is.
     """
 
     as_of: date
     to_pay: PaymentBucketRead
     overdue: PaymentBucketRead
     awaiting_confirmation: PaymentBucketRead
+    not_received: PaymentBucketRead
     finished: PaymentBucketRead
 
 
@@ -310,5 +350,6 @@ def to_totals_read(totals: PaymentTotals, today: date) -> PaymentTotalsRead:
         to_pay=bucket(totals.to_pay),
         overdue=bucket(totals.overdue),
         awaiting_confirmation=bucket(totals.awaiting_confirmation),
+        not_received=bucket(totals.not_received),
         finished=bucket(totals.finished),
     )

@@ -22,6 +22,7 @@ from app.core.export import (
 )
 from app.core.pagination import Slice, build_slice, older_than_cursor
 from app.modules.auth import suspension
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns import offer_service as offers
@@ -530,7 +531,9 @@ def _notify_other_side(
         if to == "creator"
         else _brand_account_id(db, campaign)
     )
-    if account_id is None:
+    # Someone who deleted their account is told nothing more: what they were
+    # told was erased with it, and nothing would erase a new notice.
+    if account_id is None or suspension.is_deleted(db, account_id):
         return
     details: dict[str, object] = {"campaign_title": campaign.title}
     if message is not None:
@@ -933,7 +936,8 @@ def notify_creators(
             .join(Application, Application.id == DealMemo.application_id)
             .join(Campaign, Campaign.id == Application.campaign_id)
             .join(Creator, Creator.id == Application.creator_id)
-            .where(DealMemo.id.in_(memo_ids))
+            .join(Account, Account.id == Creator.account_id)
+            .where(DealMemo.id.in_(memo_ids), Account.deleted_at.is_(None))
         )
     }
     notifications.record_each(
@@ -948,7 +952,7 @@ def notify_creators(
                 details={"campaign_title": title},
             )
             for application_id, campaign_id, title, account_id in (
-                deals[memo_id] for memo_id in memo_ids
+                deals[memo_id] for memo_id in memo_ids if memo_id in deals
             )
             if account_id is not None
         ],

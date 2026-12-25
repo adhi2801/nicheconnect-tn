@@ -138,6 +138,9 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     # brand is handed to a new owner (D-151): the deal carries on, and the
     # creator knows who now holds the business's account.
     "brand_changed_hands",
+    # To the brand: the creator says a payment it marked sent has not arrived
+    # (D-249).
+    "payment_not_received",
 )
 MAX_DETAILS_LENGTH = 2000
 

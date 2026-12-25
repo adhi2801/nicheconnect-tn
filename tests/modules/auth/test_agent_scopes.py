@@ -70,6 +70,7 @@ ANSWERED_BY_DESIGN = {
     "has_open_dispute",
     "deals_paid",
     "deals_unpaid",
+    "deals_paid_unconfirmed",
     "paid_on_time_share",
 }
 # Taken out of the scopes for what they answered (the independent review of

@@ -1221,7 +1221,7 @@ export interface paths {
         };
         /**
          * How this brand pays
-         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue` is always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.
+         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.
          */
         get: operations["read_brand_reliability_api_v1_brands__brand_id__reliability_get"];
         put?: never;
@@ -2269,7 +2269,7 @@ export interface paths {
         };
         /**
          * How long this creator takes to answer
-         * @description From a memo sent to its answer (accepted, declined or a change requested), and from a payment marked as sent to the creator confirming it arrived. Measured from the deal record, never estimated. `median_hours` is null until there are five examples, meaning **not enough to say**, and must not be shown as zero; `examples` is always returned.
+         * @description From a memo sent to its answer (accepted, declined or a change requested), and from a payment marked as sent to the creator confirming it arrived, or saying it has not. Measured from the deal record, never estimated. `median_hours` is null until there are five examples, meaning **not enough to say**, and must not be shown as zero; `examples` is always returned.
          */
         get: operations["creator_response_times_api_v1_creators__creator_id__response_times_get"];
         put?: never;
@@ -2717,6 +2717,30 @@ export interface paths {
          */
         post: operations["mark_paid_api_v1_deal_memos__memo_id__payment_mark_paid_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deal-memos/{memo_id}/payment/not-received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say the payment has not arrived
+         * @description The creator says the money the brand marked as sent has not reached them. `state` becomes `not_received` and stays so until the creator confirms the payment or takes this back; nothing the brand does ends it. It needs no dispute. It is what the creator says, not a finding about the brand. Saying it twice changes nothing.
+         */
+        post: operations["say_not_received_api_v1_deal_memos__memo_id__payment_not_received_post"];
+        /**
+         * Take back that the payment has not arrived
+         * @description The creator no longer says the money has not arrived. This is not a confirmation: use `confirm` for that. Safe to repeat.
+         */
+        delete: operations["take_back_not_received_api_v1_deal_memos__memo_id__payment_not_received_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3323,7 +3347,7 @@ export interface paths {
         put?: never;
         /**
          * Delete my account, 30 days from now
-         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
+         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
          */
         post: operations["delete_my_account_api_v1_me_deletion_post"];
         /**
@@ -4214,7 +4238,7 @@ export interface components {
             unfinished_deal_ids: string[];
             /**
              * Unfinished Deals
-             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open. Asking is refused while any is, and an erasure is held by one begun meanwhile
+             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile
              */
             unfinished_deals: number;
         };
@@ -5121,7 +5145,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "respond_to_dispute" | "pay_creator" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
+            kind: "respond_to_dispute" | "pay_creator" | "payment_not_received" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
             /** Memo Id */
             memo_id: string | null;
             /** Proof Id */
@@ -5614,9 +5638,20 @@ export interface components {
          *     has three completed deals (D-027). **Null means "not enough to say" and
          *     must never be shown as zero** — the two mean opposite things here.
          *
-         *     `currently_overdue` is reported whatever the status, including for a
-         *     brand with no completed deals at all, so that "new" can never be a place
-         *     to hide an unpaid creator.
+         *     A completed deal is one whose outcome somebody other than the brand
+         *     settles (D-249): the creator confirmed it (`deals_paid`), it ran past its
+         *     deadline unpaid (`deals_unpaid`), or the creator says it has not arrived
+         *     (`deals_not_received`). One the brand marked sent after its due date also
+         *     counts, as not on time, because the brand itself dates it late; so does one
+         *     never marked sent, as old as an unpaid one and held short of `deals_unpaid`
+         *     only by an open dispute.
+         *
+         *     A payment the creator denied, and confirmed only more than three days after
+         *     it was marked sent, is in `deals_paid` and is not on time.
+         *
+         *     `deals_paid_unconfirmed` is every payment only the brand says it sent,
+         *     late or not. Show it, `deals_not_received` and `currently_overdue`
+         *     whatever the status.
          */
         BrandReliabilityRead: {
             /**
@@ -5630,8 +5665,21 @@ export interface components {
             currently_overdue: number;
             /** Deals Completed */
             deals_completed: number;
-            /** Deals Paid */
+            /**
+             * Deals Not Received
+             * @description The brand says it paid; the creator says it has not arrived. What each side says, not a finding. Always reported
+             */
+            deals_not_received: number;
+            /**
+             * Deals Paid
+             * @description The creator confirmed the money arrived
+             */
             deals_paid: number;
+            /**
+             * Deals Paid Unconfirmed
+             * @description The brand says it paid; the creator has not answered. Never counted as paid. One marked sent after its due date is also in `deals_completed`, as not on time. Always reported
+             */
+            deals_paid_unconfirmed: number;
             /** Deals Unpaid */
             deals_unpaid: number;
             /**
@@ -6515,7 +6563,7 @@ export interface components {
             disputes: components["schemas"]["DisputeHistoryRead"];
             /** @description How long the creator takes to answer a memo */
             memo_answered: components["schemas"]["ResponseTimeRead"];
-            /** @description How long the creator takes to confirm a payment arrived */
+            /** @description How long the creator takes to say whether a payment arrived */
             payment_confirmed: components["schemas"]["ResponseTimeRead"];
             /**
              * Profile Withheld
@@ -6746,8 +6794,8 @@ export interface components {
         };
         /**
          * CreatorResponseTimesRead
-         * @description How long brands wait for this creator to answer a memo, and to confirm
-         *     a payment arrived.
+         * @description How long brands wait for this creator to answer a memo, and to say
+         *     whether a payment arrived.
          */
         CreatorResponseTimesRead: {
             /**
@@ -9191,7 +9239,7 @@ export interface components {
              * Muted Types
              * @description Kept in the app only, never sent. Urgent types are refused.
              */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
             /**
              * Quiet From
              * @description A time of day in Tamil Nadu, to the minute (`22:00`). Both ends or neither; a window may cross midnight.
@@ -9215,7 +9263,7 @@ export interface components {
          */
         NotificationPreferencesRead: {
             /** Always Sent */
-            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
+            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
             /**
              * Digest
              * @enum {string}
@@ -9229,7 +9277,7 @@ export interface components {
              */
             is_default: boolean;
             /** Muted Types */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands")[];
             /**
              * Quiet From
              * @description HH:MM, Tamil Nadu time
@@ -9274,7 +9322,7 @@ export interface components {
              * Notification Type
              * @enum {string}
              */
-            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands";
+            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands";
             /** Read At */
             read_at: string | null;
         };
@@ -9971,6 +10019,11 @@ export interface components {
             marked_paid_at: string | null;
             /** Method */
             method: ("upi" | "bank_transfer" | "cash") | null;
+            /**
+             * Not Received At
+             * @description When the creator said it has not arrived; null once they confirm
+             */
+            not_received_at: string | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
@@ -9979,7 +10032,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "confirmed";
+            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed";
             /**
              * Updated At
              * Format: date-time
@@ -9991,8 +10044,10 @@ export interface components {
          * @description A payment record, with its state read from the dates.
          *
          *     `state` is not a stored column. It is worked out from `due_on`,
-         *     `marked_paid_at` and `confirmed_at` against today, so it can never be
-         *     stale (see models.py).
+         *     `marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be
+         *     stale (see models.py). `not_received`: the brand says it paid, and the
+         *     creator says it has not arrived. Show it as what each says, never as a
+         *     finding about the brand.
          */
         PaymentRead: {
             /** Amount Paise */
@@ -10032,6 +10087,11 @@ export interface components {
             marked_paid_at: string | null;
             /** Method */
             method: ("upi" | "bank_transfer" | "cash") | null;
+            /**
+             * Not Received At
+             * @description When the creator said it has not arrived; null once they confirm
+             */
+            not_received_at: string | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
@@ -10040,7 +10100,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "confirmed";
+            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed";
             /**
              * Updated At
              * Format: date-time
@@ -10052,7 +10112,9 @@ export interface components {
          * @description How many payments, and how much, in each view, as of `as_of`.
          *
          *     `overdue` is the part of `to_pay` past its due date. It is always
-         *     returned, zero included, so a screen can never hide it.
+         *     returned, zero included, so a screen can never hide it. `not_received` is
+         *     the part of `awaiting_confirmation` the creator says has not arrived: the
+         *     creator is not being waited on for it, the brand is.
          */
         PaymentTotalsRead: {
             /**
@@ -10062,6 +10124,7 @@ export interface components {
             as_of: string;
             awaiting_confirmation: components["schemas"]["PaymentBucketRead"];
             finished: components["schemas"]["PaymentBucketRead"];
+            not_received: components["schemas"]["PaymentBucketRead"];
             overdue: components["schemas"]["PaymentBucketRead"];
             to_pay: components["schemas"]["PaymentBucketRead"];
         };
@@ -10133,7 +10196,7 @@ export interface components {
             new_creators: number;
             /**
              * Paid On Time
-             * @description Of those, marked paid by the due date
+             * @description Of those, marked paid by the due date. Not one the creator first said had not arrived, then confirmed more than three days after it was marked
              */
             paid_on_time: number;
             /** Paid On Time Share */
@@ -11073,7 +11136,7 @@ export interface components {
             has_open_dispute: boolean;
             /**
              * Paid On Time
-             * @description Marked as sent on or before the due date. Null until marked
+             * @description Marked as sent on or before the due date. Null until marked, and while the creator says it has not arrived. False when they said so and confirmed it only more than three days after it was marked
              */
             paid_on_time: boolean | null;
             /**
@@ -11092,7 +11155,7 @@ export interface components {
              * Payment State
              * @description Null until the work is approved and a payment is due. Clients ignore values they do not know
              */
-            payment_state: ("due" | "late" | "unpaid" | "paid" | "unconfirmed" | "confirmed") | null;
+            payment_state: ("due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed") | null;
             record: components["schemas"]["ReportSealRead"];
             results: components["schemas"]["ReportResultsRead"];
             /**
@@ -11285,7 +11348,10 @@ export interface components {
              * @description Payments the brand marked as sent
              */
             payments_sent: number;
-            /** Payments Sent On Time */
+            /**
+             * Payments Sent On Time
+             * @description Of those, sent on time. Not one the creator says has not arrived, or said so and then confirmed more than three days after it was marked
+             */
             payments_sent_on_time: number;
             /**
              * Records Intact
@@ -27455,6 +27521,201 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetails"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    say_not_received_api_v1_deal_memos__memo_id__payment_not_received_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already confirmed, or the brand has not marked it as sent yet. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    take_back_not_received_api_v1_deal_memos__memo_id__payment_not_received_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The request is not valid; `errors` names each field and why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

@@ -267,6 +267,54 @@ def test_only_one_of_four_simultaneous_confirmations_wins(payment):
     assert refused == AT_ONCE - 1
 
 
+def test_the_creator_saying_both_at_once_never_leaves_both(payment):
+    """Two devices: one confirms, the other says it never came. Whichever is
+    last to the row sees the first; a confirmation always stands."""
+    with SessionLocal() as session:
+        payments.mark_paid(
+            session,
+            session.get(PaymentStatus, payment),
+            method="upi",
+            reference=RRN,
+            now=NOW,
+        )
+
+    def confirm(s):
+        return payments.confirm_received(s, s.get(PaymentStatus, payment), now=NOW)
+
+    def deny(s):
+        return payments.say_not_received(s, s.get(PaymentStatus, payment), now=NOW)
+
+    results = run_staggered((0, confirm), (0, deny), (0, deny))
+
+    assert not [
+        r
+        for r in results
+        if isinstance(r, Exception) and not isinstance(r, PaymentAlreadyConfirmed)
+    ]
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        assert row.confirmed_at is not None
+        assert row.not_received_at is None
+
+
+def test_taking_it_back_on_two_phones_at_once_is_sealed_once(payment, slow_writes):
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        payments.mark_paid(session, row, method="upi", reference=RRN, now=NOW)
+        payments.say_not_received(session, row, now=NOW)
+        memo_id = row.deal_memo_id
+
+    def take_back(s):
+        payments.take_back_not_received(s, s.get(PaymentStatus, payment), now=NOW)
+
+    assert run_at_once(take_back, AT_ONCE) == [None] * AT_ONCE
+
+    with SessionLocal() as session:
+        kinds = [e.kind for e in deal_record.entries_for(session, memo_id)]
+    assert kinds.count("payment_not_received_withdrawn") == 1
+
+
 # --- raising a dispute ----------------------------------------------------
 
 

@@ -34,6 +34,7 @@ from sqlalchemy import (
     and_,
     exists,
     func,
+    not_,
     select,
     type_coerce,
     union,
@@ -45,6 +46,7 @@ from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import DIRECT_CAMPAIGN_TYPE, Application, Campaign
 from app.modules.deal_memo.models import DealMemo
+from app.modules.payment_status.late_confirmation import confirmed_long_after_denial
 from app.modules.payment_status.models import PaymentStatus
 
 MIN_SAMPLE = 5
@@ -212,7 +214,8 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
         select(
             func.count(PaymentStatus.id),
             func.count(PaymentStatus.id).filter(
-                india_date_sql(PaymentStatus.marked_paid_at) <= PaymentStatus.due_on
+                india_date_sql(PaymentStatus.marked_paid_at) <= PaymentStatus.due_on,
+                not_(confirmed_long_after_denial()),
             ),
         )
         .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)

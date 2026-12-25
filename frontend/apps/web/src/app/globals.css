@@ -100,6 +100,14 @@ body {
   background-color: var(--c-highlight-soft);
 }
 
+/* Crossed lines mean "said not to have arrived" (D-249). A pattern, because its red and the confirmed colour are nearly alike. */
+.crossed {
+  background-image:
+    repeating-linear-gradient(45deg, var(--c-bad) 0 1.5px, transparent 1.5px 5px),
+    repeating-linear-gradient(135deg, var(--c-bad) 0 1.5px, transparent 1.5px 5px);
+  background-color: var(--c-bad-soft);
+}
+
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--c-ink);
   outline-offset: 2px;

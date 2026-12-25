@@ -105,10 +105,12 @@
       },
       "creator": {
         "awaiting": "Waiting for you to confirm",
+        "notReceived": "{amount} you say hasn't arrived",
         "toPay": "Not yet marked as paid"
       },
       "brand": {
         "awaiting": "Waiting for creators to confirm",
+        "notReceived": "{amount} creators say hasn't arrived",
         "toPay": "To mark as paid"
       }
     },
@@ -131,6 +133,7 @@
       "centre": "confirmed",
       "legendConfirmed": "Confirmed",
       "legendWaiting": "Waiting to confirm",
+      "legendNotReceived": "Said not to have arrived",
       "legendNotMarked": "Not yet marked as paid",
       "empty": "No payments yet",
       "emptyHint": {
@@ -236,6 +239,10 @@
       "review_draft": {
         "title": "Review the draft before it is posted",
         "cta": "Review draft"
+      },
+      "payment_not_received": {
+        "title": "The creator says your payment has not arrived",
+        "cta": "Check payment"
       },
       "pay_creator": {
         "title": "Mark the payment as sent",
@@ -379,6 +386,7 @@
         "unpaid": "Not paid, {days} days past due",
         "paid": "Marked paid",
         "unconfirmed": "Marked paid, not confirmed",
+        "not_received": "Marked paid; creator says not received",
         "confirmed": "Confirmed received"
       }
     },

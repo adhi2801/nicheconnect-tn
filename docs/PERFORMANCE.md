@@ -891,3 +891,27 @@ Timed in-process on the seeded database plus 500 made-up verified brands, inside
 The admin list is only just inside its budget at this size. Sending a direct offer runs the same check as publishing and was not timed.
 
 The same campaign page on the code before took 1,266.8 ms at p50 and 2,113.9 at p95 (16 runs). The admin list was 861.4 before names were looked up by likeness and slips checked directly. The first request after a start works every name out once and can be over the budget; the pilot has 10 brands. Above about 500 verified brands `docs/ARCHITECTURE_SCALE.md` S10 is due.
+
+## Added 25 December: what the creator says about a payment (D-249)
+
+One brand with 40 finished deals built through the API (20 payments confirmed, 5 of them 20 days after the creator had said they never came; 8 the creator says never arrived, 8 unanswered, 4 not marked sent; a third past their due date), on the seeded data (150 campaigns), in process, 60 requests each after the first, nothing else running, laptop, 26 December 2026, on the finished code. Rolled back afterwards.
+
+| Route | p50 ms | p95 ms | Budget |
+|---|---|---|---|
+| `GET /brands/{id}/reliability` | 32.8 | 46.0 | 300 |
+| `GET /deal-memos/{id}` | 35.5 | 45.0 | 300 |
+| `GET /deal-memos/{id}/payment` | 27.1 | 35.7 | 300 |
+| `GET /deal-memos/mine` (50 a page) | 50.9 | 64.1 | 300 |
+| `GET /payments/mine` (50 a page) | 32.3 | 46.2 | 300 |
+| `GET /me/attention`, brand | 59.9 | 80.3 | 300 |
+| `GET /me/attention`, creator | 58.0 | 77.3 | 300 |
+| `GET /campaigns/discover` | 32.4 | 48.9 | 300 |
+| `GET /campaigns/{id}/report` | 50.9 | 71.4 | 300 |
+| `GET /admin/numbers`, before Postgres refreshed its statistics | 275.1 | 317.1 | 300 |
+| `GET /admin/numbers`, after | 172.1 | 210.0 | 300 |
+| `POST /deal-memos/{id}/payment/not-received` | 60.4 | 84.7 | 500 |
+| `DELETE /deal-memos/{id}/payment/not-received` | 50.9 | 61.6 | 500 |
+
+The founders' numbers go over the budget only while the bulk data is newer than Postgres's statistics (autovacuum refreshes them), and D-249 is not why: on the same data, its new condition switched on and off by turns, the p50 was 205.1 ms with it and 199.6 without (p95 310.4 and 325.6), and 172.1 and 171.3 after `ANALYZE` (p95 210.0 and 217.5), 40 requests each.
+
+Not measured: a brand with hundreds of deals. Its record is worked out from every payment it has, so its time grows with them.

@@ -49,6 +49,7 @@ from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.review_clock import approval_deadline
 from app.modules.deal_memo.stage import FINISHED, DealStage, stage_of
 from app.modules.disputes import service as disputes
+from app.modules.payment_status import late_confirmation
 from app.modules.payment_status import service as payments
 from app.modules.payment_status.models import PaymentStatus
 
@@ -144,9 +145,9 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
     drafts = _drafts_by_memo(db, memos)
     payment_by_memo = _payments_by_memo(db, ids)
     today = india_date(now)
-    disputed = disputes.open_payment_ids(
-        db, {payment.id for payment in payment_by_memo.values()}, today
-    )
+    payment_ids = {payment.id for payment in payment_by_memo.values()}
+    disputed = disputes.open_payment_ids(db, payment_ids, today)
+    denied_until_late = late_confirmation.among(db, payment_ids)
     approved = {
         memo.id: proof
         for memo in memos
@@ -179,6 +180,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
                 today,
                 readings,
                 seals[memo.id],
+                denied_until_late=payment is not None and payment.id in denied_until_late,
             )
         )
     return CampaignReport(
@@ -337,6 +339,7 @@ def _line(
     today: date,
     readings: dict[uuid.UUID, list[ProofFileReading]],
     seal: Seal,
+    denied_until_late: bool,
 ) -> DealLine:
     first_submitted = min(proof.created_at for proof in proofs) if proofs else None
     # The brand's waiting on drafts moves the due date (item 27).
@@ -355,8 +358,11 @@ def _line(
         payment = _payment_not_yet_written(memo, approved_on)
     paid_on_time = (
         None
-        if payment is None or payment.marked_paid_at is None
+        if payment is None
+        or payment.marked_paid_at is None
+        or payment.not_received_at is not None
         else india_date(payment.marked_paid_at) <= payment.due_on
+        and not denied_until_late
     )
     return DealLine(
         memo=memo,
@@ -453,7 +459,13 @@ def _sum_results(parts: list[Results]) -> Results:
 def _totals(lines: list[DealLine], applications: dict[str, int]) -> Totals:
     agreed = [line for line in lines if line.stage.stage in AGREED_STAGES]
     delivered = [line for line in lines if line.delivered_on_time is not None]
-    paid = [line for line in lines if line.paid_on_time is not None]
+    # One the creator says never came was still marked sent, and stays counted,
+    # as not on time: leaving it out would make the denial help the brand.
+    sent = [
+        line
+        for line in lines
+        if line.payment is not None and line.payment.marked_paid_at is not None
+    ]
     return Totals(
         applications=applications,
         deals=len(lines),
@@ -473,8 +485,8 @@ def _totals(lines: list[DealLine], applications: dict[str, int]) -> Totals:
         ),
         deliveries_judged=len(delivered),
         delivered_on_time=sum(1 for line in delivered if line.delivered_on_time),
-        payments_sent=len(paid),
-        payments_sent_on_time=sum(1 for line in paid if line.paid_on_time),
+        payments_sent=len(sent),
+        payments_sent_on_time=sum(1 for line in sent if line.paid_on_time),
         results=_sum_results([line.results for line in lines]),
         records_intact=all(line.seal.intact for line in lines),
     )

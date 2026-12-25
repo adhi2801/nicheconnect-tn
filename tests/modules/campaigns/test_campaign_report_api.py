@@ -129,6 +129,7 @@ def board(client, db, clock):
         "brand": brand,
         "campaign_id": campaign_id,
         "done": done,
+        "paying": paying,
         "finished_memo": finished_memo,
         "paying_memo": paying_memo,
         "sent_memo": sent_memo,
@@ -348,6 +349,35 @@ def test_work_nobody_reviewed_is_approved_by_the_clock_on_its_deadline(client, d
         db.scalar(select(PaymentStatus.id).where(PaymentStatus.deal_memo_id == memo.id))
         is None
     )
+
+
+def test_money_the_creator_says_never_came_is_reported_as_that(client, clock, board):
+    """D-249: the report says what each side says, and whose move it is."""
+    payment = f"{MEMOS_URL}/{board['paying_memo']}/payment"
+    client.post(
+        f"{payment}/mark-paid",
+        json={"method": "upi", "reference": "412345678902"},
+        headers=board["brand"].headers,
+    )
+    before = report(client, board["brand"], board["campaign_id"])["totals"]
+    clock.advance(timedelta(minutes=1))
+    client.post(f"{payment}/not-received", headers=board["paying"].headers)
+
+    body = report(client, board["brand"], board["campaign_id"])
+    line, totals = deal(body, board["paying_memo"]), body["totals"]
+    assert (line["payment_state"], line["waiting_on"]) == ("not_received", "brand")
+    assert line["paid_on_time"] is None
+    # Still a payment marked sent, and no longer one on time: a denial must
+    # never make the brand's figures better.
+    assert totals["payments_sent"] == before["payments_sent"]
+    assert totals["payments_sent_on_time"] == before["payments_sent_on_time"] - 1
+
+    clock.advance(timedelta(days=5))
+    client.post(f"{payment}/confirm", headers=board["paying"].headers)
+    line = deal(
+        report(client, board["brand"], board["campaign_id"]), board["paying_memo"]
+    )
+    assert (line["payment_state"], line["paid_on_time"]) == ("confirmed", False)
 
 
 def test_money_marked_sent_after_its_due_date_was_not_on_time(client, db, clock, board):

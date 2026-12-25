@@ -156,6 +156,7 @@ NOTICE_ACTS: Final[dict[str, str]] = {
     # Approved by the clock, so the brand now owes for it (D-244).
     "proof_auto_approved": "payments",
     "payment_confirmed": "payments",
+    "payment_not_received": "payments",
     "content_withheld": "profile",
     "content_restored": "profile",
 }

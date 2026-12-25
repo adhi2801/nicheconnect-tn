@@ -1,7 +1,7 @@
 """Every downgrade that would destroy unrecoverable data refuses while it exists.
 
 database.md section 6: losing such data must be a deliberate act, never a
-side effect of a rollback. Thirty-seven migrations refuse. Until 14 October 2026 each
+side effect of a rollback. Thirty-eight migrations refuse. Until 14 October 2026 each
 refusal had been proven only by hand, in the session that wrote it
 (database.md gap 6, item 98); a later edit to one could have let a rollback
 drop a deal's record or a person's block without anyone noticing.
@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
+from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import accepted_memo, brand_user, creator_user
 from tests.factories import build_brand, create_account, unique_test_phone
 
@@ -72,6 +73,7 @@ REFUSING = {
     "6de6ca38de81": "brand team memberships and invites, live or ended",
     "7ac9c63d532e": "notices telling creators a brand changed hands",
     "c84a7e2d5b19": "published quarterly rate reports, and their admin log entries",
+    "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
 
@@ -883,3 +885,36 @@ def test_sealed_direct_entries(client, db, clock, kind):
     db.flush()
 
     assert f"{before + 1} sealed direct entries" in refusal(db, DIRECT_OFFERS)
+
+
+def test_a_payment_the_creator_says_never_arrived(client, db, clock):
+    answers = count(
+        db, "SELECT count(*) FROM payment_status WHERE not_received_at IS NOT NULL"
+    )
+    sealed = count(
+        db,
+        "SELECT count(*) FROM deal_record_entry WHERE kind IN"
+        " ('payment_not_received', 'payment_not_received_withdrawn')",
+    )
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    memo = db.get(DealMemo, uuid.UUID(memo_id))
+    assert memo is not None
+    db.add(
+        PaymentStatus(
+            deal_memo_id=memo.id,
+            amount_paise=800_000,
+            due_on=clock.now.date(),
+            method="cash",
+            reference="cash",
+            marked_paid_at=clock.now,
+            not_received_at=clock.now,
+        )
+    )
+    record_service.append(
+        db, memo, kind="payment_not_received", actor_role="creator", now=clock.now
+    )
+    db.flush()
+
+    refused = refusal(db, "7d1b6f0c2e94")
+    assert f"{answers + 1} payments a creator says never arrived" in refused
+    assert f"{sealed + 1} sealed entries" in refused

@@ -4,7 +4,7 @@ A creator deciding whether to spend a week filming for someone has one
 question: does this brand actually pay? This answers it from what happened,
 never from an opinion.
 
-Three things shape the design, and all three are about not misleading
+Four things shape the design, and all four are about not misleading
 somebody who is about to risk a week of work.
 
 **1. Silence must not launder a bad record.** The strongest finding in the
@@ -30,6 +30,14 @@ brand. Instead the count is always published beside the figures, and below
 three completed deals the figures are withheld rather than dressed up
 (D-027). People do ignore sample size when it is not in front of them, so
 it is put in front of them.
+
+**4. A brand's word is not a record of payment (D-249).** The figures rest on
+deals the creator answered for, or whose deadline passed before the brand even
+said it paid. A payment only the brand says it sent, and one the creator says never arrived, are
+counted apart and always shown: until 25 December 2026 a brand that marked
+every payment sent, and sent none, read as paying everyone on time. Nor can a
+brand take an old debt off its record by disputing it, or have a payment the
+creator denied for months read as on time (`late_confirmation`).
 """
 
 import statistics
@@ -45,14 +53,17 @@ from app.modules.auth.models.brand import Brand
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes import service as disputes
+from app.modules.payment_status import late_confirmation
 from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.service import (
     CONFIRMED,
     LATE,
+    NOT_RECEIVED,
     PAID,
     UNCONFIRMED,
     UNPAID,
     derive_state,
+    unpaid_date_for,
 )
 from app.modules.profiles import brand_domain_service as brand_domains
 from app.modules.profiles import brand_name_service
@@ -68,8 +79,13 @@ MIN_DEALS_FOR_HISTORY = 3
 # it is still live, and counting a payment that is four days overdue as a
 # failure would be as unfair as pretending it is fine. It shows up in
 # `currently_overdue` instead, which is reported separately and always.
-SETTLED_PAID = frozenset({PAID, UNCONFIRMED, CONFIRMED})
-SETTLED_STATES = SETTLED_PAID | {UNPAID}
+#
+# `paid` and `unconfirmed` are missing on purpose too (D-249): nobody but the
+# brand has said that money moved. One the brand itself dates after the
+# deadline does count, as not on time (`_is_settled`): otherwise marking an old
+# debt "sent" would wipe it off the record.
+SETTLED_STATES = frozenset({CONFIRMED, NOT_RECEIVED, UNPAID})
+ONLY_THE_BRANDS_WORD = frozenset({PAID, UNCONFIRMED})
 
 # What the caller should say when there is not enough to report. The words
 # themselves belong to the frontend, which has to say them in Tamil as well
@@ -86,10 +102,16 @@ class ReliabilityRecord:
     status: str
     # Deals that reached a settled outcome, paid or not. The denominator.
     deals_completed: int
-    # Of those, how many the brand actually paid.
+    # Of those, how many the creator confirmed were paid.
     deals_paid: int
-    # Of those, how many it never paid. The number that matters most.
+    # Of those, how many it never said it paid. The number that matters most.
     deals_unpaid: int
+    # Of those, how many the brand says it paid and the creator says never
+    # arrived. Always reported, as is the next.
+    deals_not_received: int
+    # Every payment only the brand says it sent. Those it dates after the due
+    # date are among `deals_completed`, as not on time; the rest are not.
+    deals_paid_unconfirmed: int
     # Payments owed right now and past their date. Always reported, even
     # when there is no history to speak of.
     currently_overdue: int
@@ -104,6 +126,24 @@ class ReliabilityRecord:
     @property
     def has_history(self) -> bool:
         return self.status == HAS_HISTORY
+
+
+def _is_settled(payment: PaymentStatus, state: str, today: date) -> bool:
+    """Whether this deal counts in the record.
+
+    One unsent past the day it would read as `unpaid`, and held short of that
+    only by a dispute, counts as not on time: nobody says it was paid. It is
+    never called unpaid while they argue (D-027).
+
+    A payment the brand marked sent after its due date counts, as not on time,
+    before the creator answers: the brand's own date says it was late, and a
+    long-unpaid deal must not leave the record because the brand marked it.
+    """
+    if state in ONLY_THE_BRANDS_WORD:
+        return not _paid_on_time(payment)
+    if state == LATE:
+        return today >= unpaid_date_for(payment.due_on)
+    return state in SETTLED_STATES
 
 
 def _payments_for_brand(
@@ -154,13 +194,20 @@ def build_record(
     today: date,
     disputed: set[uuid.UUID] | None = None,
     creator_of: dict[uuid.UUID, uuid.UUID] | None = None,
+    denied_until_late: set[uuid.UUID] | None = None,
 ) -> ReliabilityRecord:
     """Work the record out from payment rows. Pure, so it is easy to trust.
 
-    `disputed` holds the payments somebody is actively arguing about. They
-    are held short of `unpaid`, because a payment under dispute is not the
-    same as a payment nobody will discuss, and marking a brand as a
-    non-payer while the matter is live would be us taking a side (D-028).
+    `disputed` holds the payments somebody is actively arguing about, which
+    are held short of `unpaid`: a payment under dispute is not the same as a
+    payment nobody will discuss, and marking a brand as a non-payer while the
+    matter is live would be us taking a side (D-028). It still counts among
+    the deals not paid on time once it is that old, or a brand could clear its
+    record by disputing every debt.
+
+    `denied_until_late` holds the payments confirmed only long after the
+    creator said they never came (`late_confirmation`): paid, but on no day
+    we can state, so neither on time nor part of the usual days to pay.
     """
     argued_about = disputed or set()
     states = [
@@ -171,8 +218,11 @@ def build_record(
         for payment in payments
     ]
 
-    settled = [payment for payment, state in states if state in SETTLED_STATES]
-    paid = [payment for payment, state in states if state in SETTLED_PAID]
+    settled = [payment for payment, state in states if _is_settled(payment, state, today)]
+    paid = [payment for payment, state in states if state == CONFIRMED]
+    dated = [
+        payment for payment in paid if payment.id not in (denied_until_late or set())
+    ]
     unpaid = [payment for payment, state in states if state == UNPAID]
     # Both count as owed right now: `late` is running out of time, `unpaid`
     # has run out. Neither is hidden by the floor below.
@@ -186,13 +236,15 @@ def build_record(
         # brand that paid none of three gets 0.0, loudly — dividing by the
         # paid ones would have let it report no figure at all, and the brand
         # that pays nobody is the one this record exists to show.
-        on_time_share = sum(1 for payment in paid if _paid_on_time(payment)) / len(
+        on_time_share = sum(1 for payment in dated if _paid_on_time(payment)) / len(
             settled
         )
         # Undefined rather than zero when they have never paid: "pays in 0
         # days" would be a lie in the brand's favour.
         median_days = (
-            statistics.median(_days_to_pay(payment) for payment in paid) if paid else None
+            statistics.median(_days_to_pay(payment) for payment in dated)
+            if dated
+            else None
         )
 
     return ReliabilityRecord(
@@ -201,6 +253,10 @@ def build_record(
         deals_completed=len(settled),
         deals_paid=len(paid),
         deals_unpaid=len(unpaid),
+        deals_not_received=sum(1 for _, state in states if state == NOT_RECEIVED),
+        deals_paid_unconfirmed=sum(
+            1 for _, state in states if state in ONLY_THE_BRANDS_WORD
+        ),
         currently_overdue=len(overdue_now),
         paid_on_time_share=on_time_share,
         median_days_to_pay=median_days,
@@ -213,8 +269,10 @@ def build_record(
 def for_brand(db: Session, brand_id: uuid.UUID, today: date) -> ReliabilityRecord:
     """This brand's payment record as of today."""
     payments, creator_of = _payments_for_brand(db, brand_id)
-    disputed = disputes.open_payment_ids(db, {p.id for p in payments}, today)
-    return build_record(payments, brand_id, today, disputed, creator_of)
+    ids = {payment.id for payment in payments}
+    disputed = disputes.open_payment_ids(db, ids, today)
+    denied = late_confirmation.among(db, ids)
+    return build_record(payments, brand_id, today, disputed, creator_of, denied)
 
 
 def for_brands(
@@ -222,9 +280,10 @@ def for_brands(
 ) -> dict[uuid.UUID, ReliabilityRecord]:
     """Several brands' records at once, for a list that shows one per row.
 
-    Two queries whatever the number of brands: one for every payment, one for
-    their live disputes. Calling `for_brand` per row would be one query per
-    brand, the N+1 that backend.md rules out. Each record is built by the same
+    Three queries whatever the number of brands: every payment, their live
+    disputes, and those confirmed long after the creator denied them. Calling
+    `for_brand` per row would be one query per brand, the N+1 that backend.md
+    rules out. Each record is built by the same
     `build_record`, so a brand reads identically here and on its own.
     """
     if not brand_ids:
@@ -244,11 +303,10 @@ def for_brands(
     for brand_id, payment, creator_id in rows:
         by_brand[brand_id].append(payment)
         creator_of[payment.id] = creator_id
-    disputed = disputes.open_payment_ids(
-        db, {p.id for payments in by_brand.values() for p in payments}, today
-    )
+    disputed = disputes.open_payment_ids(db, set(creator_of), today)
+    denied = late_confirmation.among(db, set(creator_of))
     return {
-        brand_id: build_record(payments, brand_id, today, disputed, creator_of)
+        brand_id: build_record(payments, brand_id, today, disputed, creator_of, denied)
         for brand_id, payments in by_brand.items()
     }
 

@@ -79,5 +79,6 @@ test("each payment state says who did what, in the right colour", () => {
   assert.equal(pill("unpaid", 12).tone, "bad");
   assert.equal(pill("paid").tone, "warn");
   assert.equal(pill("unconfirmed").key, "deals.payments.state.unconfirmed");
+  assert.deepEqual(pill("not_received"), { tone: "bad", key: "deals.payments.state.not_received", vars: {} });
   assert.equal(pill("confirmed").tone, "ok");
 });

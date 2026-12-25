@@ -605,8 +605,8 @@ class BrandResponseTimesRead(BaseModel):
 
 
 class CreatorResponseTimesRead(BaseModel):
-    """How long brands wait for this creator to answer a memo, and to confirm
-    a payment arrived."""
+    """How long brands wait for this creator to answer a memo, and to say
+    whether a payment arrived."""
 
     creator_id: uuid.UUID
     memo_answered: ResponseTimeRead

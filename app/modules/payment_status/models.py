@@ -8,7 +8,7 @@ it arrived.
 **There is no status column, and that is deliberate.**
 
 Every other table here stores its status. This one stores only facts —
-`due_on`, `marked_paid_at`, `confirmed_at` — and `service.derive_state()`
+`due_on`, `marked_paid_at`, `confirmed_at`, `not_received_at` — and `service.derive_state()`
 reads a state out of them against today's date.
 
 The reason is that `late` and `unpaid` are not events anybody causes. Nothing
@@ -94,6 +94,14 @@ class PaymentStatus(Base):
             "confirmed_at IS NULL OR confirmed_at >= marked_paid_at",
             name="confirmed_after_marked_paid",
         ),
+        # Only money said to be sent can be said not to have arrived, and a
+        # confirmation settles it: the two are never both true (D-249).
+        CheckConstraint(
+            "not_received_at IS NULL"
+            " OR (confirmed_at IS NULL AND marked_paid_at IS NOT NULL"
+            " AND not_received_at >= marked_paid_at)",
+            name="not_received_after_marked_unconfirmed",
+        ),
         CheckConstraint(
             "reference IS NULL OR char_length(btrim(reference)) > 0",
             name="reference_not_blank",
@@ -143,6 +151,12 @@ class PaymentStatus(Base):
     )
     # What the creator says. Only the creator may set this.
     confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # When the creator said the money has not arrived (D-249). Only the creator
+    # may set or clear it, and confirming clears it. When each was said stays
+    # on the sealed deal record.
+    not_received_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 

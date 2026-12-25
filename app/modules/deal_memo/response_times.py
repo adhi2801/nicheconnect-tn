@@ -14,7 +14,7 @@ Three are measured, each from a request to the other side's answer:
   answered with a change request. A memo the brand withdrew first was never
   answered, so it is left out rather than counted as slow.
 - **payment confirmed** (creator): the brand says it sent the money, then
-  the creator confirms it arrived.
+  the creator confirms it arrived, or says it has not (D-249).
 
 A request still waiting is not counted: it has no answer yet to time.
 
@@ -49,7 +49,11 @@ MEMO_ANSWERED = (
     "memo_sent",
     frozenset({"memo_accepted", "memo_declined", "memo_change_requested"}),
 )
-PAYMENT_CONFIRMED = ("payment_marked_paid", frozenset({"payment_confirmed"}))
+# Saying it never came answers too (D-249): the wait after that is the brand's.
+PAYMENT_CONFIRMED = (
+    "payment_marked_paid",
+    frozenset({"payment_confirmed", "payment_not_received"}),
+)
 # Ends a wait without an answer: the request went away.
 WITHDRAWN = frozenset({"memo_cancelled"})
 

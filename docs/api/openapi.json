@@ -57,7 +57,7 @@
             "type": "array"
           },
           "unfinished_deals": {
-            "description": "Your deals not yet finished, declined or cancelled, or with a payment dispute open. Asking is refused while any is, and an erasure is held by one begun meanwhile",
+            "description": "Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile",
             "title": "Unfinished Deals",
             "type": "integer"
           }
@@ -2108,6 +2108,7 @@
             "enum": [
               "respond_to_dispute",
               "pay_creator",
+              "payment_not_received",
               "review_proof",
               "review_draft",
               "revise_memo",
@@ -2235,6 +2236,7 @@
               "enum": [
                 "respond_to_dispute",
                 "pay_creator",
+                "payment_not_received",
                 "review_proof",
                 "review_draft",
                 "revise_memo",
@@ -3241,7 +3243,7 @@
         "type": "object"
       },
       "BrandReliabilityRead": {
-        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\n`currently_overdue` is reported whatever the status, including for a\nbrand with no completed deals at all, so that \"new\" can never be a place\nto hide an unpaid creator.",
+        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\nA completed deal is one whose outcome somebody other than the brand\nsettles (D-249): the creator confirmed it (`deals_paid`), it ran past its\ndeadline unpaid (`deals_unpaid`), or the creator says it has not arrived\n(`deals_not_received`). One the brand marked sent after its due date also\ncounts, as not on time, because the brand itself dates it late; so does one\nnever marked sent, as old as an unpaid one and held short of `deals_unpaid`\nonly by an open dispute.\n\nA payment the creator denied, and confirmed only more than three days after\nit was marked sent, is in `deals_paid` and is not on time.\n\n`deals_paid_unconfirmed` is every payment only the brand says it sent,\nlate or not. Show it, `deals_not_received` and `currently_overdue`\nwhatever the status.",
         "properties": {
           "brand_id": {
             "format": "uuid",
@@ -3267,8 +3269,19 @@
             "title": "Deals Completed",
             "type": "integer"
           },
+          "deals_not_received": {
+            "description": "The brand says it paid; the creator says it has not arrived. What each side says, not a finding. Always reported",
+            "title": "Deals Not Received",
+            "type": "integer"
+          },
           "deals_paid": {
+            "description": "The creator confirmed the money arrived",
             "title": "Deals Paid",
+            "type": "integer"
+          },
+          "deals_paid_unconfirmed": {
+            "description": "The brand says it paid; the creator has not answered. Never counted as paid. One marked sent after its due date is also in `deals_completed`, as not on time. Always reported",
+            "title": "Deals Paid Unconfirmed",
             "type": "integer"
           },
           "deals_unpaid": {
@@ -3328,6 +3341,8 @@
           "deals_completed",
           "deals_paid",
           "deals_unpaid",
+          "deals_not_received",
+          "deals_paid_unconfirmed",
           "currently_overdue",
           "paid_on_time_share",
           "median_days_to_pay",
@@ -5290,7 +5305,7 @@
           },
           "payment_confirmed": {
             "$ref": "#/components/schemas/ResponseTimeRead",
-            "description": "How long the creator takes to confirm a payment arrived"
+            "description": "How long the creator takes to say whether a payment arrived"
           },
           "profile_withheld": {
             "description": "True while the creator's profile is withheld for legal reasons (item 52): its channels and connected accounts are then left out",
@@ -5818,7 +5833,7 @@
         "type": "object"
       },
       "CreatorResponseTimesRead": {
-        "description": "How long brands wait for this creator to answer a memo, and to confirm\na payment arrived.",
+        "description": "How long brands wait for this creator to answer a memo, and to say\nwhether a payment arrived.",
         "properties": {
           "creator_id": {
             "format": "uuid",
@@ -10916,6 +10931,7 @@
                 "proof_revision_requested",
                 "payment_marked_paid",
                 "payment_confirmed",
+                "payment_not_received",
                 "invitation_received",
                 "invitation_accepted",
                 "invitation_declined",
@@ -10971,7 +10987,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 68,
+            "maxItems": 69,
             "title": "Muted Types",
             "type": "array"
           },
@@ -11040,6 +11056,7 @@
                 "proof_revision_requested",
                 "payment_marked_paid",
                 "payment_confirmed",
+                "payment_not_received",
                 "invitation_received",
                 "invitation_accepted",
                 "invitation_declined",
@@ -11134,6 +11151,7 @@
                 "proof_revision_requested",
                 "payment_marked_paid",
                 "payment_confirmed",
+                "payment_not_received",
                 "invitation_received",
                 "invitation_accepted",
                 "invitation_declined",
@@ -11303,6 +11321,7 @@
               "proof_revision_requested",
               "payment_marked_paid",
               "payment_confirmed",
+              "payment_not_received",
               "invitation_received",
               "invitation_accepted",
               "invitation_declined",
@@ -13013,6 +13032,19 @@
             ],
             "title": "Method"
           },
+          "not_received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the creator said it has not arrived; null once they confirm",
+            "title": "Not Received At"
+          },
           "reference": {
             "anyOf": [
               {
@@ -13035,6 +13067,7 @@
               "unpaid",
               "paid",
               "unconfirmed",
+              "not_received",
               "confirmed"
             ],
             "title": "State",
@@ -13058,6 +13091,7 @@
           "reference_auto_matchable",
           "marked_paid_at",
           "confirmed_at",
+          "not_received_at",
           "has_open_dispute",
           "created_at",
           "updated_at",
@@ -13073,7 +13107,7 @@
         "type": "object"
       },
       "PaymentRead": {
-        "description": "A payment record, with its state read from the dates.\n\n`state` is not a stored column. It is worked out from `due_on`,\n`marked_paid_at` and `confirmed_at` against today, so it can never be\nstale (see models.py).",
+        "description": "A payment record, with its state read from the dates.\n\n`state` is not a stored column. It is worked out from `due_on`,\n`marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be\nstale (see models.py). `not_received`: the brand says it paid, and the\ncreator says it has not arrived. Show it as what each says, never as a\nfinding about the brand.",
         "properties": {
           "amount_paise": {
             "title": "Amount Paise",
@@ -13152,6 +13186,19 @@
             ],
             "title": "Method"
           },
+          "not_received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the creator said it has not arrived; null once they confirm",
+            "title": "Not Received At"
+          },
           "reference": {
             "anyOf": [
               {
@@ -13174,6 +13221,7 @@
               "unpaid",
               "paid",
               "unconfirmed",
+              "not_received",
               "confirmed"
             ],
             "title": "State",
@@ -13197,6 +13245,7 @@
           "reference_auto_matchable",
           "marked_paid_at",
           "confirmed_at",
+          "not_received_at",
           "has_open_dispute",
           "created_at",
           "updated_at"
@@ -13205,7 +13254,7 @@
         "type": "object"
       },
       "PaymentTotalsRead": {
-        "description": "How many payments, and how much, in each view, as of `as_of`.\n\n`overdue` is the part of `to_pay` past its due date. It is always\nreturned, zero included, so a screen can never hide it.",
+        "description": "How many payments, and how much, in each view, as of `as_of`.\n\n`overdue` is the part of `to_pay` past its due date. It is always\nreturned, zero included, so a screen can never hide it. `not_received` is\nthe part of `awaiting_confirmation` the creator says has not arrived: the\ncreator is not being waited on for it, the brand is.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -13216,6 +13265,9 @@
             "$ref": "#/components/schemas/PaymentBucketRead"
           },
           "finished": {
+            "$ref": "#/components/schemas/PaymentBucketRead"
+          },
+          "not_received": {
             "$ref": "#/components/schemas/PaymentBucketRead"
           },
           "overdue": {
@@ -13230,6 +13282,7 @@
           "to_pay",
           "overdue",
           "awaiting_confirmation",
+          "not_received",
           "finished"
         ],
         "title": "PaymentTotalsRead",
@@ -13331,7 +13384,7 @@
             "type": "integer"
           },
           "paid_on_time": {
-            "description": "Of those, marked paid by the due date",
+            "description": "Of those, marked paid by the due date. Not one the creator first said had not arrived, then confirmed more than three days after it was marked",
             "title": "Paid On Time",
             "type": "integer"
           },
@@ -15341,7 +15394,7 @@
                 "type": "null"
               }
             ],
-            "description": "Marked as sent on or before the due date. Null until marked",
+            "description": "Marked as sent on or before the due date. Null until marked, and while the creator says it has not arrived. False when they said so and confirmed it only more than three days after it was marked",
             "title": "Paid On Time"
           },
           "payment_confirmed_on": {
@@ -15391,6 +15444,7 @@
                   "unpaid",
                   "paid",
                   "unconfirmed",
+                  "not_received",
                   "confirmed"
                 ],
                 "type": "string"
@@ -15815,6 +15869,7 @@
             "type": "integer"
           },
           "payments_sent_on_time": {
+            "description": "Of those, sent on time. Not one the creator says has not arrived, or said so and then confirmed more than three days after it was marked",
             "title": "Payments Sent On Time",
             "type": "integer"
           },
@@ -26810,7 +26865,7 @@
     },
     "/api/v1/brands/{brand_id}/reliability": {
       "get": {
-        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue` is always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.",
+        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.",
         "operationId": "read_brand_reliability_api_v1_brands__brand_id__reliability_get",
         "parameters": [
           {
@@ -35797,7 +35852,7 @@
     },
     "/api/v1/creators/{creator_id}/response-times": {
       "get": {
-        "description": "From a memo sent to its answer (accepted, declined or a change requested), and from a payment marked as sent to the creator confirming it arrived. Measured from the deal record, never estimated. `median_hours` is null until there are five examples, meaning **not enough to say**, and must not be shown as zero; `examples` is always returned.",
+        "description": "From a memo sent to its answer (accepted, declined or a change requested), and from a payment marked as sent to the creator confirming it arrived, or saying it has not. Measured from the deal record, never estimated. `median_hours` is null until there are five examples, meaning **not enough to say**, and must not be shown as zero; `examples` is always returned.",
         "operationId": "creator_response_times_api_v1_creators__creator_id__response_times_get",
         "parameters": [
           {
@@ -39795,6 +39850,260 @@
           }
         ],
         "summary": "Mark this payment as sent",
+        "tags": [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/deal-memos/{memo_id}/payment/not-received": {
+      "delete": {
+        "description": "The creator no longer says the money has not arrived. This is not a confirmation: use `confirm` for that. Safe to repeat.",
+        "operationId": "take_back_not_received_api_v1_deal_memos__memo_id__payment_not_received_delete",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request is not valid; `errors` names each field and why"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take back that the payment has not arrived",
+        "tags": [
+          "payment"
+        ]
+      },
+      "post": {
+        "description": "The creator says the money the brand marked as sent has not reached them. `state` becomes `not_received` and stays so until the creator confirms the payment or takes this back; nothing the brand does ends it. It needs no dispute. It is what the creator says, not a finding about the brand. Saying it twice changes nothing.",
+        "operationId": "say_not_received_api_v1_deal_memos__memo_id__payment_not_received_post",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Already confirmed, or the brand has not marked it as sent yet. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say the payment has not arrived",
         "tags": [
           "payment"
         ]
@@ -44627,7 +44936,7 @@
         ]
       },
       "post": {
-        "description": "Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.",
+        "description": "Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.",
         "operationId": "delete_my_account_api_v1_me_deletion_post",
         "parameters": [
           {

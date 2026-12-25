@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import insert, select
+from sqlalchemy import exists, insert, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -518,6 +518,19 @@ def entries_for(db: Session, memo_id: uuid.UUID) -> list[DealRecordEntry]:
             .where(DealRecordEntry.deal_memo_id == memo_id)
             .order_by(DealRecordEntry.sequence)
         ).all()
+    )
+
+
+def has_entry(db: Session, memo_id: uuid.UUID, kind: str) -> bool:
+    """Whether this deal's record already holds an entry of this kind."""
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    DealRecordEntry.deal_memo_id == memo_id, DealRecordEntry.kind == kind
+                )
+            )
+        )
     )
 
 

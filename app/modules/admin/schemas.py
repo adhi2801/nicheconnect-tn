@@ -228,7 +228,13 @@ class PeriodNumbersRead(BaseModel):
     )
     repeat_share: float | None
     payments_confirmed: int = Field(description="Payments the creator confirmed arriving")
-    paid_on_time: int = Field(description="Of those, marked paid by the due date")
+    paid_on_time: int = Field(
+        description=(
+            "Of those, marked paid by the due date. Not one the creator first "
+            "said had not arrived, then confirmed more than three days after it "
+            "was marked"
+        )
+    )
     paid_on_time_share: float | None
 
 

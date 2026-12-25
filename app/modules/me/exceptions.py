@@ -58,7 +58,8 @@ class DeletionHeldByDeals(DomainError):
     def __init__(self, unfinished: int) -> None:
         super().__init__(
             f"{unfinished} of your deals are not finished. Each needs to be "
-            "finished, declined or cancelled, with no payment dispute open; "
+            "finished, declined or cancelled, with no payment dispute open and "
+            "no approved work left unpaid; "
             "GET /api/v1/me/deletion lists them."
         )
 

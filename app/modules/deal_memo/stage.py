@@ -93,6 +93,10 @@ class DealStage:
     # brand or by the clock, and whose payment is not yet confirmed: it ended,
     # but money is still owed, so it holds account deletion (D-147).
     money_owed: bool = False
+    # The creator says the money marked sent has not arrived (D-249). It is
+    # the brand's to settle, so it does not hold the creator's own deletion.
+    # Left out of equality, as `work_due_on` is.
+    not_received: bool = field(default=False, compare=False)
 
 
 def _latest(proofs: list[DeliverableProof]) -> DeliverableProof | None:
@@ -115,9 +119,10 @@ def stage_of(
     """
 
     due_on = delivery_due_on(memo, drafts, now)
+    denied = payment is not None and payment.not_received_at is not None
 
     def at(stage: str, waiting_on: str | None) -> DealStage:
-        return DealStage(stage, waiting_on, has_open_dispute, due_on)
+        return DealStage(stage, waiting_on, has_open_dispute, due_on, not_received=denied)
 
     if memo.status == "draft":
         return at(DRAFT, BRAND)
@@ -133,7 +138,14 @@ def stage_of(
             and any(is_approved(memo, proof, proofs, now) for proof in proofs)
             and (payment is None or payment.confirmed_at is None)
         )
-        return DealStage(CANCELLED, None, has_open_dispute, due_on, money_owed=owed)
+        return DealStage(
+            CANCELLED,
+            None,
+            has_open_dispute,
+            due_on,
+            money_owed=owed,
+            not_received=denied,
+        )
 
     # Accepted from here on.
     if any(is_approved(memo, proof, proofs, now) for proof in proofs):
@@ -142,7 +154,9 @@ def stage_of(
         if payment is not None and payment.confirmed_at is not None:
             return at(FINISHED, None)
         if payment is not None and payment.marked_paid_at is not None:
-            return at(PAYMENT, CREATOR)  # said to be sent; is it there?
+            # Said to be sent; is it there? If the creator says not, the next
+            # move is the brand's (D-249).
+            return at(PAYMENT, BRAND if denied else CREATOR)
         return at(PAYMENT, BRAND)
 
     if memo.draft_review and approved_among(memo, drafts, now) is None:

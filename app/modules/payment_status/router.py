@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import india_date
 from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
-from app.core.rate_limit import rate_limit
+from app.core.rate_limit import per_account, rate_limit, shared_rate_limit
 from app.db.session import get_db
 from app.modules.auth.dependencies import CurrentAccount, get_now
 from app.modules.deal_memo.dependencies import (
@@ -35,6 +35,10 @@ from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.schemas import MarkPaidRequest, PaymentRead, to_read
 
 WRITE_LIMIT = "30 per minute"
+# Each answer, and each one taken back, is sealed on the deal for good (D-249),
+# so nobody may add them all day. One count for both.
+ANSWER_LIMIT = "30 per minute;40 per day"
+ANSWER_SCOPE = "payment-answers"
 READ_LIMIT = "60 per minute"
 
 # route_class: marking a payment is exactly what backend.md section 2 means
@@ -157,3 +161,56 @@ def confirm_received(
     service.confirm_received(db, payment, now=now)
     today = india_date(now)
     return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+
+
+@router.post(
+    "/{memo_id}/payment/not-received",
+    response_model=PaymentRead,
+    summary="Say the payment has not arrived",
+    description=(
+        "The creator says the money the brand marked as sent has not reached "
+        "them. `state` becomes `not_received` and stays so until the creator "
+        "confirms the payment or takes this back; nothing the brand does ends "
+        "it. It needs no dispute. It is what the creator says, not a finding "
+        "about the brand. Saying it twice changes nothing."
+    ),
+    responses={
+        **_COMMON_ERRORS,
+        409: problem_doc("Already confirmed, or the brand has not marked it as sent yet"),
+    },
+)
+@shared_rate_limit(ANSWER_LIMIT, scope=ANSWER_SCOPE, key=per_account)
+def say_not_received(
+    request: Request,
+    memo_id: MemoId,
+    memo: CreatorMemo,
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> PaymentRead:
+    """Only the creator can say the money has not arrived."""
+    payment = _payment_or_404(db, memo.id)
+    service.say_not_received(db, payment, now=now)
+    today = india_date(now)
+    return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+
+
+@router.delete(
+    "/{memo_id}/payment/not-received",
+    status_code=204,
+    summary="Take back that the payment has not arrived",
+    description=(
+        "The creator no longer says the money has not arrived. This is not a "
+        "confirmation: use `confirm` for that. Safe to repeat."
+    ),
+    responses=_COMMON_ERRORS,
+)
+@shared_rate_limit(ANSWER_LIMIT, scope=ANSWER_SCOPE, key=per_account)
+def take_back_not_received(
+    request: Request,
+    memo_id: MemoId,
+    memo: CreatorMemo,
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> None:
+    """Only the creator can take it back."""
+    service.take_back_not_received(db, _payment_or_404(db, memo.id), now=now)

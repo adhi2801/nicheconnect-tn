@@ -39,6 +39,9 @@ REACH = (
     "app.modules.admin.report_router.file_report",
     "app.modules.disputes.router.open_dispute",
     "app.modules.disputes.router.add_entry",
+    # Each is sealed on the deal for good (D-249).
+    "app.modules.payment_status.router.say_not_received",
+    "app.modules.payment_status.router.take_back_not_received",
     "app.modules.matching.search_router.search_creators",
     "app.modules.matching.creator_list_router.creators_on_a_list",
     "app.modules.matching.similar_router.like_my_best",

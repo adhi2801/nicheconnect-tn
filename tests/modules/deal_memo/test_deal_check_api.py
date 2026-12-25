@@ -189,8 +189,10 @@ def test_the_creator_reads_facts_about_the_brand_and_only_this_brand(
     assert about["account_created_on"] == india_date(owner.created_at).isoformat()
     record = about["payment_record"]
     assert record["brand_id"] == about["brand_id"]
-    # One confirmed, one marked paid with its dispute open: both settled as paid.
-    assert (record["deals_completed"], record["deals_paid"]) == (2, 2)
+    # One confirmed; one marked paid and argued about, which only the brand says
+    # it paid (D-249).
+    assert (record["deals_completed"], record["deals_paid"]) == (1, 1)
+    assert record["deals_paid_unconfirmed"] == 1
     assert record["distinct_creators"] == 1
     assert record["verified_domain"] is None
     assert record["brand_name_flag"] is None
@@ -315,6 +317,17 @@ def test_below_three_deals_the_shares_are_null_never_zero_and_the_counts_stay(
         headers=brand.headers,
     )
     assert paid.status_code == 200, paid.text
+    payment = read(client, memo_id, creator)["about_brand"]["payment_record"]
+
+    # Only the brand says so: counted apart, and still below the floor.
+    assert payment["deals_completed"] == 2
+    assert payment["deals_paid_unconfirmed"] == 1
+    assert payment["paid_on_time_share"] is None
+
+    confirmed = client.post(
+        f"{MEMOS_URL}/{owed}/payment/confirm", headers=creator.headers
+    )
+    assert confirmed.status_code == 200, confirmed.text
     payment = read(client, memo_id, creator)["about_brand"]["payment_record"]
 
     assert payment["deals_completed"] == 3

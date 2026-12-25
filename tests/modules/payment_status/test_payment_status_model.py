@@ -129,6 +129,38 @@ def test_money_cannot_be_confirmed_that_was_never_said_to_be_sent(db):
     )
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        pytest.param({}, id="never said to be sent"),
+        pytest.param(
+            {
+                "marked_paid_at": FIXED_NOW,
+                "method": "cash",
+                "reference": "cash",
+                "confirmed_at": FIXED_NOW,
+            },
+            id="already confirmed",
+        ),
+        pytest.param(
+            {
+                "marked_paid_at": FIXED_NOW + timedelta(seconds=1),
+                "method": "cash",
+                "reference": "cash",
+            },
+            id="before it was sent",
+        ),
+    ],
+)
+def test_only_money_sent_and_not_confirmed_can_be_said_not_to_have_come(db, said):
+    """D-249."""
+    assert_rejected_by(
+        db,
+        build_payment(db, not_received_at=FIXED_NOW, **said),
+        "ck_payment_status_not_received_after_marked_unconfirmed",
+    )
+
+
 def test_money_cannot_arrive_before_it_was_sent(db):
     assert_rejected_by(
         db,
