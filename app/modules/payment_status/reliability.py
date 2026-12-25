@@ -273,5 +273,5 @@ def verified_domain_of(db: Session, brand_id: uuid.UUID) -> BrandDomain | None:
 
 
 def name_flag_of(db: Session, brand_id: uuid.UUID) -> NameFlag | None:
-    """Whether the brand's name looks like a protected brand's (item 75)."""
+    """Whether the brand's name looks like another brand's (item 75)."""
     return brand_name_service.flags_for(db, [brand_id]).get(brand_id)

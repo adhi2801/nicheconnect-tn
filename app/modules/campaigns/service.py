@@ -344,7 +344,7 @@ def change_status(
         # Publishing a campaign nobody could join would alert creators to it
         # (D-180).
         _ensure_closing_date_ahead(db, campaign.applications_close_on, now)
-        # A name that looks like a protected brand's publishes nothing until
+        # A name that looks like a curated brand's publishes nothing until
         # the brand verifies that brand's domain (item 75, option B).
         brand_name_service.ensure_may_publish(db, campaign.brand_id)
         # Its alerts are due, in this same transaction (item 43, D-130).

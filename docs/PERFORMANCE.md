@@ -873,3 +873,21 @@ fifth of the budget at fifty times the pilot's size. **Trigger for a trigram
 index on the searched text:** a measured word-search p95 above 150 ms, or
 100,000 published creators. It would be a migration, so it needs its own
 approval.
+
+## Added 24 December: look-alike names with 500 verified brands (D-248)
+
+Timed in-process on the seeded database plus 500 made-up verified brands, inside one rolled-back transaction, 50 runs a route, on a laptop with other test runs going, on 25 December, on the final code; the script was scratch, not kept. Budget 300 ms for reads, 500 for writes. "First" is the first request with every remembered name forgotten; only the first row's is also the process's first.
+
+| Route | First, ms | p50 ms | p95 ms |
+| --- | --- | --- | --- |
+| `GET /campaigns/discover` | 928 | 52.2 | 111.6 |
+| `GET /campaigns/{id}` | 171 | 43.0 | 77.2 |
+| `GET /brands/{id}/reliability` | 541 | 35.3 | 41.4 |
+| `GET /brands/me` | 154 | 37.6 | 45.7 |
+| `GET /admin/brands/look-alikes` | 311 | 198.9 | 296.5 |
+| `POST /campaigns/{id}/publish` | 247 | 70.7 | 106.8 |
+| `PATCH /brands/me` (a rename) | 186 | 42.5 | 53.3 |
+
+The admin list is only just inside its budget at this size. Sending a direct offer runs the same check as publishing and was not timed.
+
+The same campaign page on the code before took 1,266.8 ms at p50 and 2,113.9 at p95 (16 runs). The admin list was 861.4 before names were looked up by likeness and slips checked directly. The first request after a start works every name out once and can be over the budget; the pilot has 10 brands. Above about 500 verified brands `docs/ARCHITECTURE_SCALE.md` S10 is due.

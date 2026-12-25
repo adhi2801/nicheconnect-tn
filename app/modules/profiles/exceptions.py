@@ -104,7 +104,7 @@ class DomainClaimExpired(DomainError):
 
 
 class BrandNameNeedsDomain(DomainError):
-    # Option B: a name that looks like a protected brand's publishes nothing
+    # Option B: a name that looks like a curated brand's publishes nothing
     # until the brand proves it is that brand, by its domain (item 74).
     status_code = HTTPStatus.CONFLICT
     code = "brand_name_needs_domain"

@@ -337,7 +337,7 @@ publish_campaign = _status_endpoint(
     "open",
     "Publish a campaign",
     "Moves a draft to open, so creators can see and apply to it. A brand whose "
-    "name looks like a protected brand's is refused, 409 "
+    "name looks like a well-known brand's is refused, 409 "
     "`brand_name_needs_domain`, until it verifies that brand's domain at `POST "
     "/api/v1/brands/me/domain` (item 75); the detail names the brand and the "
     "domain. A closing date already passed in Tamil Nadu, or more than a year "

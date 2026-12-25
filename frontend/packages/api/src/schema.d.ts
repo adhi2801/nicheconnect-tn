@@ -132,8 +132,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Brands whose names look like a protected brand's
-         * @description Every brand whose name looks like a protected brand's (the curated list, or a brand here with a verified domain) and has not verified that brand's domain, or mixes look-alike letters, newest first, at most 100. Each cannot publish a campaign until it verifies the domain (item 75). Worked out from the names each time. Limit: 60 requests per minute.
+         * Brands whose names look like another brand's
+         * @description Every brand creators are warned about, the held first, then the newest, at most 100: its name looks like a curated brand's whose domain it has not verified, or mixes look-alike letters, and it cannot publish a campaign until that is settled (item 75); or its name is that of a brand here whose verified domain spells it, which stops nothing (D-248). Worked out from the names each time. Limit: 60 requests per minute.
          */
         get: operations["list_look_alike_brands_api_v1_admin_brands_look_alikes_get"];
         put?: never;
@@ -155,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * Clear a brand's look-alike name after review
-         * @description For a genuine brand whose name is close to a protected one and that cannot verify that brand's domain: after looking at the business behind it, clear its current name, so it can publish and creators see no warning. Only that exact name: a rename is held again until looked at. Written to the admin log with your note. Limit: 60 requests per minute.
+         * @description For a genuine brand whose name is close to another brand's and that cannot verify that brand's domain: after looking at the business behind it, clear its current name, so it can publish and creators see no warning. Only that exact name: a rename is judged afresh.  Written to the admin log with your note. Limit: 60 requests per minute.
          */
         post: operations["clear_brand_name_api_v1_admin_brands__brand_id__name_clearance_post"];
         delete?: never;
@@ -175,7 +175,7 @@ export interface paths {
         put?: never;
         /**
          * Withdraw a brand name's clearance
-         * @description Puts the brand's current name back on hold: it cannot publish a new campaign, and creators see the warning again. Written to the admin log with your note. Limit: 60 requests per minute.
+         * @description The brand's current name is judged again: creators see any warning, and one that holds stops it publishing a new campaign. Written to the admin log with your note. Limit: 60 requests per minute.
          */
         post: operations["withdraw_brand_name_clearance_api_v1_admin_brands__brand_id__name_clearance_withdraw_post"];
         delete?: never;
@@ -1523,7 +1523,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a campaign
-         * @description Moves a draft to open, so creators can see and apply to it. A brand whose name looks like a protected brand's is refused, 409 `brand_name_needs_domain`, until it verifies that brand's domain at `POST /api/v1/brands/me/domain` (item 75); the detail names the brand and the domain. A closing date already passed in Tamil Nadu, or more than a year ahead, is refused, 422 `validation_failed` on `applications_close_on` (D-180), so no creator is alerted to a campaign nobody can join.
+         * @description Moves a draft to open, so creators can see and apply to it. A brand whose name looks like a well-known brand's is refused, 409 `brand_name_needs_domain`, until it verifies that brand's domain at `POST /api/v1/brands/me/domain` (item 75); the detail names the brand and the domain. A closing date already passed in Tamil Nadu, or more than a year ahead, is refused, 422 `validation_failed` on `applications_close_on` (D-180), so no creator is alerted to a campaign nobody can join.
          */
         post: operations["campaign_publish_api_v1_campaigns__campaign_id__publish_post"];
         delete?: never;
@@ -5497,8 +5497,9 @@ export interface components {
          * BrandNameFlagRead
          * @description What a creator is told about a brand's name (item 75, D-118). Facts, never a verdict.
          *
-         *     The brand's name looks like a protected brand's, and this account has not
-         *     verified that brand's domain; or its name mixes Latin letters with
+         *     The brand's name looks like a well-known brand's, or that of a brand here
+         *     whose verified domain spells it, and this account has not verified that
+         *     domain; or its name mixes Latin letters with
          *     look-alike letters from another alphabet. Shown beside the brand's name,
          *     never in place of it.
          */
@@ -5516,7 +5517,35 @@ export interface components {
             resembles_domain: string | null;
             /**
              * Resembles Name
-             * @description The protected brand this name looks like; null for a mixed-alphabet name only
+             * @description The brand this name looks like; null for a mixed-alphabet name only
+             * @example Nykaa
+             */
+            resembles_name: string | null;
+        };
+        /**
+         * BrandNameHoldRead
+         * @description The same warning as its own brand sees it, with what it stops.
+         */
+        BrandNameHoldRead: {
+            /**
+             * Holds Publishing
+             * @description True when you cannot publish a campaign or send a direct offer until this is settled; false when creators are warned and nothing is stopped, because the name is another brand's here (D-248)
+             */
+            holds_publishing: boolean;
+            /**
+             * Mixed Script
+             * @description True when the name mixes Latin letters with Cyrillic, Greek, Armenian or Cherokee ones, which is how look-alike names are made
+             */
+            mixed_script: boolean;
+            /**
+             * Resembles Domain
+             * @description That brand's real domain, which this account has not verified
+             * @example nykaa.com
+             */
+            resembles_domain: string | null;
+            /**
+             * Resembles Name
+             * @description The brand this name looks like; null for a mixed-alphabet name only
              * @example Nykaa
              */
             resembles_name: string | null;
@@ -5562,8 +5591,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** @description Set while your name looks like a protected brand's and you have not verified that brand's domain, or mixes look-alike letters (item 75): you cannot publish a campaign, and creators see the warning. Verify the domain named, rename, or ask us to review it */
-            name_hold?: components["schemas"]["BrandNameFlagRead"] | null;
+            /** @description Set while creators see a warning beside your name: it looks like another brand's whose domain you have not verified, or mixes look-alike letters (item 75). `holds_publishing` says whether it also stops you publishing. For a well-known brand's name, verify the domain named; for a brand's here, verify your own domain that spells your name; for mixed letters, rename. Or ask us to review it */
+            name_hold?: components["schemas"]["BrandNameHoldRead"] | null;
             /**
              * Updated At
              * Format: date-time
@@ -5595,7 +5624,7 @@ export interface components {
              * Format: uuid
              */
             brand_id: string;
-            /** @description Set when the brand's name looks like a protected brand's whose domain it has not verified, or mixes look-alike letters (item 75). Show it beside the brand's name; null when there is nothing to say */
+            /** @description Set when the brand's name looks like another brand's whose domain it has not verified, or mixes look-alike letters (item 75). Show it beside the brand's name; null when there is nothing to say */
             brand_name_flag?: components["schemas"]["BrandNameFlagRead"] | null;
             /** Currently Overdue */
             currently_overdue: number;
@@ -5941,7 +5970,7 @@ export interface components {
              * @example Thendral Sweets
              */
             brand_name: string;
-            /** @description Set when the brand's name looks like a protected brand's and the brand has not verified that brand's domain, or mixes look-alike letters (item 75). Show it beside the brand's name: "looks like Nykaa; nykaa.com is not verified by this account". Such a brand cannot publish a new campaign; one already open keeps this warning */
+            /** @description Set when the brand's name looks like another brand's (a well-known one, or one here whose verified domain spells it) and the brand has not verified that domain, or mixes look-alike letters (item 75). Show it beside the brand's name: "looks like Nykaa; nykaa.com is not verified by this account". Only a well-known brand's name or mixed letters stop a brand publishing (D-248); a campaign already open keeps this warning */
             brand_name_flag?: components["schemas"]["BrandNameFlagRead"] | null;
             /** Budget Max Paise */
             budget_max_paise: number | null;
@@ -8488,7 +8517,7 @@ export interface components {
         };
         /**
          * LookAlikeBrandRead
-         * @description A brand whose name looks like a protected brand's, as an admin sees it.
+         * @description A brand creators are warned about by its name, as an admin sees it.
          */
         LookAlikeBrandRead: {
             /**
@@ -8507,6 +8536,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Holds Publishing
+             * @description True when it cannot publish until settled; false when creators are only warned, its name being like another brand's here (D-248)
+             */
+            holds_publishing: boolean;
             /** Mixed Script */
             mixed_script: boolean;
             /** Name */

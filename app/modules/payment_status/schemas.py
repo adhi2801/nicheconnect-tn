@@ -164,7 +164,7 @@ class BrandReliabilityRead(BaseModel):
     brand_name_flag: BrandNameFlagRead | None = Field(
         default=None,
         description=(
-            "Set when the brand's name looks like a protected brand's whose domain "
+            "Set when the brand's name looks like another brand's whose domain "
             "it has not verified, or mixes look-alike letters (item 75). Show it "
             "beside the brand's name; null when there is nothing to say"
         ),

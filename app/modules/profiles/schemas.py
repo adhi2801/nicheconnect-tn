@@ -67,13 +67,15 @@ class BrandProfileRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     # Defined further down, with the other look-alike shapes; rebuilt there.
-    name_hold: BrandNameFlagRead | None = Field(
+    name_hold: BrandNameHoldRead | None = Field(
         default=None,
         description=(
-            "Set while your name looks like a protected brand's and you have not "
-            "verified that brand's domain, or mixes look-alike letters (item 75): "
-            "you cannot publish a campaign, and creators see the warning. Verify "
-            "the domain named, rename, or ask us to review it"
+            "Set while creators see a warning beside your name: it looks like "
+            "another brand's whose domain you have not verified, or mixes "
+            "look-alike letters (item 75). `holds_publishing` says whether it also "
+            "stops you publishing. For a well-known brand's name, verify the domain "
+            "named; for a brand's here, verify your own domain that spells your "
+            "name; for mixed letters, rename. Or ask us to review it"
         ),
     )
 
@@ -345,14 +347,15 @@ def to_brand_domain_read(row: BrandDomain) -> BrandDomainRead:
 class BrandNameFlagRead(BaseModel):
     """What a creator is told about a brand's name (item 75, D-118). Facts, never a verdict.
 
-    The brand's name looks like a protected brand's, and this account has not
-    verified that brand's domain; or its name mixes Latin letters with
+    The brand's name looks like a well-known brand's, or that of a brand here
+    whose verified domain spells it, and this account has not verified that
+    domain; or its name mixes Latin letters with
     look-alike letters from another alphabet. Shown beside the brand's name,
     never in place of it.
     """
 
     resembles_name: str | None = Field(
-        description="The protected brand this name looks like; null for a mixed-alphabet name only",
+        description="The brand this name looks like; null for a mixed-alphabet name only",
         examples=["Nykaa"],
     )
     resembles_domain: str | None = Field(
@@ -367,6 +370,18 @@ class BrandNameFlagRead(BaseModel):
     )
 
 
+class BrandNameHoldRead(BrandNameFlagRead):
+    """The same warning as its own brand sees it, with what it stops."""
+
+    holds_publishing: bool = Field(
+        description=(
+            "True when you cannot publish a campaign or send a direct offer until "
+            "this is settled; false when creators are warned and nothing is stopped, "
+            "because the name is another brand's here (D-248)"
+        )
+    )
+
+
 def to_brand_name_flag_read(flag: NameFlag) -> BrandNameFlagRead:
     return BrandNameFlagRead(
         resembles_name=None if flag.resembles is None else flag.resembles.name,
@@ -375,7 +390,13 @@ def to_brand_name_flag_read(flag: NameFlag) -> BrandNameFlagRead:
     )
 
 
-# BrandProfileRead names BrandNameFlagRead before it is defined.
+def to_brand_name_hold_read(flag: NameFlag) -> BrandNameHoldRead:
+    return BrandNameHoldRead(
+        **to_brand_name_flag_read(flag).model_dump(), holds_publishing=flag.holds
+    )
+
+
+# BrandProfileRead names BrandNameHoldRead before it is defined.
 BrandProfileRead.model_rebuild()
 
 

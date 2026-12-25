@@ -262,11 +262,12 @@ class CampaignRead(BaseModel):
     brand_name_flag: BrandNameFlagRead | None = Field(
         default=None,
         description=(
-            "Set when the brand's name looks like a protected brand's and the "
-            "brand has not verified that brand's domain, or mixes look-alike "
-            "letters (item 75). Show it beside the brand's name: \"looks like "
-            'Nykaa; nykaa.com is not verified by this account". Such a brand '
-            "cannot publish a new campaign; one already open keeps this warning"
+            "Set when the brand's name looks like another brand's (a well-known "
+            "one, or one here whose verified domain spells it) and the brand has "
+            "not verified that domain, or mixes look-alike letters (item 75). Show it beside the brand's name: \"looks like "
+            'Nykaa; nykaa.com is not verified by this account". Only a '
+            "well-known brand's name or mixed letters stop a brand publishing "
+            "(D-248); a campaign already open keeps this warning"
         ),
     )
 

@@ -27,7 +27,7 @@ from app.modules.profiles.schemas import (
     CreatorProfileCreate,
     CreatorProfileRead,
     CreatorProfileUpdate,
-    to_brand_name_flag_read,
+    to_brand_name_hold_read,
 )
 
 WRITE_LIMIT = "30 per minute"
@@ -81,10 +81,10 @@ def create_brand_profile(
 
 
 def _brand_read(db: Session, profile: Brand) -> BrandProfileRead:
-    """The brand's own profile, with any hold on its name (item 75, D-118)."""
+    """The brand's own profile, with any warning on its name (item 75, D-118)."""
     flag = brand_name_service.flags_for(db, [profile.id]).get(profile.id)
     return BrandProfileRead.model_validate(profile).model_copy(
-        update={"name_hold": None if flag is None else to_brand_name_flag_read(flag)}
+        update={"name_hold": None if flag is None else to_brand_name_hold_read(flag)}
     )
 
 

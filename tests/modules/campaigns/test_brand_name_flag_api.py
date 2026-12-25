@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.profiles.brand_domain_models import BrandDomain
 from app.modules.profiles.brand_domains import TOKEN_LIFETIME, new_token
@@ -141,15 +142,89 @@ def test_a_creator_sees_the_warning_on_a_campaign_already_open(
     }
 
 
-def test_a_brand_verified_here_protects_its_name(client, db, clock):
+def test_a_name_here_is_protected_by_a_warning_and_not_a_hold(client, db, clock):
+    """D-248: creators are told, and nobody is stopped."""
     real_user, real = brand_named(db, clock, "Chennai Bakes")
     verify_domain(db, clock, real, "chennaibakes.in")
     copy_user, _ = brand_named(db, clock, "Chennai Bakes Official")
 
-    assert publish(client, real_user, draft(client, real_user)).status_code == 200
-    refused = publish(client, copy_user, draft(client, copy_user))
+    original = publish(client, real_user, draft(client, real_user))
+    copy = publish(client, copy_user, draft(client, copy_user))
+
+    assert original.status_code == copy.status_code == 200
+    assert original.json()["brand_name_flag"] is None
+    assert copy.json()["brand_name_flag"] == {
+        "resembles_name": "Chennai Bakes",
+        "resembles_domain": "chennaibakes.in",
+        "mixed_script": False,
+    }
+    seen = client.get("/api/v1/brands/me", headers=copy_user.headers).json()["name_hold"]
+    assert seen["resembles_domain"] == "chennaibakes.in"
+    assert seen["holds_publishing"] is False
+
+
+@pytest.mark.parametrize("name", ["Kanchi Silks", "Madurai Silk House", "Silks"])
+def test_a_rival_cannot_shut_out_a_trade_by_renaming_itself(client, db, clock, name):
+    """The outsider review's PP3: any verified domain, then a common word as a name."""
+    _, rival = brand_named(db, clock, "Quiet Shop")
+    verify_domain(db, clock, rival, "x123.in")
+    rival.name = "Silks"
+    db.flush()
+    user, _ = brand_named(db, clock, name)
+
+    response = publish(client, user, draft(client, user))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["brand_name_flag"] is None
+
+
+def test_a_rival_taking_a_brands_exact_name_leaves_it_alone(client, db, clock):
+    user, real = brand_named(db, clock, "Chennai Bakes")
+    verify_domain(db, clock, real, "chennaibakes.in")
+    _, rival = brand_named(db, clock, "Chennai Bakes")
+    verify_domain(db, clock, rival, "x123.in")
+
+    response = publish(client, user, draft(client, user))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["brand_name_flag"] is None
+
+
+def test_a_suspended_brands_name_protects_nothing(client, db, clock):
+    _, gone = brand_named(db, clock, "Chennai Bakes")
+    verify_domain(db, clock, gone, "chennaibakes.in")
+    account = db.get(Account, gone.account_id)
+    account.suspended_at, account.suspension_reason = clock.now, "impersonation"
+    db.flush()
+    user, _ = brand_named(db, clock, "Chennai Bakes")
+
+    response = publish(client, user, draft(client, user))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["brand_name_flag"] is None
+
+
+def test_a_name_like_a_curated_one_is_held_though_one_here_is_closer(client, db, clock):
+    _, here = brand_named(db, clock, "Nykaass")
+    verify_domain(db, clock, here, "nykaass.in")
+    user, _ = brand_named(db, clock, "Nykaas")
+
+    assert publish(client, user, draft(client, user)).status_code == 409
+
+
+def test_a_mixed_alphabet_copy_of_a_name_here_is_told_about_its_alphabet(
+    client, db, clock
+):
+    """Never told to verify a domain that is another brand's."""
+    _, real = brand_named(db, clock, "Chennai Bakes")
+    verify_domain(db, clock, real, "chennaibakes.in")
+    user, _ = brand_named(db, clock, "Chenn" + chr(0x0430) + "i Bakes")
+
+    refused = publish(client, user, draft(client, user))
+
     assert refused.status_code == 409
-    assert "chennaibakes.in" in refused.json()["detail"]
+    assert "alphabet" in refused.json()["detail"]
+    assert "chennaibakes.in" not in refused.json()["detail"]
 
 
 def test_a_mixed_alphabet_name_is_held_and_says_why(client, db, clock):
@@ -209,8 +284,27 @@ def test_admins_see_every_flagged_brand_and_no_other(client, db, clock):
     assert response.status_code == 200, response.text
     listed = {item["brand_id"]: item for item in response.json()["items"]}
     assert listed[str(fake.id)]["resembles_domain"] == "nykaa.com"
+    assert listed[str(fake.id)]["holds_publishing"] is True
     assert listed[str(fake.id)]["account_id"] == str(fake.account_id)
     assert str(plain.id) not in listed
+
+
+def test_admins_see_held_brands_before_newer_ones_only_warned(client, db, clock):
+    """The list stops at 100: a warning never pushes a hold off it."""
+    admin = User(create_account(db, "admin").id, "admin", clock)
+    _, held = brand_named(db, clock, "Nykaa Collabs")
+    _, real = brand_named(db, clock, "Chennai Bakes")
+    verify_domain(db, clock, real, "chennaibakes.in")
+    _, warned = brand_named(db, clock, "Chennai Bakes")
+    warned.created_at = held.created_at + timedelta(minutes=5)
+    db.flush()
+
+    items = client.get(LOOK_ALIKES_URL, headers=admin.headers).json()["items"]
+
+    order = [item["brand_id"] for item in items]
+    assert order.index(str(held.id)) < order.index(str(warned.id))
+    by_id = {item["brand_id"]: item["holds_publishing"] for item in items}
+    assert by_id[str(held.id)] is True and by_id[str(warned.id)] is False
 
 
 @pytest.mark.parametrize("role", ["brand", "creator"])
@@ -367,5 +461,6 @@ def test_a_held_brand_sees_its_hold_on_its_own_profile(client, db, clock, admin)
         "resembles_name": "Nykaa",
         "resembles_domain": "nykaa.com",
         "mixed_script": False,
+        "holds_publishing": True,
     }
     assert lifted is None

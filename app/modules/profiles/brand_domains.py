@@ -36,10 +36,17 @@ TOKEN_LIFETIME = timedelta(days=7)
 RECHECK_AFTER = timedelta(hours=24)
 _LABEL_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 _SUFFIXES = PublicSuffixList()
+_REGISTRY_SUFFIXES = PublicSuffixList(only_icann=True)
 
 
 class DomainNotAccepted(ValueError):
     """Why a typed domain cannot be claimed, in words the brand can act on."""
+
+
+def is_registered_name(domain: str) -> bool:
+    """Whether the domain was registered under a registry's own ending, such as
+    .in or .co.in, and not handed out by a service (name.duckdns.org), often free."""
+    return _REGISTRY_SUFFIXES.privatesuffix(domain) == domain
 
 
 def registrable_domain(typed: str) -> str:

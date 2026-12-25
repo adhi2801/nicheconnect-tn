@@ -89,10 +89,12 @@ class ReportNamesAnotherItem(DomainError):
 
 
 class BrandNameNotFlagged(DomainError):
-    # Only a name the look-alike check holds can be cleared (D-119).
+    # Only a name the look-alike check flags can be cleared (D-119).
     status_code = HTTPStatus.CONFLICT
     code = "brand_name_not_flagged"
-    title = "This brand's name is not held as a look-alike, so there is nothing to clear"
+    title = (
+        "This brand's name is not flagged as a look-alike, so there is nothing to clear"
+    )
 
 
 class BrandNameAlreadyCleared(DomainError):

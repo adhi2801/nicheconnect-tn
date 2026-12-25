@@ -1,4 +1,4 @@
-"""Brands whose names look like a protected brand's, for the admins (items 75, D-118, D-119).
+"""Brands whose names look like another brand's, for the admins (items 75, D-118, D-119).
 
 The rules are `profiles.brand_name_service`'s. This adds what only an admin
 does: listing them, and clearing a name after looking at the brand behind
@@ -29,7 +29,7 @@ MAX_LISTED = 100
 
 
 def flagged(db: Session) -> tuple[list[FlaggedBrand], bool]:
-    """The newest held brands, at most MAX_LISTED, and whether more exist."""
+    """The flagged brands, held first, at most MAX_LISTED, and whether more exist."""
     return brand_name_service.flagged_brands(db, MAX_LISTED)
 
 

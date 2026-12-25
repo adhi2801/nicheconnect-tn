@@ -50,12 +50,13 @@ def _clearance(brand: Brand) -> NameClearanceRead:
 @router.get(
     "/brands/look-alikes",
     response_model=LookAlikeListRead,
-    summary="Brands whose names look like a protected brand's",
+    summary="Brands whose names look like another brand's",
     description=(
-        "Every brand whose name looks like a protected brand's (the curated list, "
-        "or a brand here with a verified domain) and has not verified that "
-        "brand's domain, or mixes look-alike letters, newest first, at most 100. "
-        "Each cannot publish a campaign until it verifies the domain (item 75). "
+        "Every brand creators are warned about, the held first, then the newest, at most 100: its "
+        "name looks like a curated brand's whose domain it has not verified, or "
+        "mixes look-alike letters, and it cannot publish a campaign until that is "
+        "settled (item 75); or its name is that of a brand here whose verified "
+        "domain spells it, which stops nothing (D-248). "
         "Worked out from the names each time. Limit: 60 requests per minute."
     ),
     responses={
@@ -86,6 +87,7 @@ def list_look_alike_brands(
                     None if item.flag.resembles is None else item.flag.resembles.domain
                 ),
                 mixed_script=item.flag.mixed_script,
+                holds_publishing=item.flag.holds,
             )
             for item in found
         ],
@@ -98,11 +100,11 @@ def list_look_alike_brands(
     response_model=NameClearanceRead,
     summary="Clear a brand's look-alike name after review",
     description=(
-        "For a genuine brand whose name is close to a protected one and that "
+        "For a genuine brand whose name is close to another brand's and that "
         "cannot verify that brand's domain: after looking at the business "
         "behind it, clear its current name, so it can publish and creators see "
-        "no warning. Only that exact name: a rename is held again until looked "
-        "at. Written to the admin log with your note. Limit: 60 requests per "
+        "no warning. Only that exact name: a rename is judged afresh. "
+        " Written to the admin log with your note. Limit: 60 requests per "
         "minute."
     ),
     responses=_CLEARANCE_ERRORS,
@@ -124,8 +126,8 @@ def clear_brand_name(
     response_model=NameClearanceRead,
     summary="Withdraw a brand name's clearance",
     description=(
-        "Puts the brand's current name back on hold: it cannot publish a new "
-        "campaign, and creators see the warning again. Written to the admin log "
+        "The brand's current name is judged again: creators see any warning, and "
+        "one that holds stops it publishing a new campaign. Written to the admin log "
         "with your note. Limit: 60 requests per minute."
     ),
     responses=_CLEARANCE_ERRORS,

@@ -456,7 +456,7 @@ class SecondFactorSetupRead(BaseModel):
 
 
 class LookAlikeBrandRead(BaseModel):
-    """A brand whose name looks like a protected brand's, as an admin sees it."""
+    """A brand creators are warned about by its name, as an admin sees it."""
 
     brand_id: uuid.UUID
     account_id: uuid.UUID = Field(
@@ -467,6 +467,12 @@ class LookAlikeBrandRead(BaseModel):
     resembles_name: str | None
     resembles_domain: str | None
     mixed_script: bool
+    holds_publishing: bool = Field(
+        description=(
+            "True when it cannot publish until settled; false when creators are only "
+            "warned, its name being like another brand's here (D-248)"
+        )
+    )
 
 
 class LookAlikeListRead(BaseModel):

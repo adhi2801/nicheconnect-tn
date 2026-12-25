@@ -19,8 +19,16 @@ A protected name matched as a **word** matches anywhere in the name
 ("Nykaa Beauty Partners"); one matched **exactly** ("Plum", "boAt", also
 everyday words) only when the whole name is it.
 
-A brand never resembles a name whose domain it has itself verified (item 74):
-that is the brand. And Latin letters mixed with Cyrillic or Greek ones are
+Two kinds of name are protected. The **curated** list's, which nobody else may
+publish under. And a brand's **here**, but only one its verified domain spells
+("Chennai Bakes" and chennaibakes.in, item 74), only as a whole name, and only
+with a warning to creators, never a hold (D-248): any brand can verify some
+domain and rename itself, so more would let one shut out every shop whose name
+shares a word with its new one.
+
+A brand never resembles a name whose domain it has itself verified: that is
+the brand. Nor one here, once its own verified domain spells its own name. And
+Latin letters mixed with Cyrillic or Greek ones are
 flagged on their own, protected name or not.
 
 What this says is a fact about two names, never a verdict on a business
@@ -30,13 +38,14 @@ nykaa.com".
 
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Literal
 
 from app.core.confusables import mixes_latin_with_lookalikes, skeleton
+from app.modules.profiles.brand_domains import is_registered_name
 
 PROTECTED_LIST = Path(__file__).parent / "protected_brands.json"
 FILLER_WORDS = frozenset(
@@ -72,8 +81,38 @@ FILLER_WORDS = frozenset(
         "the",
     }
 )
+# The filler words that claim to speak for a brand. A domain that spells one, such
+# as chennaibakesofficial.in, proves nothing: it is what a copy would buy.
+ACCOUNT_CLAIMS = frozenset(
+    {
+        "official",
+        "officials",
+        "collab",
+        "collabs",
+        "collaboration",
+        "collaborations",
+        "partner",
+        "partners",
+        "team",
+        "support",
+        "care",
+        "hq",
+        "brand",
+        "brands",
+    }
+)
 # Below this, one slip lands on ordinary words ("plum" and "plus").
 MIN_LETTERS_FOR_A_SLIP = 5
+# Names whose words are remembered: every page compares its brands with every
+# protected one, so without this the same names are worked out again each time.
+REMEMBERED_NAMES = 10_000
+# The forms of a protected name take far more room than its words, so fewer are
+# kept, and those of a name merely looked up never are: a brand can rename
+# itself without end.
+REMEMBERED_FORMS = 2_000
+# A protected name is spelled by a domain's label: 63 characters at most, each
+# read as two at worst ("m" as "rn"), and one slip may add one.
+MAX_LETTERS_LIKE_ONE_HERE = 63 * 2 + 1
 _WORD = re.compile(r"[^\W_]+")
 
 MatchKind = Literal["word", "exact"]
@@ -86,6 +125,8 @@ class ProtectedName:
     name: str
     domain: str
     match: MatchKind = "word"
+    # Whether a name like it stops its brand publishing, or only warns creators.
+    holds: bool = True
 
 
 @dataclass(frozen=True)
@@ -94,6 +135,11 @@ class NameFlag:
 
     resembles: ProtectedName | None
     mixed_script: bool
+
+    @property
+    def holds(self) -> bool:
+        """Whether the brand may not publish until this is settled."""
+        return self.mixed_script or (self.resembles is not None and self.resembles.holds)
 
 
 @cache
@@ -117,33 +163,48 @@ def _filler_forms() -> frozenset[str]:
     return frozenset(_comparable(word) for word in FILLER_WORDS)
 
 
+@cache
+def _claim_forms() -> frozenset[str]:
+    return frozenset(_comparable(word) for word in ACCOUNT_CLAIMS)
+
+
+@lru_cache(maxsize=REMEMBERED_NAMES)
 def words(name: str) -> tuple[str, ...]:
     """The name's words, look-alike characters made one, case folded, filler dropped."""
     fillers = _filler_forms()
     return tuple(w for w in _WORD.findall(_comparable(name)) if w not in fillers)
 
 
-def slip_distance(a: str, b: str) -> int:
-    """Damerau's distance (optimal string alignment): edits from `a` to `b`."""
-    previous_previous: list[int] = []
-    previous = list(range(len(b) + 1))
-    for i, char_a in enumerate(a, start=1):
-        current = [i] + [0] * len(b)
-        for j, char_b in enumerate(b, start=1):
-            cost = 0 if char_a == char_b else 1
-            current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-            if i > 1 and j > 1 and char_a == b[j - 2] and a[i - 2] == char_b:
-                current[j] = min(current[j], previous_previous[j - 2] + 1)
-        previous_previous, previous = previous, current
-    return previous[len(b)]
+@lru_cache(maxsize=REMEMBERED_NAMES)
+def _letters(name: str) -> int:
+    """How many letters a name has as written, filler dropped: the comparable form
+    counts "m" as two."""
+    fillers = _filler_forms()
+    return sum(
+        len(word)
+        for word in _WORD.findall(name.casefold())
+        if _comparable(word) not in fillers
+    )
 
 
-def _same(candidate: str, protected: str) -> bool:
-    if candidate == protected:
-        return True
-    return (
-        len(protected) >= MIN_LETTERS_FOR_A_SLIP
-        and slip_distance(candidate, protected) <= 1
+def one_slip_apart(a: str, b: str) -> bool:
+    """Whether one letter put in, left out or changed, or two neighbours swapped,
+    at most, turns `a` into `b`: what is left between their shared start and
+    shared end says so."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    a, b = a[start:], b[start:]
+    while a and b and a[-1] == b[-1]:
+        a, b = a[:-1], b[:-1]
+    return max(len(a), len(b)) <= 1 or (len(a) == 2 and a == b[::-1])
+
+
+def _same(candidate: str, protected: str, *, slip_allowed: bool) -> bool:
+    return candidate == protected or (
+        slip_allowed and one_slip_apart(candidate, protected)
     )
 
 
@@ -152,13 +213,18 @@ def resembles(name: str, protected: ProtectedName) -> bool:
     mine, theirs = words(name), words(protected.name)
     if not mine or not theirs:
         return False
-    if _same("".join(mine), "".join(theirs)):
+    slip_allowed = _letters(protected.name) >= MIN_LETTERS_FOR_A_SLIP
+    if _same("".join(mine), "".join(theirs), slip_allowed=slip_allowed):
         return True
     if protected.match == "exact":
         return False
     size = len(theirs)
     return any(
-        _same("".join(mine[start : start + size]), "".join(theirs))
+        _same(
+            "".join(mine[start : start + size]),
+            "".join(theirs),
+            slip_allowed=slip_allowed,
+        )
         for start in range(len(mine) - size + 1)
     )
 
@@ -171,15 +237,91 @@ def covers(verified_domain: str | None, protected_domain: str) -> bool:
     return verified == wanted or verified.endswith("." + wanted)
 
 
+def spelled_by(name: str, domain: str | None) -> bool:
+    """Whether a brand's registrable domain spells its name: "Chennai Bakes Pvt
+    Ltd" and chennai-bakes.in, or its full name, The Souled Store and
+    thesouledstore.com, unless that claims to be an account (ACCOUNT_CLAIMS). A
+    name a service hands out, such as chennaibakes.duckdns.org, spells nothing:
+    it can cost nothing."""
+    if domain is None or not is_registered_name(domain):
+        return False
+    kept = "".join(words(name))
+    if not kept:
+        return False
+    label = _comparable(domain.split(".")[0].replace("-", ""))
+    if label == kept:
+        return True
+    every_word = _WORD.findall(_comparable(name))
+    return label == "".join(every_word) and _claim_forms().isdisjoint(every_word)
+
+
+@lru_cache(maxsize=REMEMBERED_NAMES)
+def protected_here(name: str, domain: str) -> ProtectedName | None:
+    """The protection a brand here has earned by its verified domain, if any.
+
+    None for a name that is itself held: a copy of a curated brand must not
+    have creators warned about the real one.
+    """
+    if not spelled_by(name, domain) or flag_for(name, domain, curated()) is not None:
+        return None
+    return ProtectedName(name=name, domain=domain, match="exact", holds=False)
+
+
+def _near_forms(joined: str) -> frozenset[str]:
+    """A joined-up name, whole and with each one letter left out. Two names at
+    most one slip apart always share a form. None for one too long to be like
+    any name here: its forms would grow with the square of its length."""
+    if len(joined) > MAX_LETTERS_LIKE_ONE_HERE:
+        return frozenset()
+    return frozenset(
+        {joined, *(joined[:i] + joined[i + 1 :] for i in range(len(joined)))}
+    )
+
+
+_remembered_forms = lru_cache(maxsize=REMEMBERED_FORMS)(_near_forms)
+
+
+class NamesHere:
+    """The names protected here, found by likeness instead of read one by one."""
+
+    def __init__(self, entries: Iterable[ProtectedName]) -> None:
+        self._by_form: dict[str, list[ProtectedName]] = {}
+        for entry in entries:
+            for form in _remembered_forms("".join(words(entry.name))):
+                self._by_form.setdefault(form, []).append(entry)
+
+    def near(self, name: str) -> tuple[ProtectedName, ...]:
+        """Every one `name` could resemble, for `flag_for` to judge; the order is
+        fixed, so a name like two of them always names the same one."""
+        found = {
+            entry
+            for form in _near_forms("".join(words(name)))
+            for entry in self._by_form.get(form, ())
+        }
+        return tuple(sorted(found, key=lambda entry: entry.domain))
+
+
 def flag_for(
     name: str, verified_domain: str | None, protected: Iterable[ProtectedName]
 ) -> NameFlag | None:
-    """What to tell a creator about this name, or None when there is nothing to say."""
+    """What to tell a creator about this name, or None when there is nothing to say.
+
+    `protected` is read in order, so the curated names, which hold, go first.
+    A name is proven, and never flagged for one here, by a domain that spells
+    it or by the curated brand's own (Lakme's is lakmeindia.com).
+    """
+    protected = tuple(protected)
+    proven = spelled_by(name, verified_domain) or any(
+        entry.holds and covers(verified_domain, entry.domain) and resembles(name, entry)
+        for entry in protected
+    )
     resembled = next(
         (
             entry
             for entry in protected
-            if not covers(verified_domain, entry.domain) and resembles(name, entry)
+            if (entry.holds or not proven)
+            and not covers(verified_domain, entry.domain)
+            and resembles(name, entry)
         ),
         None,
     )
@@ -187,12 +329,3 @@ def flag_for(
     if resembled is None and not mixed:
         return None
     return NameFlag(resembles=resembled, mixed_script=mixed)
-
-
-def protected_names(
-    verified_on_platform: Sequence[tuple[str, str]],
-) -> tuple[ProtectedName, ...]:
-    """The curated list, then every brand here with a verified domain (item 74)."""
-    return curated() + tuple(
-        ProtectedName(name=name, domain=domain) for name, domain in verified_on_platform
-    )

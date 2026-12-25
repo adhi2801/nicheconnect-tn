@@ -7,7 +7,19 @@ dressed up any of these ways must still be matched.
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.modules.profiles.brand_names import FILLER_WORDS, curated, resembles
+from app.modules.profiles.brand_names import (
+    FILLER_WORDS,
+    MIN_LETTERS_FOR_A_SLIP,
+    NamesHere,
+    ProtectedName,
+    curated,
+    flag_for,
+    one_slip_apart,
+    protected_here,
+    resembles,
+    spelled_by,
+)
+from tests.slip_distance import slip_distance
 
 PROTECTED = st.sampled_from(curated())
 FILLERS = st.lists(st.sampled_from(sorted(FILLER_WORDS)), max_size=3)
@@ -60,3 +72,91 @@ def test_a_look_alike_letter_never_hides_a_name(entry, data):
         + entry.name[position + 1 :]
     )
     assert resembles(disguised, entry)
+
+
+NAMES = st.lists(
+    st.sampled_from(
+        [
+            "chennai",
+            "bakes",
+            "silks",
+            "silk",
+            "madurai",
+            "house",
+            "kanchi",
+            "official",
+            "amma",
+            "sweets",
+            "co",
+        ]
+    ),
+    min_size=1,
+    max_size=3,
+).map(" ".join)
+DOMAINS = st.one_of(
+    NAMES.map(lambda name: name.replace(" ", "") + ".in"),
+    NAMES.map(lambda name: name.replace(" ", "-") + ".com"),
+    st.just("x123.in"),
+)
+
+
+@given(NAMES, st.none() | DOMAINS, NAMES, DOMAINS)
+def test_no_brand_here_ever_stops_another_publishing(victim, own, attacker, domain):
+    """D-248: whatever a brand verifies and calls itself."""
+    entry = protected_here(attacker, domain)
+
+    flag = flag_for(victim, own, [] if entry is None else [entry])
+
+    assert flag is None or not flag.holds
+
+
+@given(NAMES, DOMAINS, NAMES, DOMAINS)
+def test_a_name_its_domain_spells_is_never_flagged_for_one_here(
+    name, own, attacker, domain
+):
+    entry = protected_here(attacker, domain)
+
+    if spelled_by(name, own):
+        assert flag_for(name, own, [] if entry is None else [entry]) is None
+
+
+SHORT = st.text(alphabet="abk", min_size=1, max_size=8)
+
+
+def _altered(name: str, data: st.DataObject) -> str:
+    at = data.draw(st.integers(min_value=0, max_value=len(name)))
+    put_in = data.draw(st.text(alphabet="abk", max_size=2))
+    left_out = data.draw(st.integers(min_value=0, max_value=2))
+    return name[:at] + put_in + name[at + left_out :]
+
+
+@given(SHORT, st.data())
+def test_two_names_match_exactly_when_one_slip_apart(protected, data):
+    """The quick look at their lengths never changes the answer."""
+    # Mostly the same name with a letter or two put in or left out: two names
+    # drawn apart are almost never one slip apart.
+    name = _altered(protected, data)
+    close = len(protected) >= MIN_LETTERS_FOR_A_SLIP and (
+        slip_distance(name, protected) <= 1
+    )
+
+    found = resembles(name, ProtectedName(protected, "example.in", "exact"))
+
+    assert found is (bool(name) and (name == protected or close))
+
+
+@given(SHORT, st.data())
+def test_looking_names_up_finds_every_one_that_matches(protected, data):
+    """The quick way to find a name like this one never misses it."""
+    entry = ProtectedName(protected, "example.in", "exact")
+    name = _altered(protected, data)
+
+    if resembles(name, entry):
+        assert entry in NamesHere([entry]).near(name)
+
+
+@given(st.text(alphabet="ab", max_size=7), st.data())
+def test_one_slip_apart_agrees_with_the_textbook_distance(a, data):
+    b = _altered(a, data)
+
+    assert one_slip_apart(a, b) is (slip_distance(a, b) <= 1)

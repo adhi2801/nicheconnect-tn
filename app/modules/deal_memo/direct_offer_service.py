@@ -941,7 +941,7 @@ def _make_brand(
         if constraint_name(error) == "uq_brand_email":
             raise EmailTaken() from error
         raise
-    # Item 75: a name that reads as a protected brand's is held, as it is
+    # Item 75: a name that reads as a curated brand's is held, as it is
     # from publishing a campaign; at a link no domain can be proven yet.
     brand_name_service.ensure_may_publish(db, brand.id)
     return account, brand

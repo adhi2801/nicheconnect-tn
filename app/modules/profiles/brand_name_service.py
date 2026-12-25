@@ -1,12 +1,15 @@
 """Look-alike brand names: flags for creators, and the hold on publishing (item 75, D-118).
 
 The rules are `brand_names`'. This reads what they need: the brands asked
-about, and every brand here with a verified domain, whose names are
-protected beside the curated list. One query for any number of brands.
+about, and every brand here with a verified domain, whose name is protected
+beside the curated list if that domain spells it. One query for any number of
+brands.
 
-The hold (option B): a brand whose name is flagged cannot publish a
-campaign until it verifies the domain of the brand it resembles (item 74),
-which the real brand does in minutes and an impersonator cannot.
+The hold (D-118, option B): a brand whose name looks like a curated one, or
+mixes alphabets, cannot publish a campaign until it verifies the domain of the
+brand it resembles (item 74), which the real brand does in minutes and an
+impersonator cannot. A name like another brand's here only warns creators
+(D-248), so no brand can stop another from publishing.
 """
 
 import uuid
@@ -17,6 +20,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.profiles import brand_names
 from app.modules.profiles.brand_domain_models import BrandDomain
@@ -41,7 +45,7 @@ def names_and_flags_for(
 
     The one query reads the brands asked about and every brand with a
     verified domain, each with that domain, so a page of any length costs the
-    same. A brand whose current name an admin cleared (D-119) is not flagged,
+    same. A suspended brand's name protects nothing. A brand whose current name an admin cleared (D-119) is not flagged,
     unless `ignore_clearance`, which the admins' own review asks for.
     """
     wanted = set(brand_ids)
@@ -49,7 +53,14 @@ def names_and_flags_for(
         return {}, {}
     rows = (
         db.execute(
-            select(Brand.id, Brand.name, Brand.name_cleared, BrandDomain.domain)
+            select(
+                Brand.id,
+                Brand.name,
+                Brand.name_cleared,
+                BrandDomain.domain,
+                Account.suspended_at,
+            )
+            .join(Account, Account.id == Brand.account_id)
             .outerjoin(
                 BrandDomain,
                 (BrandDomain.brand_id == Brand.id) & (BrandDomain.status == "verified"),
@@ -61,24 +72,27 @@ def names_and_flags_for(
     )
     names = {
         brand_id: name
-        for brand_id, name, cleared, _ in rows
+        for brand_id, name, cleared, _, _ in rows
         if brand_id in wanted and (ignore_clearance or cleared != name)
     }
-    verified = [(brand_id, name, domain) for brand_id, name, _, domain in rows if domain]
-    own_domain = {brand_id: domain for brand_id, _, domain in verified}
+    own_domain = {brand_id: domain for brand_id, _, _, domain, _ in rows if domain}
+    # A brand's own entry needs no leaving out: its domain spells its name, and
+    # a name its own domain spells is never flagged for one here.
+    here = brand_names.NamesHere(
+        entry
+        for _, name, _, domain, suspended_at in rows
+        if domain is not None
+        and suspended_at is None
+        and (entry := brand_names.protected_here(name, domain)) is not None
+    )
     flags: dict[uuid.UUID, NameFlag] = {}
     for brand_id, name in names.items():
-        protected = brand_names.protected_names(
-            [
-                (other, domain)
-                for other_id, other, domain in verified
-                if other_id != brand_id
-            ]
+        flag = brand_names.flag_for(
+            name, own_domain.get(brand_id), brand_names.curated() + here.near(name)
         )
-        flag = brand_names.flag_for(name, own_domain.get(brand_id), protected)
         if flag is not None:
             flags[brand_id] = flag
-    every_name = {brand_id: name for brand_id, name, _, _ in rows if brand_id in wanted}
+    every_name = {brand_id: name for brand_id, name, *_ in rows if brand_id in wanted}
     return every_name, flags
 
 
@@ -92,7 +106,8 @@ class FlaggedBrand:
 
 
 def flagged_brands(db: Session, limit: int) -> tuple[list[FlaggedBrand], bool]:
-    """Every flagged brand, newest first, at most `limit`, and whether more exist.
+    """Every flagged brand, the held ones first, then newest first, at most `limit`,
+    and whether more exist. Held first, so warnings never push one off the list.
 
     Reads every brand, as a pilot's few hundred allow (two queries); a
     scaling trigger in docs/ARCHITECTURE_SCALE.md says when to keep the flag
@@ -109,16 +124,19 @@ def flagged_brands(db: Session, limit: int) -> tuple[list[FlaggedBrand], bool]:
         for row in brands
         if row.id in flags
     ]
+    found.sort(key=lambda brand: not brand.flag.holds)
     return found[:limit], len(found) > limit
 
 
 def ensure_may_publish(db: Session, brand_id: uuid.UUID) -> None:
-    """Refuse to publish under a flagged name. Raises BrandNameNeedsDomain."""
+    """Refuse to publish under a name that is held. Raises BrandNameNeedsDomain."""
     flag = flags_for(db, [brand_id]).get(brand_id)
-    if flag is None:
+    if flag is None or not flag.holds:
         return
     db.rollback()
-    resembled = flag.resembles
+    # A mixed-alphabet name may also look like a brand's here, whose domain is
+    # not this one's to verify: the alphabet is then the reason to give.
+    resembled = flag.resembles if flag.resembles and flag.resembles.holds else None
     raise BrandNameNeedsDomain.for_name(
         None if resembled is None else resembled.name,
         None if resembled is None else resembled.domain,
