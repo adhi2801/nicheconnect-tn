@@ -80,6 +80,18 @@ class TeamOwnershipHandOver(BaseModel):
     )
 
 
+class TeamOwnershipRead(BaseModel):
+    """What stays with the owner if they hand the brand over."""
+
+    unsettled_deals: int = Field(
+        description=(
+            "Deals agreed since the brand became yours and not yet finished. If "
+            "you hand it over, their payments also count on the record of any "
+            "other brand you have, until the creator confirms the money arrived"
+        )
+    )
+
+
 class TeamRoleChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

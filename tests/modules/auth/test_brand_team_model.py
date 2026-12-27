@@ -212,3 +212,24 @@ def test_a_team_goes_with_its_brand(db):
         db.scalars(select(BrandInvite.id).where(BrandInvite.brand_id == brand_id)).all()
         == []
     )
+
+
+def test_a_handover_owned_only_after_it_was_handed_over_is_refused(db):
+    brand_id = _brand(db)
+    account = create_account(db, "brand")
+    with (
+        pytest.raises(IntegrityError, match="ck_brand_handover_owned_before_handed"),
+        db.begin_nested(),
+    ):
+        db.execute(
+            text(
+                "INSERT INTO brand_handover (brand_id, former_owner_account_id,"
+                " owned_from, created_at) VALUES (:b, :a, :late, :now)"
+            ),
+            {
+                "b": brand_id,
+                "a": account.id,
+                "late": FIXED_NOW + timedelta(seconds=1),
+                "now": FIXED_NOW,
+            },
+        )

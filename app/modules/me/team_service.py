@@ -45,11 +45,13 @@ from app.modules.auth.models.brand_team import (
     INVITE_LIFETIME,
     MAX_INVITES_PER_DAY,
     MAX_TEAM_MEMBERS,
+    BrandHandover,
     BrandInvite,
     BrandMember,
 )
 from app.modules.auth.team_invites import hash_invited_phone
 from app.modules.deal_memo import unfinished
+from app.modules.deal_memo.models import DealMemo
 from app.modules.me.exceptions import (
     AlreadyOnTeam,
     CannotTakeBrand,
@@ -439,6 +441,33 @@ def leave(db: Session, account: Account, brand_id: uuid.UUID, now: datetime) -> 
     db.commit()
 
 
+def _owned_from(db: Session, brand: Brand) -> datetime | None:
+    """When the brand's owner became it: the moment their membership ended by
+    taking it over. None when they made it, never having been a member."""
+    return db.scalar(
+        select(func.max(BrandMember.removed_at)).where(
+            BrandMember.brand_id == brand.id, BrandMember.account_id == brand.account_id
+        )
+    )
+
+
+def unsettled_deals(db: Session, access: BrandAccess, now: datetime) -> int:
+    """How many deals would stay with the owner if they handed the brand over:
+    those agreed since it became theirs and not finished. A draft or an
+    unanswered memo is nobody's debt. Shown before they confirm; anyone on the
+    team may read it, as they may the deals it counts (D-148)."""
+    waiting = unfinished.unfinished_deals(db, now, brand_id=access.brand.id)
+    if not waiting:
+        return 0
+    agreed = select(func.count(DealMemo.id)).where(
+        DealMemo.id.in_(waiting), DealMemo.accepted_at.is_not(None)
+    )
+    since = _owned_from(db, access.brand)
+    if since is not None:
+        agreed = agreed.where(DealMemo.accepted_at > since)
+    return db.scalar(agreed) or 0
+
+
 def hand_over(
     db: Session,
     access: BrandAccess,
@@ -460,7 +489,9 @@ def hand_over(
     move with it, since each is read through its owner's account. Both sides
     are told, by a notice nobody can mute, and so is every creator with a deal
     still unfinished with the brand (D-151), in the same transaction, so a
-    hand-over never happens unannounced. Returns the former owner's access,
+    hand-over never happens unannounced. The hand-over is kept,
+    so the deals agreed while the brand was theirs follow the former owner
+    until settled (D-250). Returns the former owner's access,
     as an admin. Raises TeamChangeNotAllowed, TeamMemberNotFound,
     LoginTooRecent, OwnsABrand, CannotTakeBrand, and what
     step_up_service.consume raises.
@@ -491,6 +522,7 @@ def hand_over(
         or taker.deletion_requested_at is not None
     ):
         raise CannotTakeBrand()
+    owned_from = _owned_from(db, brand)
     member.removed_at = now
     member.updated_at = now
     db.flush()
@@ -515,6 +547,17 @@ def hand_over(
         updated_at=now,
     )
     db.add(former)
+    # What keeps the debts of this brand's deals with the person who agreed
+    # them, on whatever brand they have next (item 160).
+    db.add(
+        BrandHandover(
+            brand_id=brand.id,
+            former_owner_account_id=owner.id,
+            owned_from=owned_from,
+            created_at=now,
+            updated_at=now,
+        )
+    )
     blocks.move_brand_blocks(db, owner.id, taker.id, now)
     takedowns.move_owner(db, owner.id, taker.id, now)
     db.flush()

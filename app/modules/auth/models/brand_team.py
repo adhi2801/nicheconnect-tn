@@ -172,3 +172,51 @@ class BrandInvite(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class BrandHandover(Base):
+    """A brand changed hands, and who handed it over (item 160).
+
+    Written by the hand-over itself, never changed. It is what makes debts
+    follow the person: any brand the former owner has afterwards counts the
+    deals agreed while they owned this one, after `owned_from` and up to
+    `created_at`, that are still unsettled (`payment_status.reliability`).
+    """
+
+    __tablename__ = "brand_handover"
+    __table_args__ = (
+        CheckConstraint(
+            "owned_from IS NULL OR owned_from <= created_at", name="owned_before_handed"
+        ),
+        # The hand-overs a brand's present owner made; and each foreign key's
+        # own index (database.md section 5).
+        Index("ix_brand_handover_former_owner_account_id", "former_owner_account_id"),
+        Index("ix_brand_handover_brand_id", "brand_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    # CASCADE: with no brand there are no deals left to owe on. A brand whose
+    # deals still stand cannot be deleted at all.
+    brand_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("brand.id", ondelete="CASCADE"), nullable=False
+    )
+    # CASCADE: about this person alone, and it means nothing without them.
+    former_owner_account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account.id", ondelete="CASCADE"), nullable=False
+    )
+    # When they became its owner; NULL means from the start, having made it.
+    # Without it, handing someone an indebted brand and taking it back would
+    # leave them the debts. Kept here, not worked out from the hand-over
+    # before, which its own former owner's erasure deletes.
+    owned_from: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The moment it was handed over.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

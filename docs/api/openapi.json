@@ -3243,7 +3243,7 @@
         "type": "object"
       },
       "BrandReliabilityRead": {
-        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\nA completed deal is one whose outcome somebody other than the brand\nsettles (D-249): the creator confirmed it (`deals_paid`), it ran past its\ndeadline unpaid (`deals_unpaid`), or the creator says it has not arrived\n(`deals_not_received`). One the brand marked sent after its due date also\ncounts, as not on time, because the brand itself dates it late; so does one\nnever marked sent, as old as an unpaid one and held short of `deals_unpaid`\nonly by an open dispute.\n\nA payment the creator denied, and confirmed only more than three days after\nit was marked sent, is in `deals_paid` and is not on time.\n\n`deals_paid_unconfirmed` is every payment only the brand says it sent,\nlate or not. Show it, `deals_not_received` and `currently_overdue`\nwhatever the status.",
+        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\nThe figures also hold the unconfirmed deals the brand's owner agreed for a\nbrand they have since handed over (D-250).\n\nA completed deal is one whose outcome somebody other than the brand\nsettles (D-249): the creator confirmed it (`deals_paid`), it ran past its\ndeadline unpaid (`deals_unpaid`), or the creator says it has not arrived\n(`deals_not_received`). One the brand marked sent after its due date also\ncounts, as not on time, because the brand itself dates it late; so does one\nnever marked sent, as old as an unpaid one and held short of `deals_unpaid`\nonly by an open dispute.\n\nA payment the creator denied, and confirmed only more than three days after\nit was marked sent, is in `deals_paid` and is not on time.\n\n`deals_paid_unconfirmed` is every payment only the brand says it sent,\nlate or not. Show it, `deals_not_received` and `currently_overdue`\nwhatever the status.",
         "properties": {
           "brand_id": {
             "format": "uuid",
@@ -17679,6 +17679,21 @@
         "title": "TeamOwnershipHandOver",
         "type": "object"
       },
+      "TeamOwnershipRead": {
+        "description": "What stays with the owner if they hand the brand over.",
+        "properties": {
+          "unsettled_deals": {
+            "description": "Deals agreed since the brand became yours and not yet finished. If you hand it over, their payments also count on the record of any other brand you have, until the creator confirms the money arrived",
+            "title": "Unsettled Deals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unsettled_deals"
+        ],
+        "title": "TeamOwnershipRead",
+        "type": "object"
+      },
       "TeamRead": {
         "properties": {
           "brand_id": {
@@ -26421,8 +26436,147 @@
       }
     },
     "/api/v1/brands/me/team/ownership": {
+      "get": {
+        "description": "For the owner to read before confirming a hand-over: how many deals, agreed since the brand became yours, are not finished. Debts follow the person: their payments also count on the record of any other brand you have, until the creator confirms the money arrived. Anyone on the team may read it. Limit: 60 a minute.",
+        "operationId": "read_ownership_api_v1_brands_me_team_ownership_get",
+        "parameters": [
+          {
+            "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+            "in": "header",
+            "name": "Brand-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+              "title": "Brand-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOwnershipRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`role_not_allowed`: not a brand account"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_not_found`: the Brand-Id header names a brand you are not in"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_profile_required`: you have no brand yet"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_choice_needed`, or the body is not usable"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What stays with me if I hand the brand over",
+        "tags": [
+          "team"
+        ]
+      },
       "post": {
-        "description": "Makes a live member the brand's owner, at once; you stay on the team as an admin, under the first name you give, and they are told in the app. The brand's campaigns, deals, records and blocks all go with it. The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey, so someone who took over your account a moment ago cannot take the brand. The member must own no brand of their own. You are both told, in notices nobody can mute. Answers the team as you now see it. Limits: 5 a minute, 10 a day.",
+        "description": "Makes a live member the brand's owner, at once; you stay on the team as an admin, under the first name you give, and they are told in the app. The brand's campaigns, deals, records and blocks all go with it; the deals agreed while it was yours also count on the record of any other brand you have, until the creator confirms each was paid (read this path first). The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey, so someone who took over your account a moment ago cannot take the brand. The member must own no brand of their own. You are both told, in notices nobody can mute. Answers the team as you now see it. Limits: 5 a minute, 10 a day.",
         "operationId": "hand_over_api_v1_brands_me_team_ownership_post",
         "parameters": [
           {
@@ -26865,7 +27019,7 @@
     },
     "/api/v1/brands/{brand_id}/reliability": {
       "get": {
-        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.",
+        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.",
         "operationId": "read_brand_reliability_api_v1_brands__brand_id__reliability_get",
         "parameters": [
           {

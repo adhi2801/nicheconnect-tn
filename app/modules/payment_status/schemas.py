@@ -144,6 +144,9 @@ class BrandReliabilityRead(BaseModel):
     has three completed deals (D-027). **Null means "not enough to say" and
     must never be shown as zero** — the two mean opposite things here.
 
+    The figures also hold the unconfirmed deals the brand's owner agreed for a
+    brand they have since handed over (D-250).
+
     A completed deal is one whose outcome somebody other than the brand
     settles (D-249): the creator confirmed it (`deals_paid`), it ran past its
     deadline unpaid (`deals_unpaid`), or the creator says it has not arrived

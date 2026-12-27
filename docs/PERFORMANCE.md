@@ -915,3 +915,15 @@ One brand with 40 finished deals built through the API (20 payments confirmed, 5
 The founders' numbers go over the budget only while the bulk data is newer than Postgres's statistics (autovacuum refreshes them), and D-249 is not why: on the same data, its new condition switched on and off by turns, the p50 was 205.1 ms with it and 199.6 without (p95 310.4 and 325.6), and 172.1 and 171.3 after `ANALYZE` (p95 210.0 and 217.5), 40 requests each.
 
 Not measured: a brand with hundreds of deals. Its record is worked out from every payment it has, so its time grows with them.
+
+## Debts that follow whoever hands a brand over (D-250, 27 December 2026)
+
+A brand's record now also reads the unconfirmed deals its owner agreed for a brand they handed over: one more query for each read, however many brands. Timed in-process through the test client, 80 requests each, on a laptop with other work running; the script was scratch, not kept.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `GET /brands/{id}/reliability`, 30 payments of its own | 28.3 | 36.9 | 300 |
+| `GET /brands/{id}/reliability`, 30 carried | 30.3 | 37.0 | 300 |
+| `GET /brands/me/team/ownership`, 30 unfinished deals | 33.3 | 46.6 | 300 |
+
+The last works out the stage of every deal the brand has, so its time grows with them. Not measured: a brand with hundreds of deals, and the hand-over itself, which gains one read and one insert.

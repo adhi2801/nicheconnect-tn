@@ -35,7 +35,7 @@ from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.brand import Brand
-from app.modules.auth.models.brand_team import BrandMember
+from app.modules.auth.models.brand_team import BrandHandover, BrandMember
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.totp_factor import TotpFactor
 from app.modules.campaigns import alert_service as campaign_alerts
@@ -69,6 +69,7 @@ from app.modules.safety import takedown_service as takedowns
 BRAND_MEMBER_EXPORT_FIELDS = allow(
     "id", "brand_id", "role", "first_name", "created_at", "removed_at"
 )
+BRAND_HANDOVER_EXPORT_FIELDS = allow("id", "brand_id", "owned_from", "created_at")
 
 SCHEMA_VERSION = 1
 
@@ -94,6 +95,8 @@ EXPORTED_TABLES = frozenset(
         # The brands a person acts for, in which role, under which first
         # name (D-148).
         "brand_member",
+        # The brands a person handed over, and when (item 160).
+        "brand_handover",
     }
 )
 
@@ -353,6 +356,30 @@ def _account_sections(db: Session, account: Account) -> list[ExportedSection]:
                 ),
                 objects=memberships,
                 fields=BRAND_MEMBER_EXPORT_FIELDS,
+            )
+        )
+
+    handovers = list(
+        db.scalars(
+            select(BrandHandover)
+            .where(BrandHandover.former_owner_account_id == account.id)
+            .order_by(BrandHandover.created_at, BrandHandover.id)
+            .limit(MAX_ROWS_PER_SECTION + 1)
+        ).all()
+    )
+    if handovers:
+        sections.append(
+            build_section(
+                "brands_handed_over",
+                table="brand_handover",
+                purpose=(
+                    "The brands you handed to someone else, and when. Deals "
+                    "agreed while it was yours count on the payment record of "
+                    "any brand you have now, until the creator confirms each "
+                    "was paid."
+                ),
+                objects=handovers,
+                fields=BRAND_HANDOVER_EXPORT_FIELDS,
             )
         )
 

@@ -38,6 +38,12 @@ counted apart and always shown: until 25 December 2026 a brand that marked
 every payment sent, and sent none, read as paying everyone on time. Nor can a
 brand take an old debt off its record by disputing it, or have a payment the
 creator denied for months read as on time (`late_confirmation`).
+
+**5. Debts follow the person, not only the brand (D-250).** An owner could
+hand an indebted brand to an account of their own and open a clean one the same
+minute. So a brand also counts the deals its present owner agreed while they
+owned a brand they have handed over, until the creator confirms each one was
+paid. The brand handed over keeps its own record whole.
 """
 
 import statistics
@@ -45,11 +51,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.clock import india_date
 from app.modules.auth.models.brand import Brand
+from app.modules.auth.models.brand_team import BrandHandover
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes import service as disputes
@@ -146,25 +153,39 @@ def _is_settled(payment: PaymentStatus, state: str, today: date) -> bool:
     return state in SETTLED_STATES
 
 
-def _payments_for_brand(
-    db: Session, brand_id: uuid.UUID
-) -> tuple[list[PaymentStatus], dict[uuid.UUID, uuid.UUID]]:
-    """Every payment record on this brand's own deals, and each one's
-    creator, in one query."""
+def _carried_payments(
+    db: Session, brand_ids: set[uuid.UUID]
+) -> list[tuple[uuid.UUID, PaymentStatus, uuid.UUID]]:
+    """(brand, payment, creator) for deals each brand's present owner agreed
+    for a brand they have since handed over, in one query, each once.
+
+    Only those agreed while the brand was theirs: an earlier owner's deals and
+    the next one's are not their debts. One person's times as its owner never
+    overlap, so no deal is found twice. Not the brand's own, if handed back.
+    All but the confirmed ones: `build_record` counts each as it would for the
+    brand that agreed it, and one not yet due counts nowhere.
+    """
+    owned = aliased(Brand)
     rows = db.execute(
-        select(PaymentStatus, Application.creator_id)
-        .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)
-        .join(Application, Application.id == DealMemo.application_id)
-        .join(Campaign, Campaign.id == Application.campaign_id)
-        .where(Campaign.brand_id == brand_id)
+        select(owned.id, PaymentStatus, Application.creator_id)
+        .join(BrandHandover, BrandHandover.former_owner_account_id == owned.account_id)
+        .join(Campaign, Campaign.brand_id == BrandHandover.brand_id)
+        .join(Application, Application.campaign_id == Campaign.id)
+        .join(DealMemo, DealMemo.application_id == Application.id)
+        .join(PaymentStatus, PaymentStatus.deal_memo_id == DealMemo.id)
+        .where(
+            owned.id.in_(brand_ids),
+            BrandHandover.brand_id != owned.id,
+            or_(
+                BrandHandover.owned_from.is_(None),
+                DealMemo.accepted_at > BrandHandover.owned_from,
+            ),
+            DealMemo.accepted_at <= BrandHandover.created_at,
+            PaymentStatus.confirmed_at.is_(None),
+        )
         .order_by(PaymentStatus.due_on, PaymentStatus.id)
     ).tuples()
-    payments: list[PaymentStatus] = []
-    creator_of: dict[uuid.UUID, uuid.UUID] = {}
-    for payment, creator_id in rows:
-        payments.append(payment)
-        creator_of[payment.id] = creator_id
-    return payments, creator_of
+    return [(brand_id, payment, creator_id) for brand_id, payment, creator_id in rows]
 
 
 def _days_to_pay(payment: PaymentStatus) -> int:
@@ -268,11 +289,7 @@ def build_record(
 
 def for_brand(db: Session, brand_id: uuid.UUID, today: date) -> ReliabilityRecord:
     """This brand's payment record as of today."""
-    payments, creator_of = _payments_for_brand(db, brand_id)
-    ids = {payment.id for payment in payments}
-    disputed = disputes.open_payment_ids(db, ids, today)
-    denied = late_confirmation.among(db, ids)
-    return build_record(payments, brand_id, today, disputed, creator_of, denied)
+    return for_brands(db, {brand_id}, today)[brand_id]
 
 
 def for_brands(
@@ -280,8 +297,9 @@ def for_brands(
 ) -> dict[uuid.UUID, ReliabilityRecord]:
     """Several brands' records at once, for a list that shows one per row.
 
-    Three queries whatever the number of brands: every payment, their live
-    disputes, and those confirmed long after the creator denied them. Calling
+    Four queries whatever the number of brands: every payment, those that
+    follow a brand's owner from one they handed over, their live disputes, and
+    those confirmed long after the creator denied them. Calling
     `for_brand` per row would be one query per brand, the N+1 that backend.md
     rules out. Each record is built by the same
     `build_record`, so a brand reads identically here and on its own.
@@ -301,6 +319,9 @@ def for_brands(
     }
     creator_of: dict[uuid.UUID, uuid.UUID] = {}
     for brand_id, payment, creator_id in rows:
+        by_brand[brand_id].append(payment)
+        creator_of[payment.id] = creator_id
+    for brand_id, payment, creator_id in _carried_payments(db, brand_ids):
         by_brand[brand_id].append(payment)
         creator_of[payment.id] = creator_id
     disputed = disputes.open_payment_ids(db, set(creator_of), today)

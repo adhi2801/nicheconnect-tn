@@ -28,6 +28,7 @@ from app.modules.me.team_schemas import (
     TeamInviteRead,
     TeamMemberRead,
     TeamOwnershipHandOver,
+    TeamOwnershipRead,
     TeamRead,
     TeamRoleChange,
 )
@@ -227,6 +228,30 @@ def remove_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get(
+    "/api/v1/brands/me/team/ownership",
+    response_model=TeamOwnershipRead,
+    summary="What stays with me if I hand the brand over",
+    description=(
+        "For the owner to read before confirming a hand-over: how many deals, "
+        "agreed since the brand became yours, are not finished. Debts follow the "
+        "person: their payments also count on the record of any other brand you "
+        "have, until the creator confirms the money arrived. Anyone on the "
+        "team may read it. Limit: 60 a minute."
+    ),
+    responses={**_BRAND, 403: problem_doc("`role_not_allowed`: not a brand account")},
+)
+@rate_limit(READ_LIMIT)
+def read_ownership(
+    request: Request,
+    access: CurrentBrandAccess,
+    account: CurrentBrand,
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> TeamOwnershipRead:
+    return TeamOwnershipRead(unsettled_deals=service.unsettled_deals(db, access, now))
+
+
 @router.post(
     "/api/v1/brands/me/team/ownership",
     response_model=TeamRead,
@@ -234,7 +259,10 @@ def remove_member(
     description=(
         "Makes a live member the brand's owner, at once; you stay on the team as "
         "an admin, under the first name you give, and they are told in the app. "
-        "The brand's campaigns, deals, records and blocks all go with it. The "
+        "The brand's campaigns, deals, records and blocks all go with it; the "
+        "deals agreed while it was yours also count on the record of any other "
+        "brand you have, until the creator confirms each was paid (read this path "
+        "first). The "
         "owner's alone, and needs **a code** for `change_team` with the value "
         "`ownership:<member_id>`, from a login at least a week old unless you "
         "have a passkey, so someone who took over your account a moment ago "

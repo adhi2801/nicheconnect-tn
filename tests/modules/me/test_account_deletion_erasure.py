@@ -34,7 +34,7 @@ from app.modules.auth.models.agent_token import AgentToken
 from app.modules.auth.models.attribution import AccountAttribution, InviteCode
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.brand import Brand
-from app.modules.auth.models.brand_team import BrandInvite, BrandMember
+from app.modules.auth.models.brand_team import BrandHandover, BrandInvite, BrandMember
 from app.modules.auth.models.creator import HANDLE_PATTERN, Creator
 from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
@@ -347,6 +347,14 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
             )
         )
         db.add(
+            BrandHandover(
+                brand_id=who.profile_id,
+                former_owner_account_id=who.account_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.add(
             BrandInvite(
                 brand_id=who.profile_id,
                 role="finance",
@@ -372,6 +380,7 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
             "creator_list",
             "brand_member",
             "brand_invite",
+            "brand_handover",
             "campaign_brief_draft",
         }
     db.flush()
@@ -1051,3 +1060,27 @@ def test_a_file_storage_cannot_destroy_holds_only_its_own_account(
     # Still due: the next run, with storage well again, destroys it and erases.
     assert run(db, clock).erased == 1
     assert db.get_one(Account, stuck.account_id).deleted_at is not None
+
+
+def test_a_new_owner_s_erasure_keeps_the_former_owner_s_debts_with_them(db, clock):
+    """Or an accomplice could take the brand, delete their account, and lift
+    the debts off the person who agreed the deals (item 160)."""
+    former, taker = brand_user(db, clock), brand_user(db, clock)
+    brand_id = db.scalar(select(Brand.id).where(Brand.account_id == taker.account_id))
+    kept = BrandHandover(
+        brand_id=brand_id,
+        former_owner_account_id=former.account_id,
+        created_at=clock.now,
+        updated_at=clock.now,
+    )
+    db.add(kept)
+    account = db.get_one(Account, taker.account_id)
+    account.deletion_requested_at = clock.now - WAIT - timedelta(minutes=1)
+    account.deletion_takes_effect_at = account.deletion_requested_at + WAIT
+    db.commit()
+    kept_id = kept.id
+
+    run(db, clock)
+
+    assert db.get_one(Account, taker.account_id).deleted_at is not None
+    assert db.scalar(select(BrandHandover.id).where(BrandHandover.id == kept_id))

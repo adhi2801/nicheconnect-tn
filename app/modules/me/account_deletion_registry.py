@@ -50,6 +50,8 @@ ERASED: frozenset[str] = frozenset(
         # Teams (D-148): a person's memberships; an owner's team and invites.
         "brand_member",
         "brand_invite",
+        # The hand-overs a person made (item 160).
+        "brand_handover",
         # notifications
         "notification",
         "notification_preference",

@@ -73,6 +73,7 @@ REFUSING = {
     "6de6ca38de81": "brand team memberships and invites, live or ended",
     "7ac9c63d532e": "notices telling creators a brand changed hands",
     "c84a7e2d5b19": "published quarterly rate reports, and their admin log entries",
+    "3c9e5a71d0b8": "who handed a brand over, which keeps their debts with them",
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
@@ -743,6 +744,26 @@ def test_brand_teams(db, clock):
     db.flush()
 
     assert f"{before + 1} team memberships" in refusal(db, "6de6ca38de81")
+
+
+def test_brand_handovers(db, clock):
+    from app.modules.auth.models.brand import Brand
+    from app.modules.auth.models.brand_team import BrandHandover
+
+    owner = brand_user(db, clock)
+    brand = db.query(Brand).filter_by(account_id=owner.account_id).one()
+    before = count(db, "SELECT count(*) FROM brand_handover")
+    db.add(
+        BrandHandover(
+            brand_id=brand.id,
+            former_owner_account_id=owner.account_id,
+            created_at=clock.now,
+            updated_at=clock.now,
+        )
+    )
+    db.flush()
+
+    assert f"{before + 1} brand hand-overs" in refusal(db, "3c9e5a71d0b8")
 
 
 def test_brand_changed_hands_notices(db, clock):
