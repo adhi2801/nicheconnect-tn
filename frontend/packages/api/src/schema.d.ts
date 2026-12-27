@@ -1159,11 +1159,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What stays with me if I hand the brand over
+         * @description For the owner to read before confirming a hand-over: how many deals, agreed since the brand became yours, are not finished. Debts follow the person: their payments also count on the record of any other brand you have, until the creator confirms the money arrived. Anyone on the team may read it. Limit: 60 a minute.
+         */
+        get: operations["read_ownership_api_v1_brands_me_team_ownership_get"];
         put?: never;
         /**
          * Hand the brand to a team member
-         * @description Makes a live member the brand's owner, at once; you stay on the team as an admin, under the first name you give, and they are told in the app. The brand's campaigns, deals, records and blocks all go with it. The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey, so someone who took over your account a moment ago cannot take the brand. The member must own no brand of their own. You are both told, in notices nobody can mute. Answers the team as you now see it. Limits: 5 a minute, 10 a day.
+         * @description Makes a live member the brand's owner, at once; you stay on the team as an admin, under the first name you give, and they are told in the app. The brand's campaigns, deals, records and blocks all go with it; the deals agreed while it was yours also count on the record of any other brand you have, until the creator confirms each was paid (read this path first). The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey, so someone who took over your account a moment ago cannot take the brand. The member must own no brand of their own. You are both told, in notices nobody can mute. Answers the team as you now see it. Limits: 5 a minute, 10 a day.
          */
         post: operations["hand_over_api_v1_brands_me_team_ownership_post"];
         delete?: never;
@@ -1221,7 +1225,7 @@ export interface paths {
         };
         /**
          * How this brand pays
-         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid.
+         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.
          */
         get: operations["read_brand_reliability_api_v1_brands__brand_id__reliability_get"];
         put?: never;
@@ -5637,6 +5641,9 @@ export interface components {
          *     `paid_on_time_share` and `median_days_to_pay` are `null` until the brand
          *     has three completed deals (D-027). **Null means "not enough to say" and
          *     must never be shown as zero** — the two mean opposite things here.
+         *
+         *     The figures also hold the unconfirmed deals the brand's owner agreed for a
+         *     brand they have since handed over (D-250).
          *
          *     A completed deal is one whose outcome somebody other than the brand
          *     settles (D-249): the creator confirmed it (`deals_paid`), it ran past its
@@ -12263,6 +12270,17 @@ export interface components {
              */
             your_first_name: string;
         };
+        /**
+         * TeamOwnershipRead
+         * @description What stays with the owner if they hand the brand over.
+         */
+        TeamOwnershipRead: {
+            /**
+             * Unsettled Deals
+             * @description Deals agreed since the brand became yours and not yet finished. If you hand it over, their payments also count on the record of any other brand you have, until the creator confirms the money arrived
+             */
+            unsettled_deals: number;
+        };
         /** TeamRead */
         TeamRead: {
             /**
@@ -18293,6 +18311,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProblemDetails"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    read_ownership_api_v1_brands_me_team_ownership_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
+                "Brand-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamOwnershipRead"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description `role_not_allowed`: not a brand account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description `brand_not_found`: the Brand-Id header names a brand you are not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description `brand_profile_required`: you have no brand yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description `brand_choice_needed`, or the body is not usable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
