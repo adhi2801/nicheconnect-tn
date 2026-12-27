@@ -61,6 +61,42 @@ def unfinished_deals(
     )
 
 
+def unfinished_by_brand(
+    db: Session, now: datetime, brand_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, list[DealMemo]]:
+    """Each brand's unfinished deals, as `unfinished_deals` reads one brand's.
+    The same few queries, whatever the number of brands."""
+    found: dict[uuid.UUID, list[DealMemo]] = {brand_id: [] for brand_id in brand_ids}
+    if not brand_ids:
+        return found
+    rows = db.execute(
+        select(Campaign.brand_id, DealMemo)
+        .join(Application, Application.campaign_id == Campaign.id)
+        .join(DealMemo, DealMemo.application_id == Application.id)
+        .where(Campaign.brand_id.in_(brand_ids))
+        .order_by(DealMemo.id)
+    ).all()
+    stages = stage.stages_for(db, [memo for _, memo in rows], now)
+    for brand_id, memo in rows:
+        if _holds(stages[memo.id], creator=False):
+            found[brand_id].append(memo)
+    return found
+
+
+def hold_deals(db: Session, brand_id: uuid.UUID) -> None:
+    """Keep the brand's memos as they are until this transaction ends: an
+    edit, a sending or an answer waits, and one already under way is waited
+    for. By id, so two holders never wait on each other."""
+    db.execute(
+        select(DealMemo.id)
+        .join(Application, Application.id == DealMemo.application_id)
+        .join(Campaign, Campaign.id == Application.campaign_id)
+        .where(Campaign.brand_id == brand_id)
+        .order_by(DealMemo.id)
+        .with_for_update(read=True, of=DealMemo)
+    ).all()
+
+
 def _holds(at: stage.DealStage, *, creator: bool) -> bool:
     if at.has_open_dispute:
         return True

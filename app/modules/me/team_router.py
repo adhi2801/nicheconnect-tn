@@ -15,7 +15,6 @@ from app.modules.auth.brand_access import BrandAccess
 from app.modules.auth.dependencies import (
     CurrentAccount,
     CurrentBrand,
-    LoginTime,
     StepUpCode,
     get_now,
 )
@@ -27,8 +26,6 @@ from app.modules.me.team_schemas import (
     TeamInviteCreate,
     TeamInviteRead,
     TeamMemberRead,
-    TeamOwnershipHandOver,
-    TeamOwnershipRead,
     TeamRead,
     TeamRoleChange,
 )
@@ -39,17 +36,15 @@ READ_LIMIT = "60 per minute"
 # rule 2), and one per brand in the service, whoever on the team sends them.
 INVITE_LIMIT = "10 per minute;20 per day"
 CHANGE_LIMIT = "30 per minute"
-# Handing a brand over is rare and tells the new owner: a daily ceiling too.
-OWNERSHIP_LIMIT = "5 per minute;10 per day"
 
 router = APIRouter(tags=["team"], route_class=IdempotentRoute)
 
-_COMMON: ResponseDocs = {
+COMMON: ResponseDocs = {
     401: problem_doc("No access token, or it is invalid or expired"),
     429: problem_doc("Too many requests; see the Retry-After header"),
 }
-_BRAND: ResponseDocs = {
-    **_COMMON,
+BRAND: ResponseDocs = {
+    **COMMON,
     403: problem_doc(
         "`role_not_allowed`: not a brand account; `brand_role_not_allowed`: your "
         "role does not include the team; or `team_change_not_allowed`: only the "
@@ -65,7 +60,7 @@ InviteId = Annotated[uuid.UUID, Path(description="The invite's id")]
 MemberId = Annotated[uuid.UUID, Path(description="The team member's id")]
 
 
-def _team(access: BrandAccess, db: Session, now: datetime) -> TeamRead:
+def team_read(access: BrandAccess, db: Session, now: datetime) -> TeamRead:
     found = service.team(db, access, now)
     return TeamRead(
         brand_id=found.brand.id,
@@ -85,7 +80,7 @@ def _team(access: BrandAccess, db: Session, now: datetime) -> TeamRead:
         "names and roles, never a phone number. Everyone in the brand may read it. "
         "Limit: 60 a minute."
     ),
-    responses=_BRAND,
+    responses=BRAND,
 )
 @rate_limit(READ_LIMIT)
 def read_team(
@@ -94,7 +89,7 @@ def read_team(
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> TeamRead:
-    return _team(access, db, now)
+    return team_read(access, db, now)
 
 
 @router.post(
@@ -113,7 +108,7 @@ def read_team(
         "for the brand however many of its team send them."
     ),
     responses={
-        **_BRAND,
+        **BRAND,
         400: problem_doc("The code is wrong, expired, used, or for another change"),
         429: problem_doc(
             "Too many requests (see the Retry-After header), or "
@@ -146,7 +141,7 @@ def invite(
     summary="Take back an invite",
     description="Ends an open invite at once. Owners and admins only. Limit: 30 a minute.",
     responses={
-        **_BRAND,
+        **BRAND,
         404: problem_doc("`team_invite_not_found`, or `brand_not_found`"),
     },
 )
@@ -173,7 +168,7 @@ def revoke_invite(
         "admins only. Limit: 30 a minute."
     ),
     responses={
-        **_BRAND,
+        **BRAND,
         400: problem_doc("The code is wrong, expired, used, or for another change"),
         404: problem_doc("`team_member_not_found`, or `brand_not_found`"),
     },
@@ -206,7 +201,7 @@ def change_role(
         "only. Limit: 30 a minute."
     ),
     responses={
-        **_BRAND,
+        **BRAND,
         400: problem_doc("The code is wrong, expired, used, or for another change"),
         401: problem_doc(
             "No access token, or it is invalid or expired; or `step_up_required`"
@@ -229,89 +224,6 @@ def remove_member(
 
 
 @router.get(
-    "/api/v1/brands/me/team/ownership",
-    response_model=TeamOwnershipRead,
-    summary="What stays with me if I hand the brand over",
-    description=(
-        "For the owner to read before confirming a hand-over: how many deals, "
-        "agreed since the brand became yours, are not finished. Debts follow the "
-        "person: their payments also count on the record of any other brand you "
-        "have, until the creator confirms the money arrived. Anyone on the "
-        "team may read it. Limit: 60 a minute."
-    ),
-    responses={**_BRAND, 403: problem_doc("`role_not_allowed`: not a brand account")},
-)
-@rate_limit(READ_LIMIT)
-def read_ownership(
-    request: Request,
-    access: CurrentBrandAccess,
-    account: CurrentBrand,
-    db: Annotated[Session, Depends(get_db)],
-    now: Annotated[datetime, Depends(get_now)],
-) -> TeamOwnershipRead:
-    return TeamOwnershipRead(unsettled_deals=service.unsettled_deals(db, access, now))
-
-
-@router.post(
-    "/api/v1/brands/me/team/ownership",
-    response_model=TeamRead,
-    summary="Hand the brand to a team member",
-    description=(
-        "Makes a live member the brand's owner, at once; you stay on the team as "
-        "an admin, under the first name you give, and they are told in the app. "
-        "The brand's campaigns, deals, records and blocks all go with it; the "
-        "deals agreed while it was yours also count on the record of any other "
-        "brand you have, until the creator confirms each was paid (read this path "
-        "first). The "
-        "owner's alone, and needs **a code** for `change_team` with the value "
-        "`ownership:<member_id>`, from a login at least a week old unless you "
-        "have a passkey, so someone who took over your account a moment ago "
-        "cannot take the brand. The member must own no brand of their own. You "
-        "are both told, in notices nobody can mute. Answers the team as you now "
-        "see it. Limits: 5 a minute, 10 a day."
-    ),
-    responses={
-        **_BRAND,
-        403: problem_doc(
-            "`brand_role_not_allowed`: only the owner hands the brand over; or "
-            "`login_too_recent`: your login is under a week old (see Retry-After)"
-        ),
-        400: problem_doc("The code is wrong, expired, used, or for another change"),
-        401: problem_doc(
-            "No access token, or it is invalid or expired; or `step_up_required`"
-        ),
-        404: problem_doc("`team_member_not_found`, or `brand_not_found`"),
-        409: problem_doc(
-            "`owns_a_brand`: they already own one; `cannot_take_brand`: their "
-            "account cannot take it over now; or `brand_profile_required`"
-        ),
-    },
-)
-@rate_limit(OWNERSHIP_LIMIT)
-def hand_over(
-    request: Request,
-    body: TeamOwnershipHandOver,
-    access: CurrentBrandAccess,
-    account: CurrentBrand,
-    logged_in_at: LoginTime,
-    db: Annotated[Session, Depends(get_db)],
-    now: Annotated[datetime, Depends(get_now)],
-    step_up_code: StepUpCode = None,
-) -> TeamRead:
-    after = service.hand_over(
-        db,
-        access,
-        account,
-        body.member_id,
-        body.your_first_name,
-        step_up_code,
-        logged_in_at,
-        now,
-    )
-    return _team(after, db, now)
-
-
-@router.get(
     "/api/v1/me/team-invites",
     response_model=list[MyTeamInviteRead],
     summary="Invites to my number",
@@ -319,7 +231,7 @@ def hand_over(
         "Open invites to the signed-in brand account's own number, oldest first; "
         "a short list, since each lapses in 7 days. Limit: 60 a minute."
     ),
-    responses=_COMMON,
+    responses=COMMON,
 )
 @rate_limit(READ_LIMIT)
 def my_invites(
@@ -352,7 +264,7 @@ def my_invites(
         "told. Limit: 30 a minute."
     ),
     responses={
-        **_COMMON,
+        **COMMON,
         404: problem_doc("`team_invite_not_found`"),
         409: problem_doc("`already_on_team`, or `team_full` (20 besides the owner)"),
         422: problem_doc("The first name is not usable"),
@@ -376,7 +288,7 @@ def accept_invite(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Say no to an invite",
     description="Ends an invite to your own number. Limit: 30 a minute.",
-    responses={**_COMMON, 404: problem_doc("`team_invite_not_found`")},
+    responses={**COMMON, 404: problem_doc("`team_invite_not_found`")},
 )
 @rate_limit(CHANGE_LIMIT)
 def decline_invite(
@@ -398,7 +310,7 @@ def decline_invite(
         "Stop acting for a brand you belong to, at once, with no code. The brand's "
         "owner cannot leave their own brand this way. Limit: 30 a minute."
     ),
-    responses={**_COMMON, 404: problem_doc("`team_member_not_found`")},
+    responses={**COMMON, 404: problem_doc("`team_member_not_found`")},
 )
 @rate_limit(CHANGE_LIMIT)
 def leave_team(

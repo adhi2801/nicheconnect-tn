@@ -23,20 +23,33 @@ from app.modules.auth.models.brand_team import (
     INVITE_LIFETIME,
     MAX_INVITES_PER_DAY,
     MAX_TEAM_MEMBERS,
+    BrandHandover,
+    BrandHandoverOffer,
     BrandInvite,
     BrandMember,
 )
+from app.modules.auth.models.creator import Creator
 from app.modules.auth.team_invites import hash_invited_phone
-from app.modules.me import team_service
+from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo.models import DealMemo
+from app.modules.me import handover_service, team_service
 from app.modules.me.exceptions import (
     CannotTakeBrand,
+    HandoverDealsChanged,
+    HandoverOfferExists,
+    HandoverOfferNotFound,
     OwnsABrand,
-    TeamChangeNotAllowed,
     TeamFull,
     TeamInviteNotFound,
     TeamInvitesDailyLimit,
 )
-from tests.factories import build_brand, create_account, unique_test_phone
+from tests.factories import (
+    build_brand,
+    build_campaign,
+    build_creator,
+    create_account,
+    unique_test_phone,
+)
 from tests.modules.conftest import CONCURRENCY_NOW as NOW
 
 AT_ONCE = 4
@@ -218,7 +231,9 @@ LONG_AGO = NOW - timedelta(days=30)
 
 @pytest.fixture
 def no_codes(monkeypatch):
-    monkeypatch.setattr(team_service.step_ups, "consume", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        handover_service.step_ups, "consume", lambda *args, **kwargs: None
+    )
 
 
 @pytest.fixture
@@ -272,42 +287,159 @@ def two_brands() -> Iterator[dict[str, Any]]:
             session.commit()
 
 
-def hand(n: int, member_id_of: Callable[[dict[str, Any]], uuid.UUID], world):
+# What a brand with no deals at all shows.
+NOTHING_ON = handover_service._taking_on([]).seen
+
+
+def offer_it(n: int, which: int, world):
+    """The owner of brand `n` offers it to its member `which`."""
+
     def work(session):
-        owner = session.get_one(Account, world["owners"][n])
-        brand = session.get_one(Brand, world["brands"][n])
-        return team_service.hand_over(
+        return handover_service.offer(
             session,
-            BrandAccess(brand, "owner"),
-            owner,
-            member_id_of(world),
+            BrandAccess(session.get_one(Brand, world["brands"][n]), "owner"),
+            session.get_one(Account, world["owners"][n]),
+            world["members"][n][which],
             "Adhi",
             None,
             LONG_AGO,
             NOW,
+        ).id
+
+    return work
+
+
+def hand(n: int, member_id_of: Callable[[dict[str, Any]], uuid.UUID], world):
+    """An offer already made, answered yes by its member."""
+    with SessionLocal() as session:
+        member = session.get_one(BrandMember, member_id_of(world))
+        made = BrandHandoverOffer(
+            brand_id=world["brands"][n],
+            member_id=member.id,
+            offered_by_account_id=world["owners"][n],
+            first_name="Adhi",
+            expires_at=NOW + timedelta(days=7),
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(made)
+        session.commit()
+        offer_id, taker_id = made.id, member.account_id
+
+    def work(session):
+        taker = session.get_one(Account, taker_id)
+        return handover_service.accept(
+            session, taker, offer_id, world.get("seen", NOTHING_ON), True, NOW
         )
 
     return work
 
 
-def test_one_brand_handed_to_two_at_once_goes_to_one(two_brands, slow_writes, no_codes):
-    results = run_together(
-        [
-            hand(0, lambda w: w["members"][0][0], two_brands),
-            hand(0, lambda w: w["members"][0][1], two_brands),
-        ]
-    )
+def test_one_brand_offered_to_two_at_once_is_offered_to_one(
+    two_brands, slow_writes, no_codes
+):
+    results = run_together([offer_it(0, 0, two_brands), offer_it(0, 1, two_brands)])
+
+    assert sum(isinstance(r, uuid.UUID) for r in results) == 1, results
+    assert sum(isinstance(r, HandoverOfferExists) for r in results) == 1, results
+
+
+def test_an_offer_accepted_twice_at_once_hands_the_brand_over_once(
+    two_brands, slow_writes
+):
+    yes = hand(0, lambda w: w["members"][0][0], two_brands)
+
+    results = run_together([yes, yes])
 
     assert sum(isinstance(r, BrandAccess) for r in results) == 1, results
-    assert all(isinstance(r, BrandAccess | TeamChangeNotAllowed) for r in results)
+    assert sum(isinstance(r, HandoverOfferNotFound) for r in results) == 1, results
     with SessionLocal() as session:
-        former = session.scalars(
-            select(BrandMember).where(
-                BrandMember.brand_id == two_brands["brands"][0],
-                BrandMember.account_id == two_brands["owners"][0],
-            )
-        ).all()
-    assert len(former) == 1
+        kept = session.scalar(
+            select(func.count()).where(BrandHandover.brand_id == two_brands["brands"][0])
+        )
+    assert kept == 1
+
+
+@pytest.fixture
+def waiting_memo(two_brands) -> Iterator[uuid.UUID]:
+    """A committed memo of brand 0's, sent and not answered."""
+    with SessionLocal() as session:
+        campaign = build_campaign(session, brand_id=two_brands["brands"][0])
+        creator = build_creator(
+            session,
+            handle=f"priya.{uuid.uuid4().hex[:8]}",
+            account_id=create_account(session, "creator", phone=unique_test_phone()).id,
+        )
+        session.add_all([campaign, creator])
+        session.flush()
+        application = Application(
+            campaign_id=campaign.id,
+            creator_id=creator.id,
+            status="accepted",
+            pitch="I cook Madurai street food for forty thousand people.",
+        )
+        session.add(application)
+        session.flush()
+        memo = DealMemo(
+            application_id=application.id,
+            deliverables="One reel",
+            fee_amount_paise=100_000,
+            status="sent",
+            sent_at=NOW,
+        )
+        session.add(memo)
+        session.commit()
+        ids = memo.id, application.id, campaign.id, creator.id, creator.account_id
+    try:
+        yield ids[0]
+    finally:
+        with SessionLocal() as session:
+            for table, row in zip(
+                (DealMemo, Application, Campaign, Creator, Account), ids, strict=True
+            ):
+                session.execute(delete(table).where(table.id == row))
+            session.commit()
+
+
+def test_a_fee_raised_as_they_accept_is_waited_for_and_seen(two_brands, waiting_memo):
+    yes = hand(0, lambda w: w["members"][0][0], two_brands)
+    with SessionLocal() as session:
+        memo = session.get_one(DealMemo, waiting_memo)
+        two_brands["seen"] = handover_service._taking_on([memo]).seen
+    result: list[Any] = []
+
+    with SessionLocal() as editing:
+        memo = editing.get_one(DealMemo, waiting_memo, with_for_update=True)
+        memo.fee_amount_paise = 9_000_000
+        editing.flush()
+        accepting = threading.Thread(target=lambda: result.extend(run_together([yes])))
+        accepting.start()
+        accepting.join(timeout=1)
+        assert accepting.is_alive(), result  # waits for the edit
+        editing.commit()
+    accepting.join(timeout=30)
+
+    assert isinstance(result[0], HandoverDealsChanged), result
+
+
+def test_an_offer_withdrawn_as_it_is_accepted_does_one_of_the_two(
+    two_brands, slow_writes
+):
+    yes = hand(0, lambda w: w["members"][0][0], two_brands)
+
+    def withdraw(session):
+        brand = session.get_one(Brand, two_brands["brands"][0])
+        handover_service.withdraw(session, BrandAccess(brand, "owner"), NOW)
+        return "withdrawn"
+
+    results = run_together([yes, withdraw])
+
+    done = [r for r in results if not isinstance(r, HandoverOfferNotFound)]
+    assert len(done) == 1, results
+    with SessionLocal() as session:
+        owner = session.get_one(Brand, two_brands["brands"][0]).account_id
+    accepted = isinstance(done[0], BrandAccess)
+    assert owner == (two_brands["shared"] if accepted else two_brands["owners"][0])
 
 
 def test_two_brands_handed_to_one_person_at_once_give_them_one(

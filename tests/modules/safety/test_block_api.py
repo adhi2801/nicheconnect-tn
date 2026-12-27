@@ -533,7 +533,7 @@ def test_finance_never_blocks_for_the_brand(client, db, clock, brand, creator):
 def test_a_brand_s_blocks_go_with_it_to_a_new_owner(client, db, clock, brand, creator):
     """Every block check of a brand reads its owner: a hand-over must not lift one."""
     from tests.modules.me.test_team_api import join
-    from tests.step_up import with_code
+    from tests.modules.me.test_team_piece2_api import hand_over
 
     brand_id, _ = ids(db, brand, creator)
     blocked_by_brand = creator_user(db, clock)
@@ -541,15 +541,8 @@ def test_a_brand_s_blocks_go_with_it_to_a_new_owner(client, db, clock, brand, cr
     client.post(URL, json={"brand_id": brand_id}, headers=creator.headers)
     client.post(URL, json={"creator_id": other_id}, headers=brand.headers)
     admin = join(client, db, clock, brand, "admin")
-    mid = admin.member_id  # type: ignore[attr-defined]
 
-    handed = client.post(
-        "/api/v1/brands/me/team/ownership",
-        json={"member_id": mid, "your_first_name": "Adhi"},
-        headers=with_code(
-            client, brand.headers, "change_team", change=f"ownership:{mid}"
-        ),
-    )
+    handed = hand_over(client, brand, admin.member_id)  # type: ignore[attr-defined]
 
     assert handed.status_code == 200, handed.text
     campaign_id = open_campaign(client, admin)

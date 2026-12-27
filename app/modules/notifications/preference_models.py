@@ -90,6 +90,8 @@ URGENT_TYPES: tuple[str, ...] = (
     # Who holds the business's account on a deal in progress (D-151): a
     # muted alert would hide exactly the change a creator must know of.
     "brand_changed_hands",
+    "brand_offer_received",
+    "brand_offer_declined",
 )
 MUTABLE_TYPES: tuple[str, ...] = tuple(
     kind for kind in NOTIFICATION_TYPES if kind not in URGENT_TYPES

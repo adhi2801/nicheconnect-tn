@@ -133,3 +133,31 @@ class TeamChangeNotAllowed(DomainError):
     status_code = HTTPStatus.FORBIDDEN
     code = "team_change_not_allowed"
     title = "Only the brand's owner can make this change"
+
+
+class CannotOfferBrand(DomainError):
+    # Suspended, or deleting their account: nobody could accept it.
+    status_code = HTTPStatus.CONFLICT
+    code = "cannot_offer_brand"
+    title = "You cannot hand the brand over while your account is closing"
+
+
+class HandoverOfferNotFound(DomainError):
+    # Not yours, answered, withdrawn, lapsed, or no longer possible: the same
+    # answer for each, so nobody learns of an offer made to someone else.
+    status_code = HTTPStatus.NOT_FOUND
+    code = "handover_offer_not_found"
+    title = "There is no open offer here"
+
+
+class HandoverOfferExists(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "handover_offer_exists"
+    title = "The brand is already offered to someone; withdraw that offer first"
+
+
+class HandoverDealsChanged(DomainError):
+    # They agree to what they were shown, never to more (D-251).
+    status_code = HTTPStatus.CONFLICT
+    code = "handover_deals_changed"
+    title = "The brand's unfinished deals changed since you looked; look again"

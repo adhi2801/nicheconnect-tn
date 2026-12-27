@@ -63,20 +63,78 @@ class TeamInviteAccept(BaseModel):
 
 
 class TeamOwnershipHandOver(BaseModel):
-    """Handing the brand to a member: who takes it, and the name you will act by."""
+    """Offering the brand to a member: who, and the first name they see it from."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    member_id: uuid.UUID = Field(description="The live team member who becomes the owner")
+    member_id: uuid.UUID = Field(description="The live team member it is offered to")
     your_first_name: str = Field(
         min_length=1,
         max_length=FIRST_NAME_MAX_LENGTH,
         pattern=FIRST_NAME_PATTERN,
         description=(
-            "You stay on the team as an admin; this is the first name creators "
-            "will see beside the brand's when you act"
+            "Who the offer says it is from; and, if the new owner keeps you as "
+            "an admin, the first name creators see beside the brand's when you act"
         ),
         examples=["Adhi"],
+    )
+
+
+class BrandOfferRead(BaseModel):
+    """An offer to hand the brand over, waiting for the member's answer."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    member_id: uuid.UUID = Field(description="The team member it was made to")
+    created_at: datetime
+    expires_at: datetime
+
+
+class MyBrandOfferRead(BaseModel):
+    """A brand offered to you, and what you would be taking on."""
+
+    id: uuid.UUID
+    brand_id: uuid.UUID
+    brand_name: str
+    offered_by_first_name: str
+    unfinished_deals: int = Field(
+        description=(
+            "Deals the brand has agreed and not finished. You would run them; "
+            "their payments also stay on the record of whoever agreed them"
+        )
+    )
+    not_agreed_yet: int = Field(
+        description=(
+            "Deals sent to a creator and not agreed yet. One accepted after "
+            "you take over is **your** deal, to run and to pay"
+        )
+    )
+    seen: str = Field(
+        description="Which deals those are. Send it back unchanged to accept"
+    )
+    created_at: datetime
+    expires_at: datetime
+
+
+class BrandOfferAccept(BaseModel):
+    """Taking a brand over: what you were shown, and who stays."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seen: str = Field(
+        pattern=r"^[0-9a-f]{64}$",
+        description=(
+            "The `seen` you were shown. If any of those deals has changed, or one "
+            "was added, nothing happens and `handover_deals_changed` says to look "
+            "again"
+        ),
+    )
+    keep_former_owner_as_admin: bool = Field(
+        description=(
+            "Whether the former owner stays on the team as an admin. Yours to "
+            "choose, so ask it plainly and preselect neither"
+        )
     )
 
 
@@ -89,6 +147,9 @@ class TeamOwnershipRead(BaseModel):
             "you hand it over, their payments also count on the record of any "
             "other brand you have, until the creator confirms the money arrived"
         )
+    )
+    offer: BrandOfferRead | None = Field(
+        description="The offer waiting for an answer; `null` when there is none"
     )
 
 

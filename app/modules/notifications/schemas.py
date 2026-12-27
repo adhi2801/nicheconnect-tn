@@ -81,6 +81,8 @@ NotificationType = Literal[
     "team_role_changed",
     "team_removed",
     "brand_changed_hands",
+    "brand_offer_received",
+    "brand_offer_declined",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)
@@ -103,10 +105,13 @@ class NotificationRead(BaseModel):
             "the first name of the brand's team member who did it, on a "
             "creator's notice of a person's act; `for_brand_id` and "
             "`for_brand_name` on a team member's copy of a brand's notice; "
-            "`role` on `team_role_changed` is the new role, `owner` when the "
+            "`reason` on `team_removed` is `handed_over` when you handed the brand "
+            "over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the "
             "brand was handed to you. On `brand_changed_hands`: `brand_id`, "
             "`brand_name`, `unfinished_deals` (how many of yours with it are "
-            "still open) and `new_owner_first_name`. Unknown keys may appear: "
+            "still open) and `new_owner_first_name`. On `brand_offer_received` "
+            "(D-251): `brand_name`; who offers it is on the offer; on "
+            "`brand_offer_declined`: `brand_name` and `member_id`. Unknown keys may appear: "
             "ignore them"
         )
     )

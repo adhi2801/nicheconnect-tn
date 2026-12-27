@@ -35,7 +35,11 @@ from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.brand import Brand
-from app.modules.auth.models.brand_team import BrandHandover, BrandMember
+from app.modules.auth.models.brand_team import (
+    BrandHandover,
+    BrandHandoverOffer,
+    BrandMember,
+)
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.totp_factor import TotpFactor
 from app.modules.campaigns import alert_service as campaign_alerts
@@ -69,6 +73,16 @@ from app.modules.safety import takedown_service as takedowns
 BRAND_MEMBER_EXPORT_FIELDS = allow(
     "id", "brand_id", "role", "first_name", "created_at", "removed_at"
 )
+BRAND_OFFER_EXPORT_FIELDS = allow(
+    "id",
+    "brand_id",
+    "created_at",
+    "expires_at",
+    "accepted_at",
+    "declined_at",
+    "withdrawn_at",
+)
+BRAND_OFFER_MADE_EXPORT_FIELDS = allow("first_name")
 BRAND_HANDOVER_EXPORT_FIELDS = allow("id", "brand_id", "owned_from", "created_at")
 
 SCHEMA_VERSION = 1
@@ -97,6 +111,8 @@ EXPORTED_TABLES = frozenset(
         "brand_member",
         # The brands a person handed over, and when (item 160).
         "brand_handover",
+        # Offers to hand a brand over, made by or to the person (D-251).
+        "brand_handover_offer",
     }
 )
 
@@ -382,6 +398,44 @@ def _account_sections(db: Session, account: Account) -> list[ExportedSection]:
                 fields=BRAND_HANDOVER_EXPORT_FIELDS,
             )
         )
+
+    asked = (
+        (
+            "brand_offers_made",
+            "Offers you made to hand your brand over, the first name you gave, "
+            "and how each ended. One that lapsed says withdrawn, from the day it "
+            "lapsed, once another was made.",
+            BrandHandoverOffer.offered_by_account_id == account.id,
+            BRAND_OFFER_EXPORT_FIELDS + BRAND_OFFER_MADE_EXPORT_FIELDS,
+        ),
+        (
+            "brand_offers_received",
+            "Brands you were offered, and what became of each offer.",
+            BrandHandoverOffer.member_id.in_(
+                select(BrandMember.id).where(BrandMember.account_id == account.id)
+            ),
+            BRAND_OFFER_EXPORT_FIELDS,
+        ),
+    )
+    for name, purpose, theirs, fields in asked:
+        offers = list(
+            db.scalars(
+                select(BrandHandoverOffer)
+                .where(theirs)
+                .order_by(BrandHandoverOffer.created_at, BrandHandoverOffer.id)
+                .limit(MAX_ROWS_PER_SECTION + 1)
+            ).all()
+        )
+        if offers:
+            sections.append(
+                build_section(
+                    name,
+                    table="brand_handover_offer",
+                    purpose=purpose,
+                    objects=offers,
+                    fields=fields,
+                )
+            )
 
     creator = db.scalars(select(Creator).where(Creator.account_id == account.id)).first()
     if creator is not None:

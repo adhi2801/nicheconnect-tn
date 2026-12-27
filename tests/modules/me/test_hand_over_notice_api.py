@@ -125,22 +125,21 @@ def test_nobody_can_mute_it(client, db, clock):
 def test_many_creators_told_cost_no_query_each(client, db, clock, owner, unlimited):
     """However many are told, the hand-over runs the same number of statements."""
     from tests.query_counts import count_queries
-    from tests.step_up import with_code
 
     def statements(creators: int) -> int:
         brand = piece2.brand_user(db, clock)
         for _ in range(creators):
             accepted_memo(client, brand, make_creator(db, clock))
         taker = join(client, db, clock, brand, "campaigns", "Kavi")
-        mid = taker.member_id  # type: ignore[attr-defined]
-        headers = with_code(
-            client, brand.headers, "change_team", change=f"ownership:{mid}"
-        )
+        made = piece2.offer(client, brand, taker.member_id)  # type: ignore[attr-defined]
+        assert made.status_code == 201, made.text
+        (mine,) = client.get(piece2.MY_OFFERS, headers=taker.headers).json()
+        assert mine["unfinished_deals"] == creators
         with count_queries() as run:
             handed = client.post(
-                piece2.OWNERSHIP,
-                json={"member_id": mid, "your_first_name": "Adhi"},
-                headers=headers,
+                f"{piece2.MY_OFFERS}/{made.json()['id']}/accept",
+                json={"seen": mine["seen"], "keep_former_owner_as_admin": True},
+                headers=taker.headers,
             )
         assert handed.status_code == 200, handed.text
         return len(run)

@@ -73,6 +73,7 @@ REFUSING = {
     "6de6ca38de81": "brand team memberships and invites, live or ended",
     "7ac9c63d532e": "notices telling creators a brand changed hands",
     "c84a7e2d5b19": "published quarterly rate reports, and their admin log entries",
+    "a4d2c8f70e13": "offers to hand a brand over, and that they were accepted",
     "3c9e5a71d0b8": "who handed a brand over, which keeps their debts with them",
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
@@ -764,6 +765,38 @@ def test_brand_handovers(db, clock):
     db.flush()
 
     assert f"{before + 1} brand hand-overs" in refusal(db, "3c9e5a71d0b8")
+
+
+def test_brand_handover_offers(db, clock):
+    from app.modules.auth.models.brand import Brand
+    from app.modules.auth.models.brand_team import BrandHandoverOffer, BrandMember
+
+    owner, taker = brand_user(db, clock), brand_user(db, clock)
+    brand = db.query(Brand).filter_by(account_id=owner.account_id).one()
+    before = count(db, "SELECT count(*) FROM brand_handover_offer")
+    times = {"created_at": clock.now, "updated_at": clock.now}
+    member = BrandMember(
+        brand_id=brand.id,
+        account_id=taker.account_id,
+        role="admin",
+        first_name="Kavi",
+        **times,
+    )
+    db.add(member)
+    db.flush()
+    db.add(
+        BrandHandoverOffer(
+            brand_id=brand.id,
+            member_id=member.id,
+            offered_by_account_id=owner.account_id,
+            first_name="Adhi",
+            expires_at=clock.now + timedelta(days=7),
+            **times,
+        )
+    )
+    db.flush()
+
+    assert f"{before + 1} offers to hand" in refusal(db, "a4d2c8f70e13")
 
 
 def test_brand_changed_hands_notices(db, clock):

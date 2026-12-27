@@ -13,6 +13,7 @@ from app.modules.auth.models.auth_session import AuthSession  # noqa: F401
 from app.modules.auth.models.brand import Brand  # noqa: F401
 from app.modules.auth.models.brand_team import (  # noqa: F401
     BrandHandover,
+    BrandHandoverOffer,
     BrandInvite,
     BrandMember,
 )

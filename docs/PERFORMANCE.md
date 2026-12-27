@@ -297,6 +297,14 @@ The notifications list names every member on a page in one query, whatever the p
 | `POST /me/blocks`, by a campaign manager | 23.3 | 38.0 | 500 | 30 |
 | `POST /brands/me/team/ownership`, 30 blocks moved, 5 creators told | 130.6 | 183.4 | 500 | 30 |
 
+**Since D-251 (27 December 2026) a hand-over is an offer, then an acceptance**, so the two hand-over rows above are of a route that no longer does that work. Measured 27 December 2026 through the test client, 30 brands, 20 of them with 2 agreed deals:
+
+| Route | p50 ms | p95 ms | Budget | Runs |
+|---|---|---|---|---|
+| `POST /brands/me/team/ownership`, the offer | 45.9 | 54.2 | 500 | 30 |
+| `GET /me/brand-offers`, one offer | 20.0 | 31.4 | 300 | 90 |
+| `POST /me/brand-offers/{brand_offer_id}/accept` | 110.1 | 146.3 | 500 | 30 |
+
 A hand-over now works out every one of the brand's deals' stages to find the unfinished ones (`deal_memo.unfinished`, four queries at most), the bulk of its extra time; still under half its budget. Statement counts prove neither fan-out grows with its size (`test_many_creators_told_cost_no_query_each`, `test_copying_to_a_whole_team_costs_no_statement_per_member`).
 
 ## Added 24 October: Passports search engines can read (D-121)

@@ -39,7 +39,12 @@ from app.modules.auth.models.agent_token import AgentToken
 from app.modules.auth.models.attribution import AccountAttribution, InviteCode
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.brand import Brand
-from app.modules.auth.models.brand_team import BrandHandover, BrandInvite, BrandMember
+from app.modules.auth.models.brand_team import (
+    BrandHandover,
+    BrandHandoverOffer,
+    BrandInvite,
+    BrandMember,
+)
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
@@ -123,6 +128,12 @@ def erase_for_account(db: Session, account: Account) -> None:
         )
     )
     db.execute(delete(BrandInvite).where(BrandInvite.brand_id.in_(owned)))
+    # The offers they made; those made to them went with their memberships.
+    db.execute(
+        delete(BrandHandoverOffer).where(
+            BrandHandoverOffer.offered_by_account_id == account_id
+        )
+    )
     # The hand-overs this person made. Never those of a brand they own now:
     # each belongs to its former owner, whose debts it keeps with them.
     db.execute(

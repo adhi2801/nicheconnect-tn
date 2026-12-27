@@ -82,6 +82,7 @@ from app.modules.me.attention_router import router as attention_router
 from app.modules.me.export_router import download_router as export_download_router
 from app.modules.me.export_router import router as export_router
 from app.modules.me.features_router import router as my_features_router
+from app.modules.me.handover_router import router as handover_router
 from app.modules.me.passkey_reset_router import router as passkey_reset_router
 from app.modules.me.passkey_router import router as passkey_router
 from app.modules.me.phone_change_router import router as phone_change_router
@@ -196,6 +197,7 @@ app.include_router(session_router)
 app.include_router(session_list_router)
 app.include_router(agent_token_router)
 app.include_router(team_router)
+app.include_router(handover_router)
 app.include_router(step_up_router)
 app.include_router(phone_change_router)
 app.include_router(account_deletion_router)

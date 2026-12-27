@@ -20,6 +20,8 @@ BRAND_ROLES: tuple[str, ...] = ("owner", *TEAM_ROLES)
 MAX_TEAM_MEMBERS = 20
 # An invite not answered in this long lapses.
 INVITE_LIFETIME = timedelta(days=7)
+# An offer to hand the brand over not answered in this long lapses (D-251).
+HANDOVER_OFFER_LIFETIME = timedelta(days=7)
 # Invites a brand may send in any 24 hours, however many of its team send
 # them (D-148; trust-and-safety.md rule 2).
 MAX_INVITES_PER_DAY = 20
@@ -214,6 +216,78 @@ class BrandHandover(Base):
         DateTime(timezone=True), nullable=True
     )
     # The moment it was handed over.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class BrandHandoverOffer(Base):
+    """An owner's offer to hand their brand to a member, until they answer (D-251).
+
+    Nothing about the brand changes until the member accepts: nobody is made
+    the owner of a brand, and of what it goes on to owe, without agreeing.
+    """
+
+    __tablename__ = "brand_handover_offer"
+    __table_args__ = (
+        CheckConstraint(_FIRST_NAME_SHAPE, name="first_name_shape"),
+        CheckConstraint(
+            "expires_at > created_at AND expires_at <= created_at"
+            f" + interval '{HANDOVER_OFFER_LIFETIME.days} days'",
+            name="lifetime_within_limit",
+        ),
+        CheckConstraint(
+            "num_nonnulls(accepted_at, declined_at, withdrawn_at) <= 1",
+            name="ends_once",
+        ),
+        # One open offer a brand.
+        Index(
+            "uq_brand_handover_offer_open",
+            "brand_id",
+            unique=True,
+            postgresql_where=text(
+                "accepted_at IS NULL AND declined_at IS NULL AND withdrawn_at IS NULL"
+            ),
+        ),
+        Index("ix_brand_handover_offer_brand_id", "brand_id"),
+        Index("ix_brand_handover_offer_member_id", "member_id"),
+        Index("ix_brand_handover_offer_offered_by_account_id", "offered_by_account_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    # CASCADE throughout: an offer means nothing without its brand, the member
+    # it was made to, or the owner who made it.
+    brand_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("brand.id", ondelete="CASCADE"), nullable=False
+    )
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("brand_member.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    offered_by_account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("account.id", ondelete="CASCADE"), nullable=False
+    )
+    # The owner's first name: who is offering, and how creators see them if
+    # they stay as an admin.
+    first_name: Mapped[str] = mapped_column(String(FIRST_NAME_MAX_LENGTH), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # How it ended, one of the three at most. All NULL: waiting, or lapsed once
+    # `expires_at` has passed.
+    accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    declined_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    withdrawn_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

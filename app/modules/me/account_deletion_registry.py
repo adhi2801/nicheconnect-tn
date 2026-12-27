@@ -52,6 +52,7 @@ ERASED: frozenset[str] = frozenset(
         "brand_invite",
         # The hand-overs a person made (item 160).
         "brand_handover",
+        "brand_handover_offer",
         # notifications
         "notification",
         "notification_preference",

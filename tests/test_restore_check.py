@@ -88,6 +88,7 @@ CLASSES = {
         "brand",
         "brand_domain",
         "brand_handover",
+        "brand_handover_offer",
         "brand_invite",
         "brand_member",
         "campaign",
@@ -833,13 +834,14 @@ def test_every_table_is_classified_for_the_one_percent_rule(production):
             assert (table not in copy_checks.NEVER_DELETED) is (kind == "deletes"), table
 
 
-def test_the_tables_classified_are_63_by_kind():
+def test_the_tables_classified_are_64_by_kind():
     """D-206 point 2 counted 61: 7 sealed, 2 kept, 52 that delete; D-235 adds
-    `direct_offer_code`, whose rows the app deletes, and D-250 `brand_handover`: 54."""
+    `direct_offer_code`, whose rows the app deletes, and D-250 `brand_handover`: 54;
+    D-251 `brand_handover_offer`: 55."""
     assert {kind: len(names) for kind, names in CLASSES.items()} == {
         "sealed": 7,
         "kept": 2,
-        "deletes": 54,
+        "deletes": 55,
     }
 
 

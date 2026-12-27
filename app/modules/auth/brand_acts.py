@@ -119,7 +119,12 @@ ACT_ROUTES: Final[dict[str, frozenset[Route]]] = {
             ("DELETE", "/api/v1/brands/me/team/members/{member_id}"),
         }
     ),
-    "ownership": frozenset({("POST", "/api/v1/brands/me/team/ownership")}),
+    "ownership": frozenset(
+        {
+            ("POST", "/api/v1/brands/me/team/ownership"),
+            ("DELETE", "/api/v1/brands/me/team/ownership"),
+        }
+    ),
 }
 
 # Every listed route, and the act it needs.

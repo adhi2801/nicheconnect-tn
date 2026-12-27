@@ -35,6 +35,7 @@ owner = team.owner
 join = team.join
 problem = team.problem
 OWNERSHIP = f"{team.TEAM}/ownership"
+MY_OFFERS = "/api/v1/me/brand-offers"
 
 
 def kinds_for(db, user: User) -> list[str]:
@@ -197,7 +198,7 @@ def test_a_read_never_names_its_reader(client, db, clock, owner):
 # --- handing the brand over --------------------------------------------------------
 
 
-def hand_over(client, owner: User, member_id: str, first_name: str = "Adhi"):
+def offer(client, owner: User, member_id: str, first_name: str = "Adhi"):
     return client.post(
         OWNERSHIP,
         json={"member_id": member_id, "your_first_name": first_name},
@@ -207,6 +208,33 @@ def hand_over(client, owner: User, member_id: str, first_name: str = "Adhi"):
     )
 
 
+def accept(client, taker: User, *, keep: bool = True, seen: str | None = None):
+    """Answer the one offer made to them, having seen its deals."""
+    waiting = client.get(MY_OFFERS, headers=taker.headers).json()[0]
+    return client.post(
+        f"{MY_OFFERS}/{waiting['id']}/accept",
+        json={
+            "seen": seen or waiting["seen"],
+            "keep_former_owner_as_admin": keep,
+        },
+        headers=taker.headers,
+    )
+
+
+def hand_over(
+    client,
+    owner: User,
+    member_id: str,
+    first_name: str = "Adhi",
+    taker: User | None = None,
+):
+    """Offered, and accepted by them; a refused offer is the answer itself."""
+    made = offer(client, owner, member_id, first_name)
+    if made.status_code != 201:
+        return made
+    return accept(client, taker or team.JOINED[member_id])
+
+
 def test_the_owner_hands_the_brand_to_a_member(client, db, clock, owner):
     admin = join(client, db, clock, owner, "admin", "Kavi")
     brand_id = db.scalar(select(Brand.id).where(Brand.account_id == owner.account_id))
@@ -214,7 +242,7 @@ def test_the_owner_hands_the_brand_to_a_member(client, db, clock, owner):
     handed = hand_over(client, owner, admin.member_id)  # type: ignore[attr-defined]
 
     assert handed.status_code == 200, handed.text
-    assert handed.json()["your_role"] == "admin"
+    assert handed.json()["your_role"] == "owner"
     assert db.get(Brand, brand_id).account_id == admin.account_id
     former = db.scalars(
         select(BrandMember).where(
@@ -608,14 +636,14 @@ def test_the_service_refuses_anyone_but_the_owner(db, clock, owner):
     import pytest
 
     from app.modules.auth.brand_access import BrandAccess
-    from app.modules.me import team_service
+    from app.modules.me import handover_service
     from app.modules.me.exceptions import TeamChangeNotAllowed
 
     brand = db.scalars(select(Brand).where(Brand.account_id == owner.account_id)).one()
     account = db.get_one(Account, owner.account_id)
 
     with pytest.raises(TeamChangeNotAllowed):
-        team_service.hand_over(
+        handover_service.offer(
             db,
             BrandAccess(brand, "admin"),
             account,

@@ -49,6 +49,7 @@ REACH = (
     "app.modules.matching.router.list_campaigns_for_me",
     "app.modules.payment_status.upi_router.read_pay_details",
     "app.modules.me.team_router.invite",
+    "app.modules.me.handover_router.offer_brand",
     # A creator's direct offer to a brand's number (D-189); the link's code
     # reaches that number only when its holder asks, under the number's own
     # 10 codes a day (security.md section 1).

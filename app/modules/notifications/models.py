@@ -141,6 +141,8 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     # To the brand: the creator says a payment it marked sent has not arrived
     # (D-249).
     "payment_not_received",
+    "brand_offer_received",
+    "brand_offer_declined",
 )
 MAX_DETAILS_LENGTH = 2000
 

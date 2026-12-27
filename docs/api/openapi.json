@@ -3115,6 +3115,63 @@
         "title": "BrandNameHoldRead",
         "type": "object"
       },
+      "BrandOfferAccept": {
+        "additionalProperties": false,
+        "description": "Taking a brand over: what you were shown, and who stays.",
+        "properties": {
+          "keep_former_owner_as_admin": {
+            "description": "Whether the former owner stays on the team as an admin. Yours to choose, so ask it plainly and preselect neither",
+            "title": "Keep Former Owner As Admin",
+            "type": "boolean"
+          },
+          "seen": {
+            "description": "The `seen` you were shown. If any of those deals has changed, or one was added, nothing happens and `handover_deals_changed` says to look again",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Seen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seen",
+          "keep_former_owner_as_admin"
+        ],
+        "title": "BrandOfferAccept",
+        "type": "object"
+      },
+      "BrandOfferRead": {
+        "description": "An offer to hand the brand over, waiting for the member's answer.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "The team member it was made to",
+            "format": "uuid",
+            "title": "Member Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "BrandOfferRead",
+        "type": "object"
+      },
       "BrandProfileCreate": {
         "additionalProperties": false,
         "properties": {
@@ -10630,6 +10687,67 @@
         "title": "MisreadMark",
         "type": "object"
       },
+      "MyBrandOfferRead": {
+        "description": "A brand offered to you, and what you would be taking on.",
+        "properties": {
+          "brand_id": {
+            "format": "uuid",
+            "title": "Brand Id",
+            "type": "string"
+          },
+          "brand_name": {
+            "title": "Brand Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "not_agreed_yet": {
+            "description": "Deals sent to a creator and not agreed yet. One accepted after you take over is **your** deal, to run and to pay",
+            "title": "Not Agreed Yet",
+            "type": "integer"
+          },
+          "offered_by_first_name": {
+            "title": "Offered By First Name",
+            "type": "string"
+          },
+          "seen": {
+            "description": "Which deals those are. Send it back unchanged to accept",
+            "title": "Seen",
+            "type": "string"
+          },
+          "unfinished_deals": {
+            "description": "Deals the brand has agreed and not finished. You would run them; their payments also stay on the record of whoever agreed them",
+            "title": "Unfinished Deals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "brand_id",
+          "brand_name",
+          "offered_by_first_name",
+          "unfinished_deals",
+          "not_agreed_yet",
+          "seen",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "MyBrandOfferRead",
+        "type": "object"
+      },
       "MyTeamInviteRead": {
         "description": "An invite to your own number, waiting for your answer.",
         "properties": {
@@ -10983,11 +11101,13 @@
                 "team_joined",
                 "team_role_changed",
                 "team_removed",
-                "brand_changed_hands"
+                "brand_changed_hands",
+                "brand_offer_received",
+                "brand_offer_declined"
               ],
               "type": "string"
             },
-            "maxItems": 69,
+            "maxItems": 71,
             "title": "Muted Types",
             "type": "array"
           },
@@ -11108,7 +11228,9 @@
                 "team_joined",
                 "team_role_changed",
                 "team_removed",
-                "brand_changed_hands"
+                "brand_changed_hands",
+                "brand_offer_received",
+                "brand_offer_declined"
               ],
               "type": "string"
             },
@@ -11203,7 +11325,9 @@
                 "team_joined",
                 "team_role_changed",
                 "team_removed",
-                "brand_changed_hands"
+                "brand_changed_hands",
+                "brand_offer_received",
+                "brand_offer_declined"
               ],
               "type": "string"
             },
@@ -11294,7 +11418,7 @@
           },
           "details": {
             "additionalProperties": true,
-            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. Unknown keys may appear: ignore them",
+            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. Unknown keys may appear: ignore them",
             "title": "Details",
             "type": "object"
           },
@@ -11373,7 +11497,9 @@
               "team_joined",
               "team_role_changed",
               "team_removed",
-              "brand_changed_hands"
+              "brand_changed_hands",
+              "brand_offer_received",
+              "brand_offer_declined"
             ],
             "title": "Notification Type",
             "type": "string"
@@ -17652,16 +17778,16 @@
       },
       "TeamOwnershipHandOver": {
         "additionalProperties": false,
-        "description": "Handing the brand to a member: who takes it, and the name you will act by.",
+        "description": "Offering the brand to a member: who, and the first name they see it from.",
         "properties": {
           "member_id": {
-            "description": "The live team member who becomes the owner",
+            "description": "The live team member it is offered to",
             "format": "uuid",
             "title": "Member Id",
             "type": "string"
           },
           "your_first_name": {
-            "description": "You stay on the team as an admin; this is the first name creators will see beside the brand's when you act",
+            "description": "Who the offer says it is from; and, if the new owner keeps you as an admin, the first name creators see beside the brand's when you act",
             "examples": [
               "Adhi"
             ],
@@ -17682,6 +17808,17 @@
       "TeamOwnershipRead": {
         "description": "What stays with the owner if they hand the brand over.",
         "properties": {
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrandOfferRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offer waiting for an answer; `null` when there is none"
+          },
           "unsettled_deals": {
             "description": "Deals agreed since the brand became yours and not yet finished. If you hand it over, their payments also count on the record of any other brand you have, until the creator confirms the money arrived",
             "title": "Unsettled Deals",
@@ -17689,7 +17826,8 @@
           }
         },
         "required": [
-          "unsettled_deals"
+          "unsettled_deals",
+          "offer"
         ],
         "title": "TeamOwnershipRead",
         "type": "object"
@@ -26436,8 +26574,140 @@
       }
     },
     "/api/v1/brands/me/team/ownership": {
+      "delete": {
+        "description": "Withdraws the open offer, with no code: it only stops a change. The owner's alone. Limit: 30 a minute.",
+        "operationId": "withdraw_offer_api_v1_brands_me_team_ownership_delete",
+        "parameters": [
+          {
+            "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+            "in": "header",
+            "name": "Brand-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+              "title": "Brand-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_role_not_allowed`: the owner's alone"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`handover_offer_not_found`: not yours, answered, withdrawn or lapsed"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_profile_required`: you have no brand yet"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`brand_choice_needed`, or the body is not usable"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take the offer back",
+        "tags": [
+          "team"
+        ]
+      },
       "get": {
-        "description": "For the owner to read before confirming a hand-over: how many deals, agreed since the brand became yours, are not finished. Debts follow the person: their payments also count on the record of any other brand you have, until the creator confirms the money arrived. Anyone on the team may read it. Limit: 60 a minute.",
+        "description": "To read before offering the brand to someone: how many deals, agreed since the brand became yours, are not finished. Debts follow the person: their payments also count on the record of any other brand you have, until the creator confirms the money arrived. Also the offer waiting for an answer, if any. Anyone on the team may read it. Limit: 60 a minute.",
         "operationId": "read_ownership_api_v1_brands_me_team_ownership_get",
         "parameters": [
           {
@@ -26576,8 +26846,8 @@
         ]
       },
       "post": {
-        "description": "Makes a live member the brand's owner, at once; you stay on the team as an admin, under the first name you give, and they are told in the app. The brand's campaigns, deals, records and blocks all go with it; the deals agreed while it was yours also count on the record of any other brand you have, until the creator confirms each was paid (read this path first). The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey, so someone who took over your account a moment ago cannot take the brand. The member must own no brand of their own. You are both told, in notices nobody can mute. Answers the team as you now see it. Limits: 5 a minute, 10 a day.",
-        "operationId": "hand_over_api_v1_brands_me_team_ownership_post",
+        "description": "Asks a live member to become the brand's owner. **Nothing changes until they accept**, within 7 days; you may withdraw it before then. When they do, the brand's campaigns, deals, records and blocks all go with it; the deals agreed while it was yours also count on the record of any other brand you have, until the creator confirms each was paid (read this path first); and the new owner chooses whether you stay as an admin. The owner's alone, and needs **a code** for `change_team` with the value `ownership:<member_id>`, from a login at least a week old unless you have a passkey. The member must own no brand of their own, and is told in the app. One open offer a brand. Limits: 5 a minute, 10 a day.",
+        "operationId": "offer_brand_api_v1_brands_me_team_ownership_post",
         "parameters": [
           {
             "description": "The 6-digit code from `POST /api/v1/me/step-up` for exactly this change, or an admin's authenticator code. Without it the answer is 401 `step_up_required`.",
@@ -26640,11 +26910,11 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TeamRead"
+                  "$ref": "#/components/schemas/BrandOfferRead"
                 }
               }
             },
@@ -26713,7 +26983,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "`owns_a_brand`: they already own one; `cannot_take_brand`: their account cannot take it over now; or `brand_profile_required`. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+            "description": "`handover_offer_exists`: withdraw the open one first; `cannot_offer_brand`: your own account is closing; `owns_a_brand`: they already own one; `cannot_take_brand`: their account cannot take it over now; or `brand_profile_required`. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
           },
           "422": {
             "content": {
@@ -26754,7 +27024,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Hand the brand to a team member",
+        "summary": "Offer the brand to a team member",
         "tags": [
           "team"
         ]
@@ -44599,6 +44869,358 @@
         "summary": "Unblock",
         "tags": [
           "blocking"
+        ]
+      }
+    },
+    "/api/v1/me/brand-offers": {
+      "get": {
+        "description": "Open offers to become a brand's owner, oldest first, each with how many deals the brand has agreed and not finished, and how many were sent and are not agreed yet. Read how it pays at `GET /api/v1/brands/{brand_id}/reliability` before you answer. A short list: one a brand you belong to, each lapsing in 7 days. Limit: 60 a minute.",
+        "operationId": "my_brand_offers_api_v1_me_brand_offers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyBrandOfferRead"
+                  },
+                  "title": "Response My Brand Offers Api V1 Me Brand Offers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Brands offered to me",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/api/v1/me/brand-offers/{brand_offer_id}/accept": {
+      "post": {
+        "description": "Accepts an offer made to you: the brand is yours at once, with its deals, records and blocks. Send back the `seen` you were shown, and choose whether the former owner stays as an admin. They are told, and so is every creator with a deal unfinished with the brand. Answers the team as you now see it. Limit: 30 a minute.",
+        "operationId": "accept_brand_api_v1_me_brand_offers__brand_offer_id__accept_post",
+        "parameters": [
+          {
+            "description": "The offer's id",
+            "in": "path",
+            "name": "brand_offer_id",
+            "required": true,
+            "schema": {
+              "description": "The offer's id",
+              "format": "uuid",
+              "title": "Brand Offer Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandOfferAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`handover_offer_not_found`: not yours, answered, withdrawn or lapsed"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`handover_deals_changed`: the brand's unfinished deals changed; look again; `owns_a_brand`: you own one already; or `cannot_take_brand`: your account cannot take it over now. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Become the brand's owner",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/api/v1/me/brand-offers/{brand_offer_id}/decline": {
+      "post": {
+        "description": "Ends an offer made to you; you stay on the team as you were, and the owner is told. Limit: 30 a minute.",
+        "operationId": "decline_brand_api_v1_me_brand_offers__brand_offer_id__decline_post",
+        "parameters": [
+          {
+            "description": "The offer's id",
+            "in": "path",
+            "name": "brand_offer_id",
+            "required": true,
+            "schema": {
+              "description": "The offer's id",
+              "format": "uuid",
+              "title": "Brand Offer Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`handover_offer_not_found`: not yours, answered, withdrawn or lapsed"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say no to a brand",
+        "tags": [
+          "team"
         ]
       }
     },

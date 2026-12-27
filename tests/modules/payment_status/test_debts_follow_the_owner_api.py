@@ -159,7 +159,7 @@ def test_a_brand_handed_back_counts_each_debt_once(client, db, clock, owner):
         for m in client.get(team.TEAM, headers=taker.headers).json()["members"]
         if m["first_name"] == "Adhi"
     )
-    back = piece2.hand_over(client, taker, member["id"], "Kavi")
+    back = piece2.hand_over(client, taker, member["id"], "Kavi", taker=owner)
     assert back.status_code == 200, back.text
     assert record(client, owner, brand_id)["deals_unpaid"] == 1
 
@@ -170,10 +170,10 @@ def test_a_brand_handed_back_counts_each_debt_once(client, db, clock, owner):
     assert record(client, owner, new_brand(db, owner))["deals_unpaid"] == 1
 
 
-def handed_back(client, taker: User, to: str, name: str) -> None:
+def handed_back(client, taker: User, to: str, name: str, back_to: User) -> None:
     team_now = client.get(team.TEAM, headers=taker.headers).json()["members"]
     member = next(m["id"] for m in team_now if m["first_name"] == to)
-    back = piece2.hand_over(client, taker, member, name)
+    back = piece2.hand_over(client, taker, member, name, taker=back_to)
     assert back.status_code == 200, back.text
 
 
@@ -183,7 +183,7 @@ def test_an_indebted_brand_cannot_be_dumped_on_someone(client, db, clock, owner)
     clock.advance(LONG_UNPAID)
     taker = handed_over(client, db, clock, owner)
     clock.advance(timedelta(minutes=1))
-    handed_back(client, taker, "Adhi", "Kavi")
+    handed_back(client, taker, "Adhi", "Kavi", owner)
 
     seen = record(client, owner, new_brand(db, taker))
 
@@ -202,7 +202,7 @@ def test_each_owner_in_a_chain_carries_only_the_deals_of_their_time(
         approved_deal(client, db, clock, middle)
     # Theirs to be told of: the two they agreed, not the one they were handed.
     told = client.get(piece2.OWNERSHIP, headers=middle.headers).json()
-    assert told == {"unsettled_deals": 2}
+    assert told["unsettled_deals"] == 2
     clock.advance(timedelta(minutes=1))
     last = team.join(client, db, clock, middle, "campaigns", "Mani")
     done = piece2.hand_over(client, middle, last.member_id, "Kavi")  # type: ignore[attr-defined]
@@ -310,7 +310,7 @@ def test_the_owner_is_told_how_many_deals_stay_with_them(client, db, clock, owne
 
     told = client.get(piece2.OWNERSHIP, headers=owner.headers)
 
-    assert (told.status_code, told.json()) == (200, {"unsettled_deals": 2})
+    assert (told.status_code, told.json()) == (200, {"unsettled_deals": 2, "offer": None})
 
 
 def test_a_memo_nobody_has_accepted_is_not_a_deal_that_stays(client, db, clock, owner):
@@ -322,7 +322,7 @@ def test_a_memo_nobody_has_accepted_is_not_a_deal_that_stays(client, db, clock, 
 
     told = client.get(piece2.OWNERSHIP, headers=owner.headers)
 
-    assert told.json() == {"unsettled_deals": 0}
+    assert told.json()["unsettled_deals"] == 0
 
 
 def test_the_team_may_read_it_and_nobody_else(client, db, clock, owner):
@@ -331,10 +331,12 @@ def test_the_team_may_read_it_and_nobody_else(client, db, clock, owner):
     outsider = new_brand_user(db, clock)
 
     assert client.get(piece2.OWNERSHIP, headers=member.headers).json() == {
-        "unsettled_deals": 1
+        "unsettled_deals": 1,
+        "offer": None,
     }
     assert client.get(piece2.OWNERSHIP, headers=outsider.headers).json() == {
-        "unsettled_deals": 0
+        "unsettled_deals": 0,
+        "offer": None,
     }
     creator = creator_user(db, clock)
     team.problem(

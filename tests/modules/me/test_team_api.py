@@ -58,6 +58,10 @@ def person(db, clock) -> tuple[User, str]:
     return User(account.id, "brand", clock), str(account.phone)
 
 
+# Who joined under which membership, so an offer can be answered as them.
+JOINED: dict[str, User] = {}
+
+
 def join(client, db, clock, owner: User, role: str, name: str = "Ravi") -> User:
     """Invite a new person in `role` and have them accept; the member."""
     member, phone = person(db, clock)
@@ -75,6 +79,7 @@ def join(client, db, clock, owner: User, role: str, name: str = "Ravi") -> User:
     )
     assert joined.status_code == 201, joined.text
     member.member_id = joined.json()["id"]  # type: ignore[attr-defined]
+    JOINED[joined.json()["id"]] = member
     return member
 
 
