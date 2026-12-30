@@ -1,6 +1,6 @@
 # The UPI pay link (item 32, D-085)
 
-**Status, 3 December 2026:** built as approved (D-085; commit `8dd46e9`, on `main` since pull request #51, merge `7af80c9`, 10 October 2026) and still switched off: adding a UPI ID stays closed while `upi_notice_version` is unset in `app/core/config.py`, waiting on the consent notice. Changed since: a second check and a 24-hour wait for a new UPI ID (D-107), and a login at least a week old (or the account's first, or a passkey) to set any ID but the one in effect (D-109, widened to a first ID by D-246). The code is `app/modules/payment_status/upi_service.py`.
+**Status, 3 December 2026:** built as approved (D-085; commit `8dd46e9`, on `main` since pull request #51, merge `7af80c9`, 10 October 2026) and still switched off: adding a UPI ID stays closed while `upi_notice_version` is unset in `app/core/config.py`, waiting on the consent notice. Changed since: no UPI ID with a phone number anywhere in its name (D-256); a second check and a 24-hour wait for a new UPI ID (D-107), and a login at least a week old (or the account's first, or a passkey) to set any ID but the one in effect (D-109, widened to a first ID by D-246). The code is `app/modules/payment_status/upi_service.py`.
 
 **Built 10 October 2026, off until the validation pack supplies the consent notice.** Approved by Adhi as item 32 of `docs/BILLION_DOLLAR_GAP.md` ("approve all", 8 October), which named its gate as a founder decision on storing UPI IDs, and confirmed on 10 October ("carry on working next") after the plan to store them was put to him.
 
@@ -20,7 +20,7 @@ Today a brand pays a creator by copying an amount and a UPI ID by hand: the most
 | Choice | Why |
 |---|---|
 | A table of its own, `creator_upi`, not a column on `creator` | Search, matching and the embedding text read `creator`; a UPI ID never comes near them (constraint 2) |
-| **Phone-number UPI IDs refused**, by the API and by a database check | `9876543210@ybl` would show a brand the creator's phone number, which we never share. NPCI's privacy direction of September 2026 asks UPI apps to mask such IDs and to offer chosen names, so every creator can make one |
+| **UPI IDs with a phone number in them refused**, by the API and by a database check (wherever the number stands since D-256, 30 December 2026) | `9876543210@ybl` would show a brand the creator's phone number, which we never share. NPCI's privacy direction of September 2026 asks UPI apps to mask such IDs and to offer chosen names. A creator whose app does not uses another app's ID, or is paid by bank transfer |
 | **No link above ₹1 lakh** | UPI between people allows ₹1 lakh from one bank account in 24 hours (Google Pay's help, read 10 October 2026). Above it the transfer would fail at the bank, so the answer says `above_upi_limit` and the brand pays by bank transfer |
 | Only the person-to-person fields: `pa`, `pn`, `am`, `cu`, `tn` | `tr` and `mc` are merchant fields, and a creator is not a registered merchant |
 | Shown **only to the brand on the deal, only while the payment is open** | Collect only what is needed, show it only when it is needed. Once marked paid, the ID is not shown again |

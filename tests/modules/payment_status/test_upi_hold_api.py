@@ -414,6 +414,7 @@ def _insert(
     ("upi_id", "overrides", "constraint"),
     [
         ("9876543210@ybl", {}, "upi_id_not_a_phone_number"),
+        ("meena.98765-43210-2@ybl", {}, "upi_id_not_a_phone_number"),
         ("Meena@okaxis", {}, "upi_id_format"),
         (FIRST, {"notice": "  "}, "notice_version_not_blank"),
         (FIRST, {"waits": timedelta(hours=1)}, "usable_a_day_after_consent"),

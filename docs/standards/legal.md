@@ -192,7 +192,7 @@ The Bureau of Indian Standards' standard for online consumer reviews has applied
 | Rule | What it means for us | Status |
 |---|---|---|
 | The RBI's payment aggregator rules regulate anyone who receives and settles money for merchants | We receive and settle nothing (constraint 1), so they do not reach us. The UPI pay link (D-085) only opens the brand's own UPI app with the creator's ID filled in | Built, kept |
-| NPCI's September 2026 privacy direction: mask phone-number UPI IDs, and offer chosen names | We refuse phone-number UPI IDs outright (D-085) | Built |
+| NPCI's September 2026 privacy direction: mask phone-number UPI IDs, and offer chosen names | We refuse any UPI ID with a phone number in it, and say how to make one with a name (D-085, D-256) | Built |
 | UPI person-to-person limit: ₹1 lakh in 24 hours from one bank account | No pay link above it; the brand pays by bank transfer (D-085) | Built |
 
 ### 3.10 Contracts, and who can make them

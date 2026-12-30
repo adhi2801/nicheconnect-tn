@@ -3398,3 +3398,25 @@ Newest entries at the bottom.
   4. The brand still leaves the creator 7 whole days to send it again first (D-252). Deals already cancelled keep what their sealed record says.
   5. No new column, route or package. `_work_counts` in `deal_memo/service.py`, at most three more queries when a brand cancels (drafts, proofs, their files), however many there are.
   6. **Nothing counts a brand's cancellation yet.** D-026 meant both kinds of cancelling to be counted against whoever did it, but only the creator's record reads them. So today this changes what the deal's page and its sealed record say, not a score. Counting a brand's is item 163 of `docs/BACKEND_COMPLETE.md`, open.
+
+## D-256: No UPI ID with a phone number anywhere in it
+- Date: 2026-12-30
+- Approved by: Adhi, in session, 30 December 2026: "i am chosing a", between A and B below, the small database change named in the question. Adhi asked for the research first, because many people's UPI IDs are their number. Reviewed by Adhi only; no second person.
+- Context: D-085 refuses a UPI ID that is a phone number and nothing else, since a brand would see it. One with anything beside the number (`9876543210-2@ybl`) was accepted, and a test said so on purpose.
+- Options considered: A) refuse any UPI ID with a whole mobile number in it, and say how to make one with a name; B) accept it and warn the creator.
+- Chosen: A.
+- Reason: we never show one side's phone number to the other, and a creator can make another ID in their own app. A costs those creators one step, once; B gives some creators' numbers to brands for good. Read 30 December 2026:
+  - NPCI told every app to let people make a UPI ID that is not their number, and use it as their default, by 4 September 2026 ([Business Today](https://www.businesstoday.in/technology/news/story/your-upi-payments-could-soon-be-more-private-npci-plans-to-mask-phone-numbers-on-upi-apps-545879-2026-07-29); [News4Bharat](https://news4bharat.com/bharat-explainers/upi-privacy-rules-september-4-mobile-number-upi-id), which names circular OC-234 and says existing IDs are not cancelled). Press reports: we have not read the circular itself.
+  - Google Pay's ID comes from the person's email address ([its help page](https://support.google.com/pay/india/answer/7386842)), which can itself be their number (`9876543210@gmail.com`); the page does not say a person can choose a name.
+  - Paytm offers a chosen name under UPI Settings, Manage UPI ID, for Yes Bank and Axis Bank handles ([its page](https://paytm.com/blog/payments/upi/paytm-launches-personalised-upi-ids-to-strengthen-privacy-hide-mobile-numbers-steps-to-set-up-custom-upi-handles), updated 25 August 2026).
+  - PhonePe, the largest app, starts people with their number and lets them add a name ([Moneyview](https://moneyview.in/upi/how-to-find-upi-id-in-phonepe), search result; PhonePe's own help page did not load).
+- Consequences / follow-ups:
+  1. `PHONE_IN_NAME` in `upi_models.py`: ten digits in a row starting 6 to 9, with dots, dashes or underscores between them or not, wherever they stand before the `@`. The API and both tables (`creator_upi`, `creator_upi_change`) hold it; migration `8d4b27e6c0f9`.
+  2. The refusal says what to do: most UPI apps let you add an ID with a name, on the page that lists your UPI IDs; if yours does not, use one from another UPI app, or ask the brand to pay by bank transfer. Steps for each app come with the screen.
+  3. **Who it can wrongly refuse:** someone whose ID holds a long number that is not a phone, such as an account number, a shop's code, or dates (`priya_1998_12_25_2001`). They are asked for one with a name too.
+  4. **Who it leaves without a pay link:** a creator who cannot make an ID with a name. The brand pays them by bank transfer, as it does today for anyone with no UPI ID here.
+  5. A number written in words, split by a letter (`98765x43210`), or in the handle after the `@`, is not looked for.
+  6. No UPI ID is stored yet: the feature waits for its notice (D-085 point 4).
+  7. Not measured: how many Tamil Nadu creators have only an ID with their number. The interviews ask it.
+  8. **Erode Harish's yes** to the lines this changes in `docs/standards/legal.md` and `docs/standards/database.md`, which belong to both founders: given on 30 December 2026, relayed by Adhi ("yes he said").
+  9. Proven by: every form of the number, and every name without one, tried by generated examples against the API's rule, and the same pattern read by Postgres (`test_upi_id_properties.py`); the migration's own SQL run over good and bad rows (`test_upi_id_migration.py`); the full backend suite in four lanes on 30 December 2026. Eight rules removed on purpose are each caught; one, that the part after the `@` is not read, was missed until a test was added for it. One independent review found eight faults, all fixed, and read the change again.

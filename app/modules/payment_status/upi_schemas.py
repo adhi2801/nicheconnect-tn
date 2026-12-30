@@ -10,7 +10,7 @@ from pydantic_core import PydanticCustomError
 from app.core.taxonomy import CURRENCY
 from app.modules.payment_status.upi_models import (
     NOTICE_VERSION_MAX_LENGTH,
-    PHONE_LIKE_NAME,
+    PHONE_IN_NAME,
     UPI_ID_MAX_LENGTH,
     UPI_ID_PATTERN,
 )
@@ -20,8 +20,9 @@ UnavailableReason = Literal["no_upi_id", "above_upi_limit"]
 UPI_ID_FIELD = Field(
     max_length=UPI_ID_MAX_LENGTH,
     description=(
-        "name@handle, as your UPI app shows it. Not one made of your "
-        "phone number: your UPI app lets you create a name instead."
+        "name@handle, as your UPI app shows it. Not one with "
+        "a phone number in it: most UPI apps let you create one with a "
+        "name instead."
     ),
     examples=["meena.cooks@okhdfcbank"],
 )
@@ -38,11 +39,13 @@ def a_real_upi_id(value: str) -> str:
         raise PydanticCustomError(
             "upi_id_format", "Enter your UPI ID as it appears in your UPI app"
         )
-    if re.fullmatch(PHONE_LIKE_NAME, value.split("@", 1)[0]):
+    if re.search(PHONE_IN_NAME, value.split("@", 1)[0]):
         raise PydanticCustomError(
             "upi_id_reveals_phone",
-            "This UPI ID is your phone number, which brands would see. "
-            "Create a UPI ID with a name in your UPI app and use that.",
+            "This UPI ID looks like it has a phone number in it, which brands "
+            "would see. Most UPI apps let you add one with a name: open the page "
+            "that lists your UPI IDs. If yours does not, use an ID from another "
+            "UPI app, or ask the brand to pay by bank transfer.",
         )
     return value
 

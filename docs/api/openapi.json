@@ -17533,7 +17533,7 @@
             "type": "string"
           },
           "upi_id": {
-            "description": "name@handle, as your UPI app shows it. Not one made of your phone number: your UPI app lets you create a name instead.",
+            "description": "name@handle, as your UPI app shows it. Not one with a phone number in it: most UPI apps let you create one with a name instead.",
             "examples": [
               "meena.cooks@okhdfcbank"
             ],
@@ -18363,7 +18363,7 @@
             "type": "string"
           },
           "upi_id": {
-            "description": "name@handle, as your UPI app shows it. Not one made of your phone number: your UPI app lets you create a name instead.",
+            "description": "name@handle, as your UPI app shows it. Not one with a phone number in it: most UPI apps let you create one with a name instead.",
             "examples": [
               "meena.cooks@okhdfcbank"
             ],
@@ -35563,7 +35563,7 @@
         ]
       },
       "put": {
-        "description": "Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; until then they see your previous one, or none. You are told, and can cancel it. **Any ID but the one in effect, your first included, needs a login at least 7 days old, a passkey, or the login you joined with** (403 `login_too_recent`, with `Retry-After`): someone who took over your number has none of them for the first week. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open. A UPI ID made of a phone number is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.",
+        "description": "Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; until then they see your previous one, or none. You are told, and can cancel it. **Any ID but the one in effect, your first included, needs a login at least 7 days old, a passkey, or the login you joined with** (403 `login_too_recent`, with `Retry-After`): someone who took over your number has none of them for the first week. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open. A UPI ID with a phone number in it is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.",
         "operationId": "set_my_upi_api_v1_creators_me_upi_put",
         "parameters": [
           {

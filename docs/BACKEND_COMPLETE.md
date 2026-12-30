@@ -159,7 +159,7 @@ Built already from the same list: deal stage and campaign summary (D-076), the p
 | 29 | Connected Instagram and YouTube accounts: numbers from the platform | Security, database, dependency; Meta App Review and Google verification first · **Built 26 October (D-134, D-135), switched off**: connecting from the creator's own session (`state` once, PKCE for Google), tokens sealed under `PLATFORM_TOKEN_KEY`, one channel to one creator, disconnecting, Meta's deletion and deauthorize callbacks, the export and erasure; a daily job renewing tokens and reading the counts, expiring and telling the creator when a platform refuses; the platform's count beside the stated one in search and the media kit, and on the public Passport only that the creator controls the account. Waits only on Meta App Review, Google verification and the connect notice to switch on |
 | 30 | Results fetched from the platform at proof time | After 29 |
 | 31 | Audience authenticity signals from real data (replaces 16's plan) | After 29 |
-| 32 | A UPI pay link on every payment; the money never passes through us | A founder decision on storing UPI IDs · **Built 10 October (D-085)** |
+| 32 | A UPI pay link on every payment; the money never passes through us | A founder decision on storing UPI IDs · **Built 10 October (D-085)**; since 30 December 2026 no UPI ID with a phone number anywhere in it (D-256) |
 | 33 | The barter tax tracker against the ₹20,000 TDS line | Validation pack wording |
 | 35 | Aadhaar eSign on the deal memo, optional | Legal; dependency |
 | 36 | Verified business from GST | Dependency, security |

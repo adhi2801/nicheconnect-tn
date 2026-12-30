@@ -188,19 +188,52 @@ def test_a_upi_id_that_is_not_one_is_refused(client, creator, upi_id):
     assert give(client, creator, upi_id, with_step_up=False).status_code == 422
 
 
-@pytest.mark.parametrize(
-    "upi_id", ["9876543210@ybl", "919876543210@paytm", "6000000000@okaxis"]
-)
-def test_a_phone_number_upi_id_is_refused_and_says_why(client, creator, upi_id):
+WITH_A_NUMBER = [
+    "9876543210@ybl",
+    "919876543210@paytm",
+    "09876543210@ybl",
+    "6000000000@okaxis",
+    # What PhonePe and others add for a second account.
+    "9876543210-2@ybl",
+    "9876543210.pay@okaxis",
+    "meena9876543210@ybl",
+    "meena.9876543210.cooks@ybl",
+    "98765-43210@ybl",
+    "98765.43210@ybl",
+    "9_8_7_6_5_4_3_2_1_0@ybl",
+    "98765--43210@ybl",
+    "98765432101@ybl",
+]
+
+
+@pytest.mark.parametrize("upi_id", WITH_A_NUMBER)
+def test_a_upi_id_with_a_phone_number_in_it_is_refused_and_says_why(
+    client, creator, upi_id
+):
     response = give(client, creator, upi_id, with_step_up=False)
 
     assert response.status_code == 422
-    assert "phone number" in response.json()["errors"][0]["message"]
+    message = response.json()["errors"][0]["message"]
+    assert "phone number" in message
+    # A way out for everyone, one whose app gives no choice of name included.
+    assert "add one with a name" in message
+    assert "bank transfer" in message
 
 
-@pytest.mark.parametrize("upi_id", ["98765@ybl", "meena9876543210@ybl", "5876543210@ybl"])
+@pytest.mark.parametrize("upi_id", ["98765@ybl", "meena987654321@ybl", "5876543210@ybl"])
 def test_a_upi_id_with_digits_that_is_not_a_phone_number_is_fine(client, creator, upi_id):
     assert give(client, creator, upi_id).status_code == 200
+
+
+def test_a_number_split_by_a_letter_is_a_known_limit(client, creator):
+    """Not looked for (D-256 point 5): no app makes such an ID by itself."""
+    assert give(client, creator, "98765x43210@ybl").status_code == 200
+
+
+@pytest.mark.parametrize("upi_id", ["priya_1998_12_25_2001@ybl", "shop7000123456@ybl"])
+def test_long_numbers_that_are_not_phones_are_refused_too(client, creator, upi_id):
+    """The price of the rule, known and written down (D-256 point 3)."""
+    assert give(client, creator, upi_id, with_step_up=False).status_code == 422
 
 
 def test_changing_it_gives_consent_again(client, creator, clock):
@@ -448,6 +481,12 @@ def _insert(db, creator_id, upi_id: str, notice: str = NOTICE) -> None:
 
 def _creator_id(db, user: User):
     return db.scalar(select(Creator.id).where(Creator.account_id == user.account_id))
+
+
+@pytest.mark.parametrize("upi_id", WITH_A_NUMBER)
+def test_the_database_refuses_a_number_anywhere_in_the_name(db, creator, upi_id):
+    with pytest.raises(IntegrityError, match="upi_id_not_a_phone_number"):
+        _insert(db, _creator_id(db, creator), upi_id)
 
 
 @pytest.mark.parametrize(

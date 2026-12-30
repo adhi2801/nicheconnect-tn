@@ -27,10 +27,12 @@ from app.db.base import Base
 # comparisons honest. The handle is the payment app's or bank's suffix.
 UPI_ID_PATTERN = r"^[a-z0-9._-]{2,64}@[a-z][a-z0-9]{1,63}$"
 UPI_ID_MAX_LENGTH = 128
-# A UPI ID whose name part is a mobile number gives the number away. NPCI
+# A UPI ID with a whole mobile number anywhere in its name gives the number
+# away, whatever stands before, after or between its digits (D-256). NPCI
 # asks apps to mask such IDs and to offer a chosen name instead (September
-# 2026), and we never show one side's phone number to the other.
-PHONE_LIKE_NAME = r"^(91)?[6-9][0-9]{9}$"
+# 2026), and we never show one side's phone number to the other. Read the
+# same by Postgres and by Python.
+PHONE_IN_NAME = r"[6-9]([._-]*[0-9]){9}"
 NOTICE_VERSION_MAX_LENGTH = 40
 
 
@@ -39,7 +41,7 @@ class CreatorUpi(Base):
     __table_args__ = (
         CheckConstraint(f"upi_id ~ '{UPI_ID_PATTERN}'", name="upi_id_format"),
         CheckConstraint(
-            f"split_part(upi_id, '@', 1) !~ '{PHONE_LIKE_NAME}'",
+            f"split_part(upi_id, '@', 1) !~ '{PHONE_IN_NAME}'",
             name="upi_id_not_a_phone_number",
         ),
         CheckConstraint(
