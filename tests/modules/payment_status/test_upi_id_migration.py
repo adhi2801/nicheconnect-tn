@@ -55,6 +55,7 @@ def test_the_new_checks_are_kept_before_old_rows_are_read():
     assert "COMMIT" in upgrade[max(adds) : min(reads)]
 
 
+@pytest.mark.owner
 def test_a_bad_row_stops_it_and_new_ones_are_already_refused(db):
     for statement in statements("downgrade"):
         db.execute(text(statement))
