@@ -19,9 +19,10 @@ A fixed number of queries whatever the deal's history.
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, noload
+from sqlalchemy.orm import Session, joinedload
 
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo import proof_rules
 from app.modules.deal_memo.calendar_ics import Event
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.draft_rules import (
@@ -31,7 +32,6 @@ from app.modules.deal_memo.draft_rules import (
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
 from app.modules.payment_status.models import PaymentStatus
 
 REMIND = timedelta(hours=24)
@@ -109,15 +109,22 @@ def deal_dates(db: Session, memo: DealMemo, now: datetime) -> tuple[str, list[Ev
     proofs = list(
         db.scalars(
             select(DeliverableProof)
-            # Only the dates are needed: not the screenshots each proof
-            # would otherwise load with it.
-            .options(noload(DeliverableProof.files))
+            # The files decide whether there is anything to open (D-252): read
+            # in the same query, so a longer history costs no more of them.
+            .options(joinedload(DeliverableProof.files))
             .where(DeliverableProof.deal_memo_id == memo.id)
             .order_by(DeliverableProof.created_at, DeliverableProof.id)
-        ).all()
+        )
+        .unique()
+        .all()
     )
     waiting = proofs[-1] if proofs and proofs[-1].status == "submitted" else None
-    if waiting is not None:
+    proof_deadline = (
+        proof_rules.answer_deadline(memo, waiting, proofs)
+        if waiting is not None
+        else None
+    )
+    if proof_deadline is not None:
         events.append(
             Event(
                 uid=uid(memo, "proof-approval"),
@@ -126,7 +133,7 @@ def deal_dates(db: Session, memo: DealMemo, now: datetime) -> tuple[str, list[Ev
                     "Unless the brand approves it or asks for changes first, the "
                     f"submitted work is approved at this moment. {SAFETY}"
                 ),
-                start=approval_deadline(memo, waiting, proofs),
+                start=proof_deadline,
                 remind_before=REMIND,
             )
         )

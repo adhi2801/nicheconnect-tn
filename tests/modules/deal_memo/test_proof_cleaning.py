@@ -298,7 +298,7 @@ def test_a_submitted_photo_is_cleaned_and_only_the_clean_copy_is_kept(
     incoming_key = db.get(ProofFile, file_id).storage_key
     store = storage.memory_store()
 
-    run = cleaning.clean_attached(db, store, clock.now)
+    run = cleaning.clean_attached(db, store, lambda: clock.now)
 
     assert run == cleaning.CleaningRun(cleaned=1, rejected=0, skipped=0)
     row = db.get(ProofFile, file_id)
@@ -320,7 +320,7 @@ def test_the_clean_copys_fingerprint_is_sealed_in_the_deal_record(
     original = photo()
     [file_id] = submitted(client, clock, creator, memo_id, (original, "image/jpeg"))
 
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     entry = db.scalars(
         select(DealRecordEntry).where(
@@ -352,7 +352,7 @@ def test_a_file_changed_in_storage_after_upload_is_refused_and_removed(
     store = storage.memory_store()
     store.write(key, photo(gps=False), content_type="image/jpeg")  # swapped bytes
 
-    run = cleaning.clean_attached(db, store, clock.now)
+    run = cleaning.clean_attached(db, store, lambda: clock.now)
 
     assert run.rejected == 1
     row = db.get(ProofFile, file_id)
@@ -366,7 +366,7 @@ def test_a_file_gone_from_storage_is_refused_as_missing(client, db, clock, deal)
     [file_id] = submitted(client, clock, creator, memo_id, (photo(), "image/jpeg"))
     storage.memory_store().delete(db.get(ProofFile, file_id).storage_key)
 
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     row = db.get(ProofFile, file_id)
     db.refresh(row)
@@ -386,7 +386,7 @@ def test_a_non_image_is_refused_and_one_bad_file_never_stops_the_rest(
         (b"%PDF-1.7 pretending to be a png", "image/png"),
     )
 
-    run = cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    run = cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     assert run == cleaning.CleaningRun(cleaned=1, rejected=1, skipped=0)
     db.expire_all()
@@ -397,9 +397,9 @@ def test_a_non_image_is_refused_and_one_bad_file_never_stops_the_rest(
 def test_a_second_run_finds_nothing_to_do(client, db, clock, deal):
     _, creator, memo_id = deal
     submitted(client, clock, creator, memo_id, (photo(), "image/jpeg"))
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
-    again = cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    again = cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     assert again == cleaning.CleaningRun(cleaned=0, rejected=0, skipped=0)
 
@@ -407,9 +407,12 @@ def test_a_second_run_finds_nothing_to_do(client, db, clock, deal):
 def test_a_file_no_longer_attached_is_skipped(client, db, clock, deal):
     _, creator, memo_id = deal
     [file_id] = submitted(client, clock, creator, memo_id, (photo(), "image/jpeg"))
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
-    assert cleaning.clean_one(db, storage.memory_store(), file_id, clock.now) == "skipped"
+    assert (
+        cleaning.clean_one(db, storage.memory_store(), file_id, lambda: clock.now)
+        == "skipped"
+    )
 
 
 def test_pending_uploads_are_never_cleaned(client, db, clock, deal):
@@ -417,7 +420,7 @@ def test_pending_uploads_are_never_cleaned(client, db, clock, deal):
     _, creator, memo_id = deal
     upload(client, clock, creator, memo_id, photo(), "image/jpeg")
 
-    run = cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    run = cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     assert run == cleaning.CleaningRun(cleaned=0, rejected=0, skipped=0)
 
@@ -430,9 +433,12 @@ def test_a_run_whose_budget_is_spent_cleans_nothing_and_leaves_it_queued(
     [file_id] = submitted(client, clock, creator, memo_id, (photo(), "image/jpeg"))
     store = storage.memory_store()
 
-    spent = cleaning.clean_attached(db, store, clock.now, budget=Deadline(0))
+    spent = cleaning.clean_attached(db, store, lambda: clock.now, budget=Deadline(0))
 
     assert spent == cleaning.CleaningRun(cleaned=0, rejected=0, skipped=0)
     assert db.get(ProofFile, file_id).status != "cleaned"
     # Still queued: the next run, with time to spare, cleans it.
-    assert cleaning.clean_attached(db, store, clock.now, budget=Deadline(45)).cleaned == 1
+    assert (
+        cleaning.clean_attached(db, store, lambda: clock.now, budget=Deadline(45)).cleaned
+        == 1
+    )

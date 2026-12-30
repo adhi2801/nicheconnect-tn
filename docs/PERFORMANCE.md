@@ -935,3 +935,18 @@ A brand's record now also reads the unconfirmed deals its owner agreed for a bra
 | `GET /brands/me/team/ownership`, 30 unfinished deals | 33.3 | 46.6 | 300 |
 
 The last works out the stage of every deal the brand has, so its time grows with them. Not measured: a brand with hundreds of deals, and the hand-over itself, which gains one read and one insert.
+
+## Proof that is sent again and again (D-252, 30 December 2026)
+
+When silence approves a proof, and whether a brand may ask for another fix, are worked out from every proof on the deal. So one deal was taken to 80 proofs, each sent back, far past any real one. Timed in-process through the test client on a laptop; the script was scratch, not kept. The writes were timed as the history grew from none to 80.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `GET /deal-memos/{id}/proof`, 80 proofs | 36.8 | 58.2 | 300 |
+| `GET /deal-memos/{id}/calendar.ics` | 31.4 | 48.9 | 300 |
+| `GET /me/attention`, brand | 55.4 | 75.7 | 300 |
+| `POST /deal-memos/{id}/proof` | 82.5 | 111.7 | 500 |
+| `POST /deal-memos/{id}/proof/{id}/request-revision` | 95.4 | 127.1 | 500 |
+| `POST /deal-memos/{id}/cancel`, refused | 48.0 | 65.4 | 500 |
+
+Not measured: a brand with hundreds of proofs waiting at once, and the job that sends a broken proof back, which no person waits on.

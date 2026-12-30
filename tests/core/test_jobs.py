@@ -16,6 +16,7 @@ from sqlalchemy import delete, select, text
 
 from app.core import jobs
 from app.core.config import settings
+from app.core.deadline import Deadline
 from app.core.job_runs import (
     EVERY_MINUTE_BUDGET_SECONDS,
     LONG_BUDGET_SECONDS,
@@ -141,16 +142,17 @@ def test_the_cleaning_workflow_runs_through_dbos(launched, monkeypatch):
     monkeypatch.setattr(
         proof_cleaning_jobs,
         "run_cleaning",
-        lambda scheduled_at, budget=None: runs.append(scheduled_at),
+        lambda budget=None: runs.append(budget),
     )
 
     proof_cleaning_jobs.clean_proof_files(SCHEDULED, None)
 
-    assert runs == [SCHEDULED]
+    # Never the scheduled time: a replayed run would date its files days early.
+    assert [type(budget) for budget in runs] == [Deadline]
 
 
 def test_a_cleaning_run_with_nothing_queued_does_nothing(launched):
-    run = proof_cleaning_jobs.run_cleaning(SCHEDULED)
+    run = proof_cleaning_jobs.run_cleaning()
 
     assert run.cleaned == run.rejected == 0
 
@@ -626,8 +628,12 @@ def test_each_run_is_given_its_budget(
         # Works by the real clock, so it is handed no time at all (D-244).
         assert given == [()]
         return
-    [(scheduled_at, *budgets)] = given
-    assert scheduled_at == SCHEDULED
+    if module is proof_cleaning_jobs:
+        # The same, with its budget: a file is ready when it is ready (D-252).
+        [budgets] = given
+    else:
+        [(scheduled_at, *budgets)] = given
+        assert scheduled_at == SCHEDULED
     if budget is None:
         assert budgets == []
     else:

@@ -45,8 +45,8 @@ from app.modules.deal_memo.draft_rules import delivery_due_on
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 from app.modules.deal_memo.proof_reading_models import READING_METRICS, ProofFileReading
+from app.modules.deal_memo.proof_rules import answer_deadline, first_sent_at
 from app.modules.deal_memo.record_models import DealRecordEntry
-from app.modules.deal_memo.review_clock import approval_deadline
 from app.modules.deal_memo.stage import FINISHED, DealStage, stage_of
 from app.modules.disputes import service as disputes
 from app.modules.payment_status import late_confirmation
@@ -341,7 +341,7 @@ def _line(
     seal: Seal,
     denied_until_late: bool,
 ) -> DealLine:
-    first_submitted = min(proof.created_at for proof in proofs) if proofs else None
+    first_submitted = first_sent_at(proofs)
     # The brand's waiting on drafts moves the due date (item 27).
     due_on = (
         delivery_due_on(memo, drafts, first_submitted)
@@ -403,7 +403,8 @@ def _approved_on(
         return None
     if approved.approved_at is not None:
         return india_date(approved.approved_at)
-    return india_date(approval_deadline(memo, approved, proofs))
+    deadline = answer_deadline(memo, approved, proofs)
+    return india_date(deadline) if deadline is not None else None
 
 
 def _payment_not_yet_written(memo: DealMemo, approved_on: date) -> PaymentStatus | None:

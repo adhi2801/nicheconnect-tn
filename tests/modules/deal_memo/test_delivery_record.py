@@ -13,7 +13,7 @@ import pytest
 from app.modules.deal_memo import delivery_record
 from app.modules.deal_memo.delivery_record import Outcome, classify
 from app.modules.deal_memo.models import DealMemo
-from app.modules.deal_memo.proof_models import DeliverableProof
+from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 
 BRAND = uuid.uuid4()  # every deal here is with one brand, unless a test says otherwise
 CREATOR = uuid.uuid4()
@@ -118,6 +118,19 @@ def test_three_on_time_deliveries_is_a_clean_record():
     assert record.delivered_on_time_share == 1.0
     assert record.disclosure_confirmed_share == 1.0
     assert record.deals_not_delivered == 0
+
+
+def test_a_broken_file_sent_early_never_makes_late_work_count_as_on_time():
+    deal, kind, proofs = delivered(day=25)
+    junk = proof(deal, day=1, status="revision_requested")
+    junk.content_url = None
+    junk.files = [ProofFile(status="rejected")]
+
+    alone = build((deal, kind, proofs), delivered(), delivered())
+    with_junk = build((deal, kind, [junk, *proofs]), delivered(), delivered())
+
+    assert with_junk.delivered_on_time_share == alone.delivered_on_time_share
+    assert with_junk.delivered_on_time_share == pytest.approx(2 / 3)
 
 
 # --- silence --------------------------------------------------------------

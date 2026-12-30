@@ -74,7 +74,7 @@ def proof_with(client, clock, creator: User, memo_id: str, *files: bytes) -> str
 
 
 def clean(db, clock) -> None:
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
 
 def files_of(client, user: User, memo_id: str, proof_id: str):
@@ -334,9 +334,12 @@ def test_more_files_cost_no_more_queries(client, db, clock):
 
     one_memo, one_proof = proof_of(1)
     four_memo, four_proof = proof_of(4)
+    # Each request starts with nothing kept from setting up, or from the other.
+    db.expire_all()
     one = queries_for(
         client, f"{MEMOS_URL}/{one_memo}/proof/{one_proof}/files", brand.headers
     )
+    db.expire_all()
     four = queries_for(
         client, f"{MEMOS_URL}/{four_memo}/proof/{four_proof}/files", brand.headers
     )

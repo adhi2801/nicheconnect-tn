@@ -86,6 +86,10 @@ def waits(
         memo_id = entry.deal_memo_id
         if entry.kind == start:
             opened[memo_id] = entry
+        elif entry.kind == "proof_revision_requested" and entry.actor_role == "system":
+            # We sent it back because nothing in it could be opened (D-252):
+            # never an answer of the brand's, however fast.
+            opened.pop(memo_id, None)
         elif memo_id in opened and entry.kind in ends:
             began = opened.pop(memo_id)
             hours.append((entry.occurred_at - began.occurred_at).total_seconds() / 3600)

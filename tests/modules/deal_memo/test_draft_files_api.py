@@ -132,7 +132,7 @@ def ask_changes(client, brand: User, memo_id: str, draft_id: str) -> None:
 
 
 def clean(db, clock) -> None:
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
 
 def entries(db, memo_id: str, kind: str) -> list[DealRecordEntry]:
@@ -614,12 +614,12 @@ def test_a_draft_is_ready_only_once_its_last_image_is_cleaned(
     second = uploaded(client, clock, creator, memo_id, png((5, 6, 7)))
     draft = shown(client, creator, memo_id, [first, second])
 
-    cleaning.clean_one(db, storage.memory_store(), uuid.UUID(first), clock.now)
+    cleaning.clean_one(db, storage.memory_store(), uuid.UUID(first), lambda: clock.now)
     after_one = db.get_one(ContentDraft, uuid.UUID(draft["id"]))
     db.refresh(after_one)
     assert after_one.images_ready_at is None
     clock.advance(timedelta(minutes=1))
-    cleaning.clean_one(db, storage.memory_store(), uuid.UUID(second), clock.now)
+    cleaning.clean_one(db, storage.memory_store(), uuid.UUID(second), lambda: clock.now)
     db.refresh(after_one)
     assert after_one.images_ready_at == clock.now
 
@@ -753,7 +753,7 @@ def test_an_image_pillow_chokes_on_is_refused_and_the_draft_becomes_ready(
     draft = shown(client, creator, memo_id, [uploaded(client, clock, creator, memo_id)])
     monkeypatch.setattr(cleaning.ImageOps, "exif_transpose", choke)
 
-    run = cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    run = cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     assert (run.rejected, run.failed) == (1, 0)
     row = db.get_one(ContentDraft, uuid.UUID(draft["id"]))
@@ -778,7 +778,7 @@ def test_a_file_storage_fails_on_never_stops_the_rest(
 
     monkeypatch.setattr(storage.MemoryFileStore, "read", flaky)
 
-    run = cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    run = cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
 
     assert (run.cleaned, run.failed) == (1, 1)
     assert (
@@ -792,7 +792,7 @@ def test_a_run_scheduled_before_the_draft_was_shown_marks_it_ready_when_shown(
     draft = shown(client, creator, memo_id, [uploaded(client, clock, creator, memo_id)])
 
     run = cleaning.clean_attached(
-        db, storage.memory_store(), clock.now - timedelta(seconds=30)
+        db, storage.memory_store(), lambda: clock.now - timedelta(seconds=30)
     )
 
     assert run.cleaned == 1

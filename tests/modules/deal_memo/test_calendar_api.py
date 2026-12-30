@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import answer_deadline
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import LINK, MEMOS_URL, accepted_memo, brand_user, creator_user
 from tests.query_counts import queries_for
@@ -74,7 +74,7 @@ def test_waiting_proof_adds_the_moment_it_approves_itself(client, db, deal):
     proof = db.scalar(
         select(DeliverableProof).where(DeliverableProof.deal_memo_id == memo.id)
     )
-    moment = approval_deadline(memo, proof, [proof]).astimezone(UTC)
+    moment = answer_deadline(memo, proof, [proof]).astimezone(UTC)
 
     got = lines(client.get(url(deal["memo_id"]), headers=deal["brand"].headers))
 

@@ -33,8 +33,9 @@ import io
 import logging
 import uuid
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, select
@@ -43,12 +44,15 @@ from sqlalchemy.orm import Session
 from app.core.deadline import Deadline
 from app.core.job_runs import within_budget
 from app.core.storage import FileStore
+from app.modules.deal_memo import proof_service
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import MAX_PROOF_FILE_BYTES, ProofFile
 
 logger = logging.getLogger(__name__)
+
+Clock = Callable[[], datetime]
 
 CLEAN_PREFIX = "proof-files/clean"
 # 50 megapixels: above every phone photo but the rare 108 and 200 MP modes,
@@ -72,6 +76,10 @@ EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 # other decoders stay out of reach of anything a creator uploads (D-237).
 # Pillow has no reader named MPO: its JPEG reader opens an MPO too.
 PILLOW_FORMATS = ("JPEG", "PNG", "WEBP")
+
+# The job runs every minute. A file still waiting after this long means
+# checking has stopped, and until it runs again its creator is not paid (D-252).
+STUCK_AFTER = timedelta(hours=1)
 
 CLEANED = "cleaned"
 REJECTED = "rejected"
@@ -147,8 +155,11 @@ def clean_image(data: bytes, content_type: str) -> Cleaned:
     return Cleaned(data=cleaned, sha256=hashlib.sha256(cleaned).hexdigest())
 
 
-def clean_one(db: Session, store: FileStore, file_id: uuid.UUID, now: datetime) -> str:
+def clean_one(db: Session, store: FileStore, file_id: uuid.UUID, clock: Clock) -> str:
     """Clean one attached file, or refuse it. Commits; returns what happened.
+
+    The time is read once the file is finished: the brand's days to look count
+    from then (D-252), and a run may be long, or replayed after an outage.
 
     `SKIP LOCKED`: if another worker holds this file, it is theirs and this
     call does nothing. A file no longer `attached` has been dealt with.
@@ -170,10 +181,14 @@ def clean_one(db: Session, store: FileStore, file_id: uuid.UUID, now: datetime) 
             raise Refused("fingerprint_mismatch")
         cleaned = clean_image(data, file.content_type)
     except Refused as refusal:
+        now = clock()
         file.status = REJECTED
         file.rejection_reason = refusal.reason
         file.updated_at = now
         _mark_draft_ready(db, file, now)
+        if file.proof_id is not None:
+            db.flush()
+            proof_service.send_back_unopenable(db, file.deal_memo_id, file.proof_id, now)
         db.commit()
         # A file that will never be shown is not kept.
         if refusal.reason != "missing":
@@ -182,6 +197,7 @@ def clean_one(db: Session, store: FileStore, file_id: uuid.UUID, now: datetime) 
 
     clean_key = f"{CLEAN_PREFIX}/{file.id}.{EXTENSIONS[file.content_type]}"
     store.write(clean_key, cleaned.data, content_type=file.content_type)
+    now = clock()
     file.status = CLEANED
     file.clean_key = clean_key
     file.clean_sha256 = cleaned.sha256
@@ -243,8 +259,7 @@ def _mark_draft_ready(db: Session, file: ProofFile, now: datetime) -> None:
         )
     )
     if not waiting:
-        # A run's time is its scheduled minute, which can be a moment before
-        # the draft it finds was shown; ready is never before shown.
+        # Two servers' clocks can differ by a moment: never ready before shown.
         draft.images_ready_at = max(now, draft.created_at)
         draft.updated_at = max(now, draft.updated_at)
 
@@ -260,7 +275,7 @@ class CleaningRun:
 def clean_attached(
     db: Session,
     store: FileStore,
-    now: datetime,
+    clock: Clock,
     *,
     limit: int = 20,
     budget: Deadline | None = None,
@@ -283,7 +298,7 @@ def clean_attached(
     outcomes = []
     for file_id in within_budget(queue, budget, "proof_files.clean"):
         try:
-            outcomes.append(clean_one(db, store, file_id, now))
+            outcomes.append(clean_one(db, store, file_id, clock))
         except Exception:
             # Storage unreachable, a database error: not the file's fault, so
             # it stays queued for the next run, and the rest are cleaned now.
@@ -296,3 +311,23 @@ def clean_attached(
         skipped=outcomes.count(SKIPPED),
         failed=outcomes.count(FAILED),
     )
+
+
+def warn_if_stuck(db: Session, now: datetime) -> bool:
+    """Say so, loudly, when files have waited far longer than a run takes.
+
+    Silence never approves a proof whose files are unchecked, so nobody on the
+    deal can tell that the fault is ours. Asked by another job, once an hour:
+    the cleaning job cannot report that it has stopped, and would say it every
+    minute.
+    """
+    oldest = db.scalar(
+        select(func.min(ProofFile.attached_at)).where(ProofFile.status == "attached")
+    )
+    if oldest is None or now - oldest <= STUCK_AFTER:
+        return False
+    logger.error(
+        "proof_files.stuck oldest_waiting_minutes=%d",
+        (now - oldest) // timedelta(minutes=1),
+    )
+    return True

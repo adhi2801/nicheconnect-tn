@@ -26,7 +26,7 @@ from app.modules.deal_memo import service as memos
 from app.modules.deal_memo.exceptions import ProofAlreadyDecided
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import answer_deadline
 from app.modules.payment_status.models import PaymentStatus
 from tests.modules.conftest import CONCURRENCY_NOW as NOW
 from tests.modules.payment_status.test_payment_concurrency import run_at_once, split
@@ -64,7 +64,7 @@ def deadline_of(memo_id, proof_id):
                 select(DeliverableProof).where(DeliverableProof.deal_memo_id == memo_id)
             )
         )
-        return approval_deadline(memo, proof, history)
+        return answer_deadline(memo, proof, history)
 
 
 def outcome(memo_id, proof_id):

@@ -331,6 +331,142 @@ def test_the_resubmission_after_the_first_request_gets_a_full_window(client, db,
     assert (latest["id"], latest["status"]) == (second, "submitted")
 
 
+def sent_back_twice(client, clock, brand: User, creator: User, memo_id: str) -> None:
+    """17 Sep, then 18 Sep: the second one's clock ends with 25 Sep."""
+    revise(client, brand, memo_id, submit(client, creator, memo_id).json()["id"])
+    clock.advance(timedelta(days=1))
+    revise(client, brand, memo_id, submit(client, creator, memo_id).json()["id"])
+
+
+def ask(client, brand: User, memo_id: str, proof_id: str):
+    return client.post(
+        f"{MEMOS_URL}/{memo_id}/proof/{proof_id}/request-revision",
+        json={"note": "This is not the work we agreed on."},
+        headers=brand.headers,
+    )
+
+
+def latest(client, user: User, memo_id: str) -> dict:
+    return client.get(f"{MEMOS_URL}/{memo_id}/proof", headers=user.headers).json()[0]
+
+
+def test_proof_sent_after_the_clock_ran_out_still_gets_two_whole_days(client, db, clock):
+    """Anything sent then was approved at once, and dated before it arrived (D-252)."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator)
+    sent_back_twice(client, clock, brand, creator, memo_id)
+
+    clock.now = datetime(2026, 10, 5, 9, 0, tzinfo=IST)
+    submit(client, creator, memo_id)
+    clock.now = datetime(2026, 10, 7, 23, 59, tzinfo=IST)
+    assert latest(client, brand, memo_id)["status"] == "submitted"
+    clock.now = datetime(2026, 10, 8, 0, 0, tzinfo=IST)
+    settled = latest(client, brand, memo_id)
+
+    assert (settled["status"], settled["auto_approved"]) == ("approved", True)
+    assert datetime.fromisoformat(settled["approved_at"]) == clock.now
+
+
+def test_after_the_agreed_window_changes_are_asked_for_once_more_and_no_more(
+    client, db, clock
+):
+    """So two days for each new submission can never add up to a stall (D-252)."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator)
+    sent_back_twice(client, clock, brand, creator, memo_id)
+    clock.now = datetime(2026, 10, 5, 9, 0, tzinfo=IST)
+    third = submit(client, creator, memo_id).json()
+    assert third["changes_can_be_asked"] is True
+
+    assert ask(client, brand, memo_id, third["id"]).status_code == 200
+    clock.advance(timedelta(minutes=1))
+    fourth = submit(client, creator, memo_id).json()
+
+    assert fourth["changes_can_be_asked"] is False
+    assert latest(client, brand, memo_id)["changes_can_be_asked"] is False
+    assert_problem(
+        ask(client, brand, memo_id, fourth["id"]), 409, "revision_already_used"
+    )
+    # It still waits for the brand, who can approve it.
+    assert latest(client, brand, memo_id)["status"] == "submitted"
+    approved = client.post(
+        f"{MEMOS_URL}/{memo_id}/proof/{fourth['id']}/approve", headers=brand.headers
+    )
+    assert approved.status_code == 200, approved.text
+
+
+def test_requests_inside_the_agreed_window_never_use_up_the_last_one(client, db, clock):
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator)
+    sent_back_twice(client, clock, brand, creator, memo_id)
+    # 25 Sep is the window's last day: still inside it, twice.
+    clock.now = datetime(2026, 9, 25, 9, 0, tzinfo=IST)
+    for _ in range(2):
+        clock.advance(timedelta(minutes=1))
+        proof = submit(client, creator, memo_id).json()
+        assert ask(client, brand, memo_id, proof["id"]).status_code == 200
+    clock.now = datetime(2026, 9, 26, 9, 0, tzinfo=IST)
+
+    proof = submit(client, creator, memo_id).json()
+
+    assert proof["changes_can_be_asked"] is True
+
+
+@pytest.mark.parametrize("ending", ["approve", "request-revision", "withdraw"])
+def test_changes_are_offered_only_while_the_proof_waits(client, db, clock, ending):
+    """Approved, sent back, or the deal over: asking would be refused (D-252)."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator)
+    proof = submit(client, creator, memo_id).json()
+    assert proof["changes_can_be_asked"] is True
+
+    if ending == "request-revision":
+        done = ask(client, brand, memo_id, proof["id"])
+    elif ending == "approve":
+        done = client.post(
+            f"{MEMOS_URL}/{memo_id}/proof/{proof['id']}/approve", headers=brand.headers
+        )
+    else:
+        done = client.post(f"{MEMOS_URL}/{memo_id}/withdraw", headers=creator.headers)
+    assert done.status_code == 200, done.text
+
+    assert latest(client, brand, memo_id)["changes_can_be_asked"] is False
+
+
+def test_a_one_day_window_still_gives_two_whole_days(client, db, clock):
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator, approval_window_days=1)
+    submit(client, creator, memo_id)  # 17 Sep
+
+    clock.now = datetime(2026, 9, 19, 23, 59, tzinfo=IST)
+    waiting = latest(client, brand, memo_id)["status"]
+    clock.now = datetime(2026, 9, 20, 0, 0, tzinfo=IST)
+
+    assert (waiting, latest(client, brand, memo_id)["status"]) == (
+        "submitted",
+        "approved",
+    )
+
+
+def test_a_one_day_window_gives_one_late_request_not_two(client, db, clock):
+    """The first request restarts the clock; it never gives the late one back."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo_id = accepted_memo(client, brand, creator, approval_window_days=1)
+    first = submit(client, creator, memo_id).json()  # 17 Sep, agreed until the 18th
+    clock.now = datetime(2026, 9, 19, 12, 0, tzinfo=IST)
+    assert ask(client, brand, memo_id, first["id"]).status_code == 200
+
+    clock.advance(timedelta(minutes=1))
+    second = submit(client, creator, memo_id).json()
+    assert second["changes_can_be_asked"] is True  # its own agreed day
+    clock.now = datetime(2026, 9, 21, 12, 0, tzinfo=IST)
+
+    assert latest(client, brand, memo_id)["changes_can_be_asked"] is False
+    assert_problem(
+        ask(client, brand, memo_id, second["id"]), 409, "revision_already_used"
+    )
+
+
 def test_the_agreed_window_is_what_counts(client, db, clock):
     brand, creator = brand_user(db, clock), creator_user(db, clock)
     memo_id = accepted_memo(client, brand, creator, approval_window_days=3)

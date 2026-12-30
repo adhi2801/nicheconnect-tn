@@ -25,7 +25,7 @@ from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.draft_rules import answer_deadline
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import answer_deadline as proof_deadline
 from app.modules.notifications.models import Notification
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import (
@@ -160,17 +160,34 @@ def test_a_second_run_tells_nobody_twice(client, db, clock, brand, creator):
 def test_a_third_submission_is_approved_on_the_clock_the_second_started(
     client, db, clock, brand, creator
 ):
-    """It is one day old at the deadline, so its own age must not hide it."""
+    """Younger than the window at the deadline, so its own age must not hide it."""
     memo_id = accepted_memo(client, brand, creator)
     ask_for_a_fix(client, brand, memo_id, submit(client, creator, memo_id))
     second = submit(client, creator, memo_id)
-    clock.advance(timedelta(days=6))
+    clock.advance(timedelta(days=5))
     ask_for_a_fix(client, brand, memo_id, second)
     third = submit(client, creator, memo_id)
 
     run(db, DEADLINE)
 
     assert proof_of(db, third).approved_at == DEADLINE
+
+
+def test_one_sent_after_that_clock_ran_out_waits_two_whole_days(
+    client, db, clock, brand, creator
+):
+    """The job approved it within the hour, before anyone could look (D-252)."""
+    memo_id = accepted_memo(client, brand, creator)
+    ask_for_a_fix(client, brand, memo_id, submit(client, creator, memo_id))
+    ask_for_a_fix(client, brand, memo_id, submit(client, creator, memo_id))
+    clock.now = DEADLINE + timedelta(days=10)
+    third = submit(client, creator, memo_id)
+
+    early = run(db, DEADLINE + timedelta(days=13, minutes=-1))
+    due = run(db, DEADLINE + timedelta(days=13))
+
+    assert (early.proofs, due.proofs) == (0, 1)
+    assert proof_of(db, third).approved_at == DEADLINE + timedelta(days=13)
 
 
 def test_a_deal_ended_before_the_deadline_is_left_alone(
@@ -462,7 +479,7 @@ def test_a_deadline_is_always_later_than_the_first_submission_plus_the_window(
     history = [DeliverableProof(id=uuid.uuid4(), created_at=moment) for moment in sent]
     memo = DealMemo(approval_window_days=window)
 
-    deadline = approval_deadline(memo, history[-1], history)
+    deadline = proof_deadline(memo, history[-1], history)
 
     assert deadline > start + timedelta(days=window)
 

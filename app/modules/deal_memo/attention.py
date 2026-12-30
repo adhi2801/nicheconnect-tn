@@ -17,6 +17,7 @@ from app.core.attention import AttentionItem
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo import proof_rules
 from app.modules.deal_memo.delivery_record import is_approved
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.draft_rules import (
@@ -27,7 +28,6 @@ from app.modules.deal_memo.draft_rules import (
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline, approval_last_day
 
 
 def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[AttentionItem]:
@@ -120,13 +120,13 @@ def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[Attention
         ):
             history.setdefault(earlier.deal_memo_id, []).append(earlier)
     for proof, memo, campaign_id, title, handle in waiting:
-        deadline = approval_deadline(memo, proof, history[memo.id])
-        if now >= deadline:
+        deadline = proof_rules.answer_deadline(memo, proof, history[memo.id])
+        if deadline is not None and now >= deadline:
             continue  # already approved by the clock; nothing left to decide
         items.append(
             AttentionItem(
                 kind="review_proof",
-                due_on=approval_last_day(memo, proof, history[memo.id]),
+                due_on=proof_rules.answer_last_day(memo, proof, history[memo.id]),
                 campaign_id=campaign_id,
                 campaign_title=title,
                 counterparty=handle,

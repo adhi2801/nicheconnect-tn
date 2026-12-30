@@ -27,7 +27,7 @@ from app.modules.deal_memo.draft_rules import (
     shown_in_time,
 )
 from app.modules.deal_memo.models import MAX_WINDOW_DAYS, DealMemo
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.review_clock import approval_last_day
 from app.modules.deal_memo.stage import DRAFT_REVIEW, IN_PROGRESS, stage_of
 
 START = datetime(2026, 9, 1, tzinfo=UTC)
@@ -152,7 +152,7 @@ def test_every_draft_gets_its_window_and_at_least_two_whole_days(at, window):
 
     deadline = answer_deadline(m, d, [d])
 
-    assert deadline >= approval_deadline(m, d, [d])
+    assert india_date(deadline) > approval_last_day(m, d, [d])
     assert deadline - d.created_at >= timedelta(days=MIN_ANSWER_DAYS)
 
 

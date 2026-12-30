@@ -81,7 +81,7 @@ def cleaned(client, db, clock, creator: User, memo_id: str, count: int = 1) -> l
         memo_id,
         *[(photo(size=(40 + n, 20)), "image/jpeg") for n in range(count)],
     )
-    cleaning.clean_attached(db, storage.memory_store(), clock.now)
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
     return ids
 
 

@@ -2403,7 +2403,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel the memo (brand)
-         * @description Ends the deal. Before any work is submitted this is recorded as withdrawn_early and does not count against the brand; afterwards it does. While proof waits inside its review window the brand answers it first, approving it or asking for a fix (409 `proof_awaiting_answer`, D-147).
+         * @description Ends the deal. Before any work is submitted this is recorded as withdrawn_early and does not count against the brand; afterwards it does. While proof waits inside its review window the brand answers it first, approving it or asking for a fix (409 `proof_awaiting_answer`, D-147). After asking, or after we sent back a proof nobody could open, it leaves the creator 7 whole days to send the work again (409 `fix_awaited`, D-252).
          */
         post: operations["memo_cancel_api_v1_deal_memos__memo_id__cancel_post"];
         delete?: never;
@@ -2783,7 +2783,7 @@ export interface paths {
         };
         /**
          * List proof for a memo
-         * @description Both sides see the same submissions, newest first. A submission whose approval window has passed is settled as automatically approved when read.
+         * @description Both sides see the same submissions, newest first. A submission whose approval window has passed is settled as automatically approved when read, never sooner than two whole days in Tamil Nadu after there was something in it to open (D-252).
          */
         get: operations["list_proof_api_v1_deal_memos__memo_id__proof_get"];
         put?: never;
@@ -2891,7 +2891,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the creator to fix the proof
-         * @description Sends it back with a reason, so the creator can submit again. Only the first request restarts the approval window (D-025).
+         * @description Sends it back with a reason, so the creator can submit again. Only the first request restarts the approval window (D-025). Once the agreed window is over, changes can be asked for one more time (D-252).
          */
         post: operations["request_revision_api_v1_deal_memos__memo_id__proof__proof_id__request_revision_post"];
         delete?: never;
@@ -8909,7 +8909,10 @@ export interface components {
              * Format: uuid
              */
             application_id: string;
-            /** Approval Window Days */
+            /**
+             * Approval Window Days
+             * @description Whole days the brand has to answer a proof or a draft before silence approves it; never fewer than two after it could be opened (D-252)
+             */
             approval_window_days: number;
             /** Cancellation Fee Paise */
             cancellation_fee_paise: number;
@@ -9041,7 +9044,10 @@ export interface components {
              * Format: uuid
              */
             application_id: string;
-            /** Approval Window Days */
+            /**
+             * Approval Window Days
+             * @description Whole days the brand has to answer a proof or a draft before silence approves it; never fewer than two after it could be opened (D-252)
+             */
             approval_window_days: number;
             /**
              * Campaign Id
@@ -10564,6 +10570,12 @@ export interface components {
             approved_at: string | null;
             /** Auto Approved */
             auto_approved: boolean;
+            /**
+             * Changes Can Be Asked
+             * @description Whether the brand can still ask for changes: while it waits for review, and once the agreed window is over only one more time (D-252). False: it can approve, or let it be approved
+             * @default false
+             */
+            changes_can_be_asked: boolean;
             /** Content Removed On */
             content_removed_on: string | null;
             /** Content Url */
@@ -10596,6 +10608,12 @@ export interface components {
             note: string | null;
             /** Revision Note */
             revision_note: string | null;
+            /**
+             * Sent Back Unopened
+             * @description Sent back by us, not the brand: every file in it was refused and it had no link, so nobody could open it. The creator sends it again; it uses up none of the brand's requests (D-252)
+             * @default false
+             */
+            sent_back_unopened: boolean;
             /**
              * Status
              * @enum {string}
@@ -28933,7 +28951,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description This proof has already been reviewed, or the deal has ended. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description This proof has already been reviewed, the deal has ended, or the one request left after the agreed window is used. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;

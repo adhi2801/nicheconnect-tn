@@ -56,7 +56,7 @@ from app.modules.deal_memo.draft_rules import (
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import answer_deadline, first_sent_at
 from app.modules.safety.blocks import not_blocked
 
 # Below this, the figures are withheld (the same floor as D-027).
@@ -130,9 +130,9 @@ def is_approved(
         return True
     if proof.status != "submitted":
         return False
-    deadline = approval_deadline(memo, proof, history)
+    deadline = answer_deadline(memo, proof, history)
     # never on a deal that had ended before the window closed (D-146)
-    return now >= deadline and agreed_at(memo, deadline)
+    return deadline is not None and now >= deadline and agreed_at(memo, deadline)
 
 
 def classify(
@@ -181,9 +181,11 @@ def _on_time(
     review and, on a deal with a draft review, every day it held a draft
     shown in time (`draft_rules.delivery_due_on`). A deal with no agreed
     date cannot have been late. Only called for delivered deals, which always
-    have at least one submission.
+    have an approved submission.
     """
-    first_submitted = min(proof.created_at for proof in proofs)
+    first_submitted = first_sent_at(proofs)
+    if first_submitted is None:  # pragma: no cover - an approved one is always sent
+        raise RuntimeError(f"deal {memo.id} was delivered with nothing sent")
     due_on = delivery_due_on(memo, drafts, first_submitted)
     if due_on is None:
         return True

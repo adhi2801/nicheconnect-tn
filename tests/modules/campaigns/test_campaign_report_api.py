@@ -19,8 +19,8 @@ from app.modules.deal_memo.anchor_service import covers_until
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 from app.modules.deal_memo.proof_reading_models import ProofFileReading
+from app.modules.deal_memo.proof_rules import answer_deadline
 from app.modules.deal_memo.record_service import Verification
-from app.modules.deal_memo.review_clock import approval_deadline
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import (
     AGREED_DUE_ON,
@@ -330,11 +330,55 @@ def test_work_sent_after_the_agreed_date_is_late(client, db, clock):
     assert report(client, brand, campaign_id)["totals"]["delivered_on_time"] == 0
 
 
+def test_a_broken_file_sent_early_never_makes_late_work_on_time(client, db, clock):
+    brand, campaign_id, memo_id, proof_id = late_campaign(client, db, clock)
+    work = db.get(DeliverableProof, uuid.UUID(proof_id))
+    sent_on = deal(report(client, brand, campaign_id), memo_id)["first_submitted_on"]
+    early = work.created_at - timedelta(days=6)
+    junk = DeliverableProof(
+        deal_memo_id=work.deal_memo_id,
+        format="reel",
+        status="revision_requested",
+        created_at=early,
+        updated_at=early,
+    )
+    db.add(junk)
+    db.flush()
+    db.add(
+        ProofFile(
+            deal_memo_id=work.deal_memo_id,
+            proof_id=junk.id,
+            uploader_account_id=db.scalar(
+                select(Creator.account_id)
+                .join(Application, Application.creator_id == Creator.id)
+                .join(DealMemo, DealMemo.application_id == Application.id)
+                .where(DealMemo.id == work.deal_memo_id)
+            ),
+            storage_key=f"proof-files/incoming/{uuid.uuid4()}",
+            content_type="image/jpeg",
+            size_bytes=100,
+            sha256="0" * 64,
+            status="rejected",
+            rejection_reason="not_an_image",
+            position=0,
+            attached_at=early,
+            created_at=early,
+            updated_at=early,
+        )
+    )
+    db.commit()
+
+    line = deal(report(client, brand, campaign_id), memo_id)
+
+    assert line["delivered_on_time"] is False
+    assert line["first_submitted_on"] == sent_on
+
+
 def test_work_nobody_reviewed_is_approved_by_the_clock_on_its_deadline(client, db, clock):
     brand, campaign_id, memo_id, proof_id = late_campaign(client, db, clock)
     memo = db.get(DealMemo, uuid.UUID(memo_id))
     proof = db.get(DeliverableProof, uuid.UUID(proof_id))
-    deadline = approval_deadline(memo, proof, [proof])
+    deadline = answer_deadline(memo, proof, [proof])
     clock.advance(timedelta(days=10))  # past the 7-day window, before payment is due
 
     line = deal(report(client, brand, campaign_id), memo_id)

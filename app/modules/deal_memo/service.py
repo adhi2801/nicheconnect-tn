@@ -28,6 +28,7 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns import offer_service as offers
 from app.modules.campaigns.deliverable_models import CampaignDeliverable
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo import proof_rules
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.deliverable_models import MemoDeliverable
 from app.modules.deal_memo.exceptions import (
@@ -37,6 +38,7 @@ from app.modules.deal_memo.exceptions import (
     DraftReviewNeedsNewTerms,
     DueDateHasPassed,
     DueDateTooFar,
+    FixAwaited,
     MemoAlreadyExists,
     MemoNeedsDueDate,
     MemoNotEditable,
@@ -48,7 +50,6 @@ from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 from app.modules.deal_memo.proof_reading_models import ProofFileReading
 from app.modules.deal_memo.record_models import DealRecordEntry
-from app.modules.deal_memo.review_clock import approval_deadline
 from app.modules.deal_memo.schemas import DealNames
 from app.modules.notifications import service as notifications
 
@@ -523,6 +524,7 @@ def _notify_other_side(
     notification_type: str,
     now: datetime,
     message: str | None = None,
+    reason: str | None = None,
 ) -> None:
     application = db.get_one(Application, memo.application_id)
     campaign = _campaign_of(db, application)
@@ -539,6 +541,9 @@ def _notify_other_side(
     if message is not None:
         # The creator's own words, so the brand knows what to change.
         details["message"] = message
+    if reason is not None:
+        # A code, for a notice the other side did not cause.
+        details["reason"] = reason
     notifications.record(
         db,
         account_id=account_id,
@@ -558,6 +563,8 @@ def _no_proof_waiting(db: Session, memo: DealMemo, now: datetime) -> None:
     payment would ever be owed for it. The brand answers first: approves,
     or asks for a fix. Once the window has closed the clock has approved the
     proof, the cancellation goes through, and the payment stays owed.
+    Having asked, it leaves the creator FIX_DAYS whole days to send the fix
+    (D-252); the creator may end the deal at any time.
     The memo is already locked, so no proof can arrive meanwhile.
     """
     proofs = list(
@@ -565,12 +572,20 @@ def _no_proof_waiting(db: Session, memo: DealMemo, now: datetime) -> None:
             select(DeliverableProof).where(DeliverableProof.deal_memo_id == memo.id)
         )
     )
-    if any(
-        proof.status == "submitted" and now < approval_deadline(memo, proof, proofs)
-        for proof in proofs
-    ):
+    for proof in proofs:
+        if proof.status != "submitted":
+            continue
+        deadline = proof_rules.answer_deadline(memo, proof, proofs)
+        if deadline is None or now < deadline:
+            db.rollback()
+            raise ProofAwaitingAnswer()
+    until = proof_rules.fix_awaited_until(proofs)
+    if until is not None and india_date(now) <= until:
         db.rollback()
-        raise ProofAwaitingAnswer()
+        raise FixAwaited(
+            f"The creator has until the end of {until:%d %B %Y} to send it. "
+            "You can cancel after that if nothing arrives."
+        )
 
 
 def change_status(

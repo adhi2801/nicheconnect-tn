@@ -48,6 +48,15 @@ class ProofAwaitingAnswer(DomainError):
     title = "Approve the proof or ask for a fix before cancelling"
 
 
+class FixAwaited(DomainError):
+    # Work asked for again, by the brand or sent back by us because nobody could
+    # open it, is given time to come: or asking for a fix and then
+    # ending the deal would be a way never to pay for posted work (D-252).
+    status_code = HTTPStatus.CONFLICT
+    code = "fix_awaited"
+    title = "Give the creator time to send the work again"
+
+
 class MemoNotEditable(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "memo_not_editable"
@@ -76,6 +85,14 @@ class ProofAlreadyDecided(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "proof_already_decided"
     title = "This proof has already been reviewed"
+
+
+class RevisionAlreadyUsed(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "revision_already_used"
+    title = (
+        "The agreed review time is over and you have already asked for one more change"
+    )
 
 
 class ProofNotSubmitted(DomainError):

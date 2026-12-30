@@ -78,7 +78,9 @@ def test_a_brand_cannot_cancel_while_proof_waits(client, brand, creator):
     assert memo_status(client, brand, memo_id) == "accepted"
 
 
-def test_a_brand_may_cancel_once_it_asked_for_a_fix(client, brand, creator):
+def test_a_brand_may_cancel_a_week_after_it_asked_for_a_fix(
+    client, clock, brand, creator
+):
     memo_id = accepted_memo(client, brand, creator)
     proof_id = send_proof(client, creator, memo_id)
     asked = client.post(
@@ -88,6 +90,8 @@ def test_a_brand_may_cancel_once_it_asked_for_a_fix(client, brand, creator):
     )
     assert asked.status_code == 200, asked.text
 
+    assert_problem(cancel(client, brand, memo_id), 409, "fix_awaited")
+    clock.advance(timedelta(days=8))
     assert cancel(client, brand, memo_id).status_code == 200
 
 

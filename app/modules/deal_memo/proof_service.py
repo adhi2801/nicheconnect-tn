@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.errors import DomainError
 from app.core.storage import FileStore
@@ -25,12 +26,20 @@ from app.modules.deal_memo.exceptions import (
     ProofAlreadyDecided,
     ProofNeedsEvidence,
     ProofNotFound,
+    RevisionAlreadyUsed,
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import (
+    answer_deadline,
+    cannot_be_opened,
+    may_ask_for_changes,
+)
 from app.modules.deal_memo.service import _notify_other_side
 from app.modules.payment_status import service as payments
+
+# Why we sent a proof back ourselves, on the record and in the notice.
+NOTHING_TO_OPEN = "nothing_to_open"
 
 
 def submit_proof(
@@ -173,6 +182,8 @@ def settle_if_overdue(
     depends on a scheduled job having run. Pass `history` when the memo's
     submissions are already loaded; otherwise they are read here.
 
+    Never while there is nothing in it to open (D-252).
+
     Only if the deal was still agreed at the deadline: a proof left waiting
     when the deal was cancelled is never approved by the clock (D-146, as
     for drafts, D-140). That is decided first, on the memo as read, so a
@@ -189,10 +200,10 @@ def settle_if_overdue(
     """
     if proof.status != "submitted":
         return proof
-    deadline = approval_deadline(
+    deadline = answer_deadline(
         memo, proof, history if history is not None else _history(db, memo)
     )
-    if now < deadline or not draft_rules.agreed_at(memo, deadline):
+    if deadline is None or now < deadline or not draft_rules.agreed_at(memo, deadline):
         return proof
     _lock_for_answer(db, memo, proof)
     if proof.status != "submitted" or not draft_rules.agreed_at(memo, deadline):
@@ -288,7 +299,12 @@ def approve_proof(
 def request_revision(
     db: Session, memo: DealMemo, proof: DeliverableProof, note: str, now: datetime
 ) -> DeliverableProof:
-    """The brand asks for a change, which lets the creator submit again."""
+    """The brand asks for a change, which lets the creator submit again.
+
+    Raises ProofAlreadyDecided once it is settled, MemoStatusConflict once the
+    deal has ended, and RevisionAlreadyUsed when the agreed window is over and
+    a change was already asked for after it (D-252).
+    """
     # Locked and read again before the check: two moves at once would both
     # pass it, and the last write would silently win (review audit, 4 Oct).
     _lock_for_answer(db, memo, proof)
@@ -297,10 +313,16 @@ def request_revision(
         db.rollback()
         raise ProofAlreadyDecided()
     _still_agreed(db, memo)
+    if not may_ask_for_changes(memo, proof, _history(db, memo), now):
+        db.rollback()
+        raise RevisionAlreadyUsed()
 
     proof.status = "revision_requested"
     proof.revision_note = note
     proof.updated_at = now
+    # Written even when unchanged, or the database stamps its own time:
+    # `may_ask_for_changes` reads this as the moment the brand asked.
+    flag_modified(proof, "updated_at")
     record.append(
         db,
         memo,
@@ -315,6 +337,56 @@ def request_revision(
     db.commit()
     db.refresh(proof)
     return proof
+
+
+def send_back_unopenable(
+    db: Session, memo_id: uuid.UUID, proof_id: uuid.UUID, now: datetime
+) -> bool:
+    """Send a proof back to its creator once nothing in it can ever be opened.
+
+    Called when one of its files is refused; does not commit. One proof waits
+    at a time and silence never approves this one, so left waiting it would
+    keep the creator from sending another, and from being paid, for as long
+    as the brand stayed away (D-252). It is our act, not the brand's: it uses
+    up no request, restarts no clock and is no answer of the brand's.
+
+    The memo is locked before the files are read, so two of them refused at
+    the same moment are counted one after the other.
+    """
+    memo = db.scalars(
+        select(DealMemo)
+        .where(DealMemo.id == memo_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    proof = db.get_one(DeliverableProof, proof_id)
+    db.refresh(proof, with_for_update=True)
+    if (
+        proof.status != "submitted"
+        or memo.status != "accepted"
+        or not cannot_be_opened(proof)
+    ):
+        return False
+    proof.status = "revision_requested"
+    proof.updated_at = now
+    flag_modified(proof, "updated_at")
+    record.append(
+        db,
+        memo,
+        kind="proof_revision_requested",
+        actor_role="system",
+        now=now,
+        facts={"proof_id": str(proof.id), "reason": NOTHING_TO_OPEN},
+    )
+    _notify_other_side(
+        db,
+        memo,
+        to="creator",
+        notification_type="proof_revision_requested",
+        now=now,
+        reason=NOTHING_TO_OPEN,
+    )
+    return True
 
 
 def list_for_memo(db: Session, memo: DealMemo, now: datetime) -> list[DeliverableProof]:

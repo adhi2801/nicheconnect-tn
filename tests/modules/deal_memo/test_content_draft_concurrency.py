@@ -401,7 +401,7 @@ def test_two_images_finished_at_once_leave_the_draft_ready(
 
     def clean(file_id):
         return lambda session: proof_cleaning_service.clean_one(
-            session, store, file_id, NOW
+            session, store, file_id, lambda: NOW
         )
 
     try:

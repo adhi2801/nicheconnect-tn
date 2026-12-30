@@ -14,7 +14,8 @@ from hypothesis import strategies as st
 from app.core.clock import IST, india_date
 from app.modules.deal_memo.models import MAX_WINDOW_DAYS, MEMO_STATUSES, DealMemo
 from app.modules.deal_memo.proof_models import PROOF_STATUSES, DeliverableProof
-from app.modules.deal_memo.review_clock import approval_deadline
+from app.modules.deal_memo.proof_rules import answer_deadline
+from app.modules.deal_memo.review_clock import MIN_ANSWER_DAYS
 from app.modules.deal_memo.stage import DEAL_STAGES, ENDED, FINISHED, PAYMENT, stage_of
 from app.modules.payment_status.models import PaymentStatus
 
@@ -48,17 +49,19 @@ def proof(at: datetime, status="submitted") -> DeliverableProof:
 @given(at=moments, window=windows)
 def test_the_deadline_is_always_midnight_in_tamil_nadu(at, window):
     first = proof(at)
-    deadline = approval_deadline(memo(window=window), first, [first])
+    deadline = answer_deadline(memo(window=window), first, [first])
 
     assert deadline.astimezone(IST).time() == time(0, 0)
 
 
 @given(at=moments, window=windows)
 def test_the_brand_gets_every_whole_day_of_its_window(at, window):
+    """And never fewer than two, however short the window agreed (D-252)."""
     first = proof(at)
-    deadline = approval_deadline(memo(window=window), first, [first])
+    deadline = answer_deadline(memo(window=window), first, [first])
 
-    assert timedelta(days=window) < deadline - at <= timedelta(days=window + 1)
+    days = max(window, MIN_ANSWER_DAYS)
+    assert timedelta(days=days) < deadline - at <= timedelta(days=days + 1)
 
 
 @given(day=moments, early=st.integers(0, 24 * 60 - 1), late=st.integers(0, 24 * 60 - 1))
@@ -68,12 +71,13 @@ def test_two_submissions_on_one_tamil_nadu_day_share_a_deadline(day, early, late
     b = proof(midnight + timedelta(minutes=late))
     terms = memo()
 
-    assert approval_deadline(terms, a, [a]) == approval_deadline(terms, b, [b])
+    assert answer_deadline(terms, a, [a]) == answer_deadline(terms, b, [b])
 
 
 @given(first=moments, gaps=st.lists(st.integers(1, 20 * 24 * 60), min_size=2, max_size=5))
-def test_asking_again_never_buys_the_brand_more_time(first, gaps):
-    """Only the first request for changes restarts the clock (D-025)."""
+def test_asking_again_buys_the_brand_no_more_than_two_days_to_look(first, gaps):
+    """Only the first request for changes restarts the clock (D-025); after it,
+    a submission adds at most the two whole days to look at it (D-252)."""
     times = [first]
     for gap in gaps:
         times.append(times[-1] + timedelta(minutes=gap))
@@ -81,10 +85,12 @@ def test_asking_again_never_buys_the_brand_more_time(first, gaps):
     terms = memo()
 
     second, later = history[1], history[2:]
+    agreed = answer_deadline(terms, second, history)
     for resubmission in later:
-        assert approval_deadline(terms, resubmission, history) == approval_deadline(
-            terms, second, history
-        )
+        last_day = india_date(resubmission.created_at) + timedelta(days=MIN_ANSWER_DAYS)
+        to_look = datetime.combine(last_day + timedelta(days=1), time(0, 0), tzinfo=IST)
+
+        assert answer_deadline(terms, resubmission, history) == max(agreed, to_look)
 
 
 # --- the stage ---------------------------------------------------------------------------

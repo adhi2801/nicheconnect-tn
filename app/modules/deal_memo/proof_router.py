@@ -1,6 +1,7 @@
 """Proof endpoints: the creator shows the work, the brand reviews it (D-024, D-025)."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -21,6 +22,7 @@ from app.modules.campaigns.dependencies import CurrentCreatorProfile
 from app.modules.deal_memo import (
     proof_file_service,
     proof_reading_service,
+    proof_rules,
     proof_service,
 )
 from app.modules.deal_memo.dependencies import (
@@ -28,6 +30,7 @@ from app.modules.deal_memo.dependencies import (
     CreatorMemo,
     party_memo,
 )
+from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import (
     MAX_FILES_PER_PROOF,
     MAX_PROOF_FILE_BYTES,
@@ -38,6 +41,7 @@ from app.modules.deal_memo.proof_models import (
     PROOF_FORMATS,
     PROOF_STATUSES,
     URL_MAX_LENGTH,
+    DeliverableProof,
 )
 from app.modules.deal_memo.proof_reading_models import (
     CREATOR_NOTE_MAX_LENGTH,
@@ -327,7 +331,23 @@ class ProofRead(BaseModel):
     status: ProofStatus
     approved_at: datetime | None
     auto_approved: bool
+    changes_can_be_asked: bool = Field(
+        default=False,
+        description=(
+            "Whether the brand can still ask for changes: while it waits for "
+            "review, and once the agreed window is over only one more time (D-252). "
+            "False: it can approve, or let it be approved"
+        ),
+    )
     revision_note: str | None
+    sent_back_unopened: bool = Field(
+        default=False,
+        description=(
+            "Sent back by us, not the brand: every file in it was refused and it "
+            "had no link, so nobody could open it. The creator sends it again; it "
+            "uses up none of the brand's requests (D-252)"
+        ),
+    )
     content_removed_on: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -345,6 +365,23 @@ class ProofRead(BaseModel):
         return field_flags(
             {"revision_note": self.revision_note}, money=True, contact=False
         )
+
+
+def _read(
+    memo: DealMemo,
+    proof: DeliverableProof,
+    history: Sequence[DeliverableProof],
+    now: datetime,
+) -> ProofRead:
+    can_ask = proof_rules.may_ask_for_changes(memo, proof, history, now)
+    return ProofRead.model_validate(proof).model_copy(
+        update={
+            "changes_can_be_asked": can_ask,
+            "sent_back_unopened": proof.status == "revision_requested"
+            and proof.revision_note is None
+            and proof_rules.cannot_be_opened(proof),
+        }
+    )
 
 
 @router.post(
@@ -449,7 +486,8 @@ def submit_proof(
     else:
         proof = proof_service.submit_proof(db, memo, fields, now)
     response.headers["Location"] = f"/api/v1/deal-memos/{memo.id}/proof/{proof.id}"
-    return ProofRead.model_validate(proof)
+    history = proof_service.list_for_memo(db, memo, now)
+    return _read(memo, proof, history, now)
 
 
 @router.get(
@@ -458,7 +496,9 @@ def submit_proof(
     summary="List proof for a memo",
     description=(
         "Both sides see the same submissions, newest first. A submission whose "
-        "approval window has passed is settled as automatically approved when read."
+        "approval window has passed is settled as automatically approved when read, "
+        "never sooner than two whole days in Tamil Nadu after there was something "
+        "in it to open (D-252)."
     ),
     responses=_COMMON_ERRORS,
 )
@@ -471,10 +511,8 @@ def list_proof(
     now: datetime = Depends(get_now),
 ) -> list[ProofRead]:
     memo = party_memo(db, request, memo_id, account)
-    return [
-        ProofRead.model_validate(proof)
-        for proof in proof_service.list_for_memo(db, memo, now)
-    ]
+    history = proof_service.list_for_memo(db, memo, now)
+    return [_read(memo, proof, history, now) for proof in history]
 
 
 @router.get(
@@ -595,11 +633,15 @@ def approve_proof(
     summary="Ask the creator to fix the proof",
     description=(
         "Sends it back with a reason, so the creator can submit again. Only the "
-        "first request restarts the approval window (D-025)."
+        "first request restarts the approval window (D-025). Once the agreed "
+        "window is over, changes can be asked for one more time (D-252)."
     ),
     responses={
         **_COMMON_ERRORS,
-        409: problem_doc("This proof has already been reviewed, or the deal has ended"),
+        409: problem_doc(
+            "This proof has already been reviewed, the deal has ended, or the one "
+            "request left after the agreed window is used"
+        ),
         422: problem_doc("The note is missing or too short"),
     },
 )

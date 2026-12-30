@@ -12,6 +12,7 @@ work reads the clock instead: a crashed run is replayed with its first input,
 hours or days later, and the deal record must say when it really happened.
 """
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -20,14 +21,26 @@ from dbos import DBOS, ScheduleInput
 from app.core.job_runs import run_alone
 from app.db.session import SessionLocal
 from app.modules.auth.dependencies import get_now
-from app.modules.deal_memo import review_clock_service
+from app.modules.deal_memo import proof_cleaning_service, review_clock_service
+
+logger = logging.getLogger(__name__)
 
 HOURLY_CRON = "35 * * * *"
 SCHEDULE_NAME = "review-clock-approve-overdue"
 
 
 def run() -> review_clock_service.ClockRun:
-    """The work itself, callable without DBOS (tests, and a manual rerun)."""
+    """The work itself, callable without DBOS (tests, and a manual rerun).
+
+    First it asks whether proof files are being checked at all: a proof of
+    files alone is approved only once one can be opened (D-252). Failing to
+    ask never stops the approvals.
+    """
+    try:
+        with SessionLocal() as db:
+            proof_cleaning_service.warn_if_stuck(db, get_now())
+    except Exception:
+        logger.exception("proof_files.stuck_check_failed")
     return review_clock_service.approve_overdue(SessionLocal, get_now)
 
 

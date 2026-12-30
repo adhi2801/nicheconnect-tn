@@ -174,7 +174,12 @@ class MemoFields(BaseModel):
     fee_amount_paise: int | None
     currency: Literal["INR"] = CURRENCY
     cancellation_fee_paise: int
-    approval_window_days: int
+    approval_window_days: int = Field(
+        description=(
+            "Whole days the brand has to answer a proof or a draft before silence "
+            "approves it; never fewer than two after it could be opened (D-252)"
+        )
+    )
     payment_due_days: int
     usage_rights_days: int | None
     content_due_on: date | None

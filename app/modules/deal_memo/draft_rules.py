@@ -40,9 +40,7 @@ from datetime import date, datetime, time, timedelta
 from app.core.clock import IST, india_date
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.models import DealMemo
-from app.modules.deal_memo.review_clock import approval_last_day
-
-MIN_ANSWER_DAYS = 2
+from app.modules.deal_memo.review_clock import MIN_ANSWER_DAYS, approval_last_day
 
 
 def answer_last_day(
