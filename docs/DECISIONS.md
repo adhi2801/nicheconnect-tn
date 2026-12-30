@@ -3336,3 +3336,12 @@ Newest entries at the bottom.
   7. Compared with others (each page read on 27 December 2026): on GitHub the new owner must accept within one day or the invitation expires, and the former owner is always kept as a collaborator; its page says nothing of what the new owner takes on being shown to them ([its docs](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository)). eBay lets no account be sold or change owner ([its help](https://www.ebay.com/help/selling/fees-credits-invoices/ecs-pricing?id=4134)). Ours shows the new owner the unfinished deals first, holds them to exactly those, and lets them choose whether the former owner stays.
   8. Proven by: fourteen rules broken on purpose, each caught by a test (one was not at first: that an acceptance is recorded). Three rounds of independent review found five major and nine minor faults, all fixed here.
   9. **What stays open:** an owner can offer and take back up to 10 times a day, each a notice, though each needs a code and the member can leave; drafts are not counted, since nobody was sent them, and a former owner kept as an admin can still send one; the offer says how many deals are unfinished, not what they are worth, though a member can read them; the website has no screen for this yet.
+
+## D-253: minimatch 11.0.25, for the advisory that turned the morning security scan red
+- Date: 2026-12-30
+- Approved by: Adhi, in session, 30 December 2026 ("yes to all three"), to updating minimatch from 11.0.10 to 11.0.25 and pushing it once its checks pass. Reviewed by Adhi only; no second person.
+- Context: GHSA-p9q2-3w37-w9wr (medium, published 30 December 2026): minimatch 11.0.0 to 11.0.24 can be made to spend superlinear time compiling a crafted pattern. Only the linter's TypeScript parser and Lighthouse CI use it; it never ships to a browser. The daily scan of every known advisory (D-247) failed on `main` the same morning.
+- Options considered: A) raise both overrides to 11.0.25, the first fixed release; B) the newest, 11.0.31, published the day before; C) list the advisory as accepted.
+- Chosen: A.
+- Reason: a fix exists, and security fixes do not wait (D-047). The first fixed release had been out five days, the newest one day.
+- Consequences / follow-ups: `frontend/pnpm-workspace.yaml` and the lockfile; it brings brace-expansion 5.1.6 and @isaacs/nonrecursive-glob-match 1.1.14, which it asks for. Remove the overrides when their parents ask for a fixed 11.

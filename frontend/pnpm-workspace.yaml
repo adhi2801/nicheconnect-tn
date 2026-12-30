@@ -11,10 +11,12 @@ allowBuilds:
 # for that one package (D-209, 4 December 2026). Raised to 11.0.10 on
 # 7 December 2026 for GHSA-3924-r96c-gp9w (low: a "__proto__" pattern skews
 # the shared matcher cache; fixed in 11.0.10), under D-047's rule that
-# security fixes do not wait. Remove when it asks for a fixed 11. Lighthouse
-# CI also reaches 11.0.9 (lighthouse > @sentry/node > @sentry/bundler-plugins
-# > glob), so every minimatch 11 resolves to 11.0.10; remove that line when
-# the audit passes without it.
+# security fixes do not wait. Raised to 11.0.25 on 30 December 2026 for
+# GHSA-p9q2-3w37-w9wr (medium: a crafted pattern takes superlinear time to
+# compile; fixed in 11.0.25, D-253). Remove when it asks for a fixed 11.
+# Lighthouse CI also reaches minimatch 11 (lighthouse > @sentry/node >
+# @sentry/bundler-plugins > glob), so every minimatch 11 resolves to 11.0.25;
+# remove that line when the audit passes without it.
 #
 # cross-spawn 7.0.x (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0) is reached only by
 # build and test tools that start other programs, never by the site a
@@ -27,8 +29,8 @@ allowBuilds:
 # Lighthouse's tree still resolves to 6; both are pinned here. Remove when
 # @lhci/cli's own tree resolves them.
 overrides:
-  "@typescript-eslint/typescript-estree>minimatch": "11.0.10"
-  "minimatch@11": "11.0.10"
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.25"
+  "minimatch@11": "11.0.25"
   "basic-ftp": "6.2.6"
   "cross-spawn": "7.1.2"
   "proxy-agent": "8.0.3"
