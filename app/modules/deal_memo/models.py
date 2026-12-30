@@ -35,7 +35,8 @@ from app.modules.deal_memo.deliverable_models import MemoDeliverable
 #
 # Cancelling records HOW it ended, which decides whether it counts against
 # anyone's record (D-026): before any work was submitted it is withdrawn_early
-# and costs nothing.
+# and costs nothing. Nor does a brand's when nothing it was sent could ever be
+# opened (D-255).
 
 MEMO_STATUSES: tuple[str, ...] = (
     "draft",
@@ -46,7 +47,7 @@ MEMO_STATUSES: tuple[str, ...] = (
     "cancelled",
 )
 CANCELLATION_KINDS: tuple[str, ...] = (
-    "withdrawn_early",  # no work submitted yet: not counted (D-026)
+    "withdrawn_early",  # no work submitted yet: not counted (D-026, D-255)
     "cancelled_by_brand",
     "cancelled_by_creator",
 )
@@ -201,7 +202,8 @@ class DealMemo(Base):
         DateTime(timezone=True), nullable=True
     )
     # Set by the first draft, script or proof: the line between a cancellation
-    # that counts and one that does not (D-026).
+    # that counts and one that does not (D-026), except a brand's that could
+    # never open what it was sent (D-255).
     work_started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

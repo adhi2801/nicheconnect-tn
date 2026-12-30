@@ -32,6 +32,8 @@ from app.modules.auth import brand_access, brand_acts
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.brand_team import BrandMember
+from app.modules.auth.models.push_subscription import PushSubscription
+from app.modules.notifications.delivery_models import NotificationDelivery
 from app.modules.notifications.exceptions import NotificationNotFound
 from app.modules.notifications.models import Notification
 from app.modules.notifications.preference_models import NotificationPreference
@@ -39,7 +41,7 @@ from app.modules.notifications.preference_models import NotificationPreference
 # Tables this module answers for in a data export. The completeness test in
 # tests/modules/me/test_export_api.py reads this, so a new table here
 # cannot be left out of an export by accident.
-EXPORTED_TABLES = frozenset({"notification"})
+EXPORTED_TABLES = frozenset({"notification", "notification_delivery"})
 
 # Where a notice keeps the team member who acted (D-148): their membership.
 ACTING_MEMBER = "acting_member_id"
@@ -61,6 +63,11 @@ EXPORT_FIELDS = allow(
     "read_at",
     "created_at",
     "updated_at",
+)
+
+
+DELIVERY_EXPORT_FIELDS = allow(
+    "notification_id", "channel", "state", "reason", "tries", "send_at", "sent_at"
 )
 
 
@@ -421,6 +428,15 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             .limit(MAX_ROWS_PER_SECTION + 1)
         ).all()
     )
+    deliveries = list(
+        db.scalars(
+            select(NotificationDelivery)
+            .join(Notification, Notification.id == NotificationDelivery.notification_id)
+            .where(Notification.account_id == account_id)
+            .order_by(NotificationDelivery.created_at, NotificationDelivery.id)
+            .limit(MAX_ROWS_PER_SECTION + 1)
+        ).all()
+    )
     return [
         build_section(
             "notifications",
@@ -431,12 +447,34 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             ),
             objects=rows,
             fields=EXPORT_FIELDS,
-        )
+        ),
+        build_section(
+            "alerts_sent",
+            table="notification_delivery",
+            purpose=(
+                "What became of each alert we tried to send you outside the app: "
+                "which notice, when, and whether it was sent, still waits, failed "
+                "or was not needed."
+            ),
+            objects=deliveries,
+            fields=DELIVERY_EXPORT_FIELDS,
+        ),
     ]
 
 
 def erase_for_account(db: Session, account_id: uuid.UUID) -> None:
-    """On deleting the account (D-122): every notification and its preferences. Never commits."""
+    """On deleting the account (D-122): every notification, what became of each
+    alert with it (CASCADE), and its preferences. Never commits.
+
+    Its browsers are locked first, the order the sender and a logout take
+    them in: a browser, then what was sent to it (D-254).
+    """
+    db.execute(
+        select(PushSubscription.id)
+        .where(PushSubscription.account_id == account_id)
+        .order_by(PushSubscription.id)
+        .with_for_update()
+    )
     db.execute(sa_delete(Notification).where(Notification.account_id == account_id))
     db.execute(
         sa_delete(NotificationPreference).where(

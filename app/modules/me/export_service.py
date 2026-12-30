@@ -31,6 +31,7 @@ from app.core.export import (
 from app.modules.admin.models.report import Report
 from app.modules.auth import attribution_service as attribution
 from app.modules.auth import device_service as devices
+from app.modules.auth import push_service
 from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
@@ -591,6 +592,7 @@ def collect_sections(
         *notifications.export_for_account(db, account.id),
         *notification_preferences.export_for_account(db, account.id),
         *devices.export_for_account(db, account.id),
+        *push_service.export_for_account(db, account.id),
         *step_ups.export_for_account(db, account.id),
         *phone_changes.export_for_account(db, account.id),
         *passkey_changes.export_for_account(db, account.id),
@@ -670,6 +672,7 @@ def exported_tables() -> frozenset[str]:
         | notifications.EXPORTED_TABLES
         | notification_preferences.EXPORTED_TABLES
         | devices.EXPORTED_TABLES
+        | push_service.EXPORTED_TABLES
         | payments.EXPORTED_TABLES
         | upi.EXPORTED_TABLES
         | disputes.EXPORTED_TABLES

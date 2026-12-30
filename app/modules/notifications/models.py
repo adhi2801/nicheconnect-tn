@@ -143,6 +143,9 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "payment_not_received",
     "brand_offer_received",
     "brand_offer_declined",
+    # To the account itself, when it asks for a test alert (D-254): the way to
+    # know alerts arrive before one matters.
+    "alert_test",
 )
 MAX_DETAILS_LENGTH = 2000
 
@@ -164,6 +167,8 @@ class Notification(Base):
         ),
         # The list: one account's notifications, newest first.
         Index("ix_notification_account_created_at", "account_id", "created_at"),
+        # Everyone's of the last day, for the alert planner every minute (D-254).
+        Index("ix_notification_created_at", "created_at"),
         # The unread badge: only unread rows, so the index stays small.
         Index(
             "ix_notification_unread",

@@ -86,11 +86,18 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(line, ensure_ascii=False)
 
 
+HTTP_CLIENT_LOGGERS = ("httpx2", "httpcore2")
+
+
 def configure_logging(log_format: str, level: str = "INFO") -> None:
     """In JSON mode, send every log line, Uvicorn's included, through one handler.
 
-    In text mode, change nothing: Uvicorn's own readable lines stay.
+    In text mode, Uvicorn's own readable lines stay as they are. In both, our
+    HTTP client's line for each request is silenced: it holds the whole
+    address, and a browser's push address is a secret (D-254).
     """
+    for name in HTTP_CLIENT_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
     if log_format != "json":
         return
     handler = logging.StreamHandler(sys.stdout)

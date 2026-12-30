@@ -119,6 +119,7 @@ CLASSES = {
         "invite_code",
         "memo_deliverable",
         "notification",
+        "notification_delivery",
         "notification_preference",
         "otp_challenge",
         "passkey",
@@ -128,6 +129,7 @@ CLASSES = {
         "platform_deletion_request",
         "proof_file",
         "proof_file_reading",
+        "push_subscription",
         "quote_offer",
         "report",
         "step_up_challenge",
@@ -834,14 +836,15 @@ def test_every_table_is_classified_for_the_one_percent_rule(production):
             assert (table not in copy_checks.NEVER_DELETED) is (kind == "deletes"), table
 
 
-def test_the_tables_classified_are_64_by_kind():
+def test_the_tables_classified_are_66_by_kind():
     """D-206 point 2 counted 61: 7 sealed, 2 kept, 52 that delete; D-235 adds
     `direct_offer_code`, whose rows the app deletes, and D-250 `brand_handover`: 54;
-    D-251 `brand_handover_offer`: 55."""
+    D-251 `brand_handover_offer`: 55; D-254 `push_subscription` and
+    `notification_delivery`: 57."""
     assert {kind: len(names) for kind, names in CLASSES.items()} == {
         "sealed": 7,
         "kept": 2,
-        "deletes": 55,
+        "deletes": 57,
     }
 
 

@@ -28,7 +28,7 @@ from sqlalchemy.sql import func
 from app.db.base import Base
 from app.modules.payment_status.upi_models import (
     NOTICE_VERSION_MAX_LENGTH,
-    PHONE_LIKE_NAME,
+    PHONE_IN_NAME,
     UPI_ID_MAX_LENGTH,
     UPI_ID_PATTERN,
 )
@@ -44,7 +44,7 @@ class CreatorUpiChange(Base):
     __table_args__ = (
         CheckConstraint(f"upi_id ~ '{UPI_ID_PATTERN}'", name="upi_id_format"),
         CheckConstraint(
-            f"split_part(upi_id, '@', 1) !~ '{PHONE_LIKE_NAME}'",
+            f"split_part(upi_id, '@', 1) !~ '{PHONE_IN_NAME}'",
             name="upi_id_not_a_phone_number",
         ),
         CheckConstraint(

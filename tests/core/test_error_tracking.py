@@ -7,6 +7,7 @@ the process.
 
 import json
 import logging
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -17,14 +18,16 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
+from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings
 from app.core.error_tracking import init_error_tracking, redact
 from app.core.errors import register_error_handlers
 from app.core.unexpected_error import UnexpectedErrorMiddleware
 from app.modules.auth import known_device
+from app.modules.auth.models.push_subscription import PushSubscription
 from tests.core.test_config import load
-from tests.factories import FIXED_NOW
+from tests.factories import FIXED_NOW, create_account
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/42"
 PHONE = "+919876543210"
@@ -341,3 +344,35 @@ def test_redaction_reaches_nested_values():
         "extra": {"rows": [{"phone": "[phone]"}, ["keep", "[phone]"]]},
         "level": 40,
     }
+
+
+def test_a_row_the_database_refused_is_never_reported(db):
+    """Neither the values we sent nor the row Postgres quotes back."""
+    secret = "https://fcm.googleapis.com/fcm/send/the-secret"
+    row = PushSubscription(
+        account_id=create_account(db, "creator").id,
+        browser="x)\nsecond2",
+        endpoint=secret,
+        public_key=b"k" * 65,
+        auth_secret=b"s" * 16,
+        session_id=uuid.uuid4(),
+        last_seen_at=FIXED_NOW,
+    )
+    db.add(row)
+    with pytest.raises(DBAPIError) as refused:
+        db.flush()
+
+    told = redact(str(refused.value))
+
+    assert secret in str(refused.value)  # what Postgres itself wrote
+    assert "the-secret" not in told and "second2" not in told
+    assert "[SQL: INSERT INTO push_subscription" in told
+
+
+def test_a_refused_row_that_looks_like_a_statement_is_hidden_whole():
+    told = redact(
+        "new row breaks a rule\nDETAIL:  Failing row contains (note\n[SQL: typed, "
+        "the-secret).\n[SQL: INSERT INTO t]"
+    )
+
+    assert told == "new row breaks a rule\nDETAIL: [hidden]\n[SQL: INSERT INTO t]"

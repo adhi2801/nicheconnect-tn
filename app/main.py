@@ -34,6 +34,7 @@ from app.modules.auth.attribution_router import router as attribution_router
 from app.modules.auth.dependencies import idempotency_identity
 from app.modules.auth.device_router import router as devices_router
 from app.modules.auth.passkey_router import router as passkey_login_router
+from app.modules.auth.push_router import router as alert_browsers_router
 from app.modules.auth.router import router as auth_router
 from app.modules.campaigns.alert_router import router as campaign_alerts_router
 from app.modules.campaigns.application_router import router as applications_router
@@ -93,6 +94,7 @@ from app.modules.me.team_router import router as team_router
 from app.modules.notifications.preference_router import (
     router as notification_preferences_router,
 )
+from app.modules.notifications.reach_router import router as alerts_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.passport.media_kit_router import router as media_kit_router
 from app.modules.passport.public_router import router as public_router
@@ -252,6 +254,8 @@ app.include_router(invitations_router)
 app.include_router(offers_router)
 app.include_router(notifications_router)
 app.include_router(devices_router)
+app.include_router(alert_browsers_router)
+app.include_router(alerts_router)
 app.include_router(notification_preferences_router)
 app.include_router(deal_memos_router)
 app.include_router(deal_record_router)

@@ -25,6 +25,9 @@ from app.modules.auth.models.passkey import (
     PasskeyChallenge,  # noqa: F401
     PasskeyReset,  # noqa: F401
 )
+from app.modules.auth.models.push_subscription import (  # noqa: F401
+    PushSubscription,
+)
 from app.modules.auth.models.step_up_challenge import StepUpChallenge  # noqa: F401
 from app.modules.auth.models.totp_factor import TotpFactor  # noqa: F401
 from app.modules.campaigns.alert_models import (  # noqa: F401
@@ -64,6 +67,9 @@ from app.modules.matching.models import (
     CreatorEmbedding,  # noqa: F401
 )
 from app.modules.me.export_models import DataExport  # noqa: F401
+from app.modules.notifications.delivery_models import (  # noqa: F401
+    NotificationDelivery,
+)
 from app.modules.notifications.models import Notification  # noqa: F401
 from app.modules.notifications.preference_models import (
     NotificationPreference,  # noqa: F401

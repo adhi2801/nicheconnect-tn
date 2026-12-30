@@ -16,3 +16,9 @@ a946a9299afe8a590fa6d707bbb2c8a66b6637d5:tests/core/test_idempotency.py:generic-
 # text, never issued to anyone. Real ones are public by design, published in
 # a brand's DNS for anyone to read.
 45f6be3c25652ad137dcbd31eb34ffa84c3b22a7:tests/modules/profiles/test_brand_domains.py:generic-api-key:100
+
+# The worked example printed in RFC 8291 (section 5 and appendix A), which the
+# alert tests check our encryption against (D-254). Published for everyone to
+# read; never our key.
+ea38a37bf0533b27285a6cc50fd6a6b4319604d1:tests/web_push_browser.py:generic-api-key:11
+ea38a37bf0533b27285a6cc50fd6a6b4319604d1:tests/core/test_web_push.py:generic-api-key:23

@@ -192,7 +192,7 @@ The Bureau of Indian Standards' standard for online consumer reviews has applied
 | Rule | What it means for us | Status |
 |---|---|---|
 | The RBI's payment aggregator rules regulate anyone who receives and settles money for merchants | We receive and settle nothing (constraint 1), so they do not reach us. The UPI pay link (D-085) only opens the brand's own UPI app with the creator's ID filled in | Built, kept |
-| NPCI's September 2026 privacy direction: mask phone-number UPI IDs, and offer chosen names | We refuse phone-number UPI IDs outright (D-085) | Built |
+| NPCI's September 2026 privacy direction: mask phone-number UPI IDs, and offer chosen names | We refuse any UPI ID with a phone number in it, and say how to make one with a name (D-085, D-256) | Built |
 | UPI person-to-person limit: ₹1 lakh in 24 hours from one bank account | No pay link above it; the brand pays by bank transfer (D-085) | Built |
 
 ### 3.10 Contracts, and who can make them
@@ -232,6 +232,7 @@ Criminal defamation is now section 356 of the Bharatiya Nyaya Sanhita, 2023, in 
 |---|---|---|
 | TRAI's commercial-messaging regulations (TCCCPR 2018): every SMS from a business goes from a registered sender, with a template registered on DLT; variable tags required on new templates from 14 January 2026 | Login codes go by WhatsApp first (MSG91, D-058). **Any SMS fallback needs DLT registration first** | Founders (DLT), with MSG91 |
 | WhatsApp's business policy: people opt in to business messages | Login codes, the codes asked for before a risky change (D-107), and the code to a new number before it replaces the old (D-108), are requested by the person, through the same authentication template; anything else waits for E1 and its opt-in | Owed with E1 |
+| Alerts in a browser (D-254) | Sent only where the person turned them on, in that browser's own question; turned off in one tap, even while the feature is off, and at logout. Each kind that is not urgent can be muted (D-079); alerts about a deadline, a payment or the account's safety cannot, short of turning alerts off. We keep the address and keys the browser gave us, erased with the account and dated in the export. The words are encrypted for that browser, so Google, Mozilla, Apple and Microsoft, who carry them, see only that we sent a message to that browser, its size, whether it is urgent, how long to keep it, and a code that is the same for messages about the same deal and means nothing else to them. **Confirm** the notice's wording, and that these four, outside India, are named in it | Built (off) |
 
 ### 3.14 Accessibility
 

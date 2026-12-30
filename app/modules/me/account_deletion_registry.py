@@ -38,6 +38,7 @@ ERASED: frozenset[str] = frozenset(
         "auth_session",
         "agent_token",
         "device_token",
+        "push_subscription",
         "passkey",
         "passkey_challenge",
         "passkey_reset",
@@ -55,6 +56,7 @@ ERASED: frozenset[str] = frozenset(
         "brand_handover_offer",
         # notifications
         "notification",
+        "notification_delivery",
         "notification_preference",
         # safety
         "account_block",

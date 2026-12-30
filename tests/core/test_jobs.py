@@ -44,6 +44,7 @@ from app.modules.me import (
     passkey_jobs,
     phone_change_jobs,
 )
+from app.modules.notifications import delivery_jobs
 from app.modules.profiles import brand_domain_jobs
 from app.modules.profiles.domain_lookup import FakeDomainLookup
 
@@ -577,6 +578,7 @@ JOBS = [
     (account_deletion_jobs, "run_deletions", "erase_accounts", LONG_BUDGET_SECONDS),
     (anchor_jobs, "run_checkpoint", "daily_checkpoint", LONG_BUDGET_SECONDS),
     (connection_jobs, "run_refresh", "refresh_connections", LONG_BUDGET_SECONDS),
+    (delivery_jobs, "run_sending", "send_alerts", EVERY_MINUTE_BUDGET_SECONDS),
     (rate_report_jobs, "run_build", "build_rate_report", None),
     (direct_offer_jobs, "run", "hourly", None),
     (review_clock_jobs, "run", "approve_overdue_hourly", None),
@@ -610,7 +612,7 @@ def test_every_schedule_is_bounded_here():
         for schedule in module.schedules()
     }
 
-    assert len(scheduled) == 15
+    assert len(scheduled) == 16
     assert scheduled == set(JOB_IDS)
 
 
@@ -628,8 +630,9 @@ def test_each_run_is_given_its_budget(
         # Works by the real clock, so it is handed no time at all (D-244).
         assert given == [()]
         return
-    if module is proof_cleaning_jobs:
-        # The same, with its budget: a file is ready when it is ready (D-252).
+    if module in (proof_cleaning_jobs, delivery_jobs):
+        # The same, with their budget: a file is ready when it is ready (D-252),
+        # and an alert is sent when it is sent (D-254).
         [budgets] = given
     else:
         [(scheduled_at, *budgets)] = given

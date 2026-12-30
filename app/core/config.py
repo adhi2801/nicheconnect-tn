@@ -13,6 +13,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.core import web_push
+
 # Keys must carry at least 256 bits (D-008). A token_urlsafe(32) value is
 # 43 characters, so 32 characters is the floor.
 MIN_KEY_LENGTH = 32
@@ -303,6 +305,15 @@ class Settings(BaseSettings):
     # own origins (the domain or its subdomains), and each app's
     # android:apk-key-hash:<hash>. iOS apps answer with the website's origin.
     passkey_origins: str = ""
+    # Alerts in a browser (E1, D-254): our own key for push services, 32 bytes
+    # as base64url (`uv run python scripts/make_push_key.py`), and how one of
+    # them can reach us about it: an https:// page or a mailto: address. Both
+    # or neither; without them browser alerts are off. Browsers are bound to
+    # the key, so changing it turns alerts off everywhere until each visits.
+    web_push_private_key: SecretStr | None = None
+    web_push_contact: str | None = Field(
+        default=None, pattern=r"^(https://|mailto:)[^\s<>]{3,200}$"
+    )
     # Published Passports offered to search engines (item 85, D-121): the
     # feed for the website's sitemap and each Passport's structured data. Off
     # until the publish notice says search engines will show the Passport
@@ -365,6 +376,7 @@ class Settings(BaseSettings):
         "upi_notice_version",
         "traces_endpoint",
         "passkey_rp_id",
+        "web_push_contact",
         "platform_redirect_base",
         "meta_app_id",
         "google_client_id",
@@ -393,6 +405,7 @@ class Settings(BaseSettings):
         "meta_app_secret",
         "google_client_secret",
         "platform_token_key",
+        "web_push_private_key",
         mode="before",
     )
     @classmethod
@@ -599,6 +612,31 @@ class Settings(BaseSettings):
                 "number would count their spam reports against sign-in's (D-235)"
             )
         return self
+
+    @model_validator(mode="after")
+    def web_push_is_usable(self) -> Settings:
+        """Half set, or a key that is no key, fails at startup (D-254)."""
+        if (self.web_push_private_key is None) != (self.web_push_contact is None):
+            raise ValueError(
+                "WEB_PUSH_PRIVATE_KEY and WEB_PUSH_CONTACT go together: set both or neither"
+            )
+        try:
+            self.web_push_signer()
+        except ValueError:
+            # Never the reason's own text: it must not carry the key.
+            raise ValueError(
+                "WEB_PUSH_PRIVATE_KEY must be 32 bytes as base64url; "
+                "make one with scripts/make_push_key.py"
+            ) from None
+        return self
+
+    def web_push_signer(self) -> web_push.Signer | None:
+        """Our key for push services, or None while browser alerts are off."""
+        if self.web_push_private_key is None or self.web_push_contact is None:
+            return None
+        return web_push.signer(
+            self.web_push_private_key.get_secret_value(), self.web_push_contact
+        )
 
     @model_validator(mode="after")
     def traces_leave_encrypted(self) -> Settings:

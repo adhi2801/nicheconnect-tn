@@ -17,10 +17,9 @@ rules, for the same reasons (D-038):
 3. **Nothing is smoothed.** The counts travel with the figures, and below
    three completed deals the figures are withheld rather than dressed up.
 
-Only what the creator did is counted. A cancellation by the brand, a
-cancellation before any work was submitted (`withdrawn_early`, D-026), and
-the brand asking for changes are not the creator's failures and are left
-out. Barter is never scored (D-026): its outcomes are shown as their own
+Only what the creator did is counted. A cancellation by the brand, one
+recorded as `withdrawn_early` (D-026, D-255), and the brand asking for
+changes are not the creator's failures and are left out. Barter is never scored (D-026): its outcomes are shown as their own
 counts, so a free-product trial that fell through is not weighed like a
 broken paid deal, and a creator cannot hide behind barter either.
 

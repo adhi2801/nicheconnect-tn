@@ -44,6 +44,7 @@ from app.modules.auth.models.creator import HANDLE_PATTERN, Creator
 from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.models.passkey import Passkey, PasskeyChallenge, PasskeyReset
+from app.modules.auth.models.push_subscription import PushSubscription
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.auth.models.totp_factor import TotpFactor
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
@@ -56,6 +57,7 @@ from app.modules.matching.models import EMBEDDING_DIMENSIONS, CreatorEmbedding
 from app.modules.me import account_deletion_service as service
 from app.modules.me.account_deletion_registry import ERASED
 from app.modules.me.export_models import DataExport, object_key
+from app.modules.notifications.delivery_models import NotificationDelivery
 from app.modules.notifications.models import Notification
 from app.modules.notifications.preference_models import (
     URGENT_TYPES,
@@ -213,7 +215,30 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
             ),
         ]
     )
+    browser = PushSubscription(
+        account_id=account_id,
+        browser="chrome",
+        endpoint=f"https://fcm.googleapis.com/fcm/send/{secrets.token_hex(16)}",
+        public_key=secrets.token_bytes(65),
+        auth_secret=secrets.token_bytes(16),
+        session_id=uuid.uuid4(),
+        last_seen_at=now,
+    )
+    db.add(browser)
     db.flush()
+    told = db.scalars(
+        select(Notification.id).where(Notification.account_id == account_id).limit(1)
+    ).one()
+    db.add(
+        NotificationDelivery(
+            notification_id=told,
+            channel="push",
+            subscription_id=browser.id,
+            urgent=False,
+            collapse_key="digest",
+            send_at=now,
+        )
+    )
     db.add(
         AccountBlock(blocker_account_id=other.account_id, blocked_account_id=account_id)
     )
@@ -221,6 +246,7 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
         "auth_session",
         "agent_token",
         "device_token",
+        "push_subscription",
         "passkey",
         "passkey_challenge",
         "passkey_reset",
@@ -231,6 +257,7 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
         "account_attribution",
         "invite_code",
         "notification",
+        "notification_delivery",
         "notification_preference",
         "account_block",
         "data_export",
@@ -412,6 +439,13 @@ def rows_of(db: Session, table: str, who: Person) -> int:
             select(func.count(DirectOfferCode.id))
             .join(DirectOffer, DirectOffer.id == DirectOfferCode.direct_offer_id)
             .where(DirectOffer.creator_id == who.profile_id)
+        )
+    if table == "notification_delivery":
+        # Owned through its notice, whose account is the person (D-254).
+        return db.scalar(
+            select(func.count(NotificationDelivery.id))
+            .join(Notification, Notification.id == NotificationDelivery.notification_id)
+            .where(Notification.account_id == who.account_id)
         )
     columns = Base.metadata.tables[table].columns
     values = {

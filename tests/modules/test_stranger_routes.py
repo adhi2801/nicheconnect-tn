@@ -285,6 +285,16 @@ def world(
     notification_id = one(
         "SELECT id FROM notification WHERE account_id = :a LIMIT 1", a=brand.account_id
     )
+    # Written straight in: these tokens name no session, and a browser needs one.
+    browser_id = one(
+        "INSERT INTO push_subscription (account_id, browser, endpoint, public_key,"
+        " auth_secret, session_id, last_seen_at) VALUES (:a, 'chrome', :e, :k, :s,"
+        " gen_random_uuid(), now()) RETURNING id",
+        a=brand.account_id,
+        e=f"https://fcm.googleapis.com/{uuid.uuid4().hex}",
+        k=b"k" * 65,
+        s=b"s" * 16,
+    )
     device_id = client.put(
         "/api/v1/me/devices",
         json={"token": "w" * 64, "platform": "android"},
@@ -518,6 +528,7 @@ def world(
         "offer_id": offer_id,
         "notification_id": notification_id,
         "device_id": device_id,
+        "browser_id": browser_id,
         "block_id": block_id,
         "package_id": package_id,
         "report_id": report_id,

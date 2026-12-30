@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, exists, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo import proof_rules
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.deliverable_models import MemoDeliverable
+from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.exceptions import (
     ApplicationNotAccepted,
     BarterMemoHasNoFee,
@@ -588,6 +589,26 @@ def _no_proof_waiting(db: Session, memo: DealMemo, now: datetime) -> None:
         )
 
 
+def _work_counts(db: Session, memo: DealMemo, actor: str) -> bool:
+    """Whether this side's cancellation comes after work, and so counts (D-026).
+
+    A brand's does not when it could never open anything it was sent (D-255).
+    A draft is always work. A creator who sent only broken files still started,
+    and that is theirs to answer for. The memo is already locked, so nothing
+    arrives meanwhile.
+    """
+    if memo.work_started_at is None:
+        return False
+    if actor != "brand":
+        return True
+    if db.scalar(select(exists().where(ContentDraft.deal_memo_id == memo.id))):
+        return True
+    proofs = db.scalars(
+        select(DeliverableProof).where(DeliverableProof.deal_memo_id == memo.id)
+    ).all()
+    return proof_rules.any_work(proofs)
+
+
 def change_status(
     db: Session,
     memo: DealMemo,
@@ -639,7 +660,7 @@ def change_status(
         memo.cancellation_kind = cancellation_kind or (
             # Before any work was submitted a cancellation costs nothing (D-026).
             f"cancelled_by_{actor}"
-            if memo.work_started_at is not None
+            if _work_counts(db, memo, actor)
             else "withdrawn_early"
         )
 

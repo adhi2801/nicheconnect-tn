@@ -1,4 +1,5 @@
-"""When a proof can be seen, answered and left waiting, for any files (D-252)."""
+"""When a proof can be seen, answered and left waiting, for any files (D-252),
+and whether a brand was sent any work (D-255)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,7 @@ from app.modules.deal_memo.proof_rules import (
     FIX_DAYS,
     answer_deadline,
     answer_last_day,
+    any_work,
     cannot_be_opened,
     first_sent_at,
     fix_awaited_until,
@@ -98,6 +100,25 @@ def test_only_files_all_refused_with_no_link_can_never_be_opened(proof):
 
     assert cannot_be_opened(proof) == expected
     assert not (cannot_be_opened(proof) and openable_at(proof) is not None)
+
+
+@given(
+    history=st.lists(
+        st.one_of(proofs(status="revision_requested"), proofs(status="approved")),
+        max_size=4,
+    )
+)
+def test_a_brand_was_sent_work_only_if_it_could_open_or_approved_some(history):
+    """Files still being checked are not work yet, nor are refused ones (D-255)."""
+    expected = [
+        proof
+        for proof in history
+        if proof.status == "approved"
+        or proof.content_url is not None
+        or "cleaned" in {file.status for file in proof.files}
+    ]
+
+    assert any_work(history) == bool(expected)
 
 
 @given(window=windows, broken=st.integers(1, 6), days=st.integers(0, 40))

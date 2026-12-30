@@ -103,7 +103,7 @@ def read_my_upi(
         "number has none of them for the first week. "
         "Setting the ID already in effect only renews your consent. Brands see "
         "the ID only while a payment to you on their deal is open. A UPI ID "
-        "made of a phone number is refused, because brands would see the "
+        "with a phone number in it is refused, because brands would see the "
         "number. Money still goes from the brand's bank straight to yours."
     ),
     responses={

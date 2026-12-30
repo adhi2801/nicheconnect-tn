@@ -15,6 +15,9 @@ engine = create_engine(
     # (D-093).
     pool_timeout=settings.db_pool_timeout_seconds,
     pool_pre_ping=True,
+    # A failed statement's values never go into its error: they hold phone
+    # numbers and secrets, and an error is logged and reported.
+    hide_parameters=True,
     connect_args={"options": f"-c statement_timeout={settings.db_statement_timeout_ms}"},
 )
 

@@ -93,6 +93,9 @@ class FeaturesRead(BaseModel):
             "validation pack question"
         )
     )
+    browser_alerts: FeatureRead = Field(
+        description="Alerts in a browser with the site closed (D-254): on once our push key is set"
+    )
     direct_offers: FeatureRead = Field(
         description=(
             "A creator sending a memo to a brand not on the platform, accepted at "
@@ -150,6 +153,12 @@ def current(account_id: uuid.UUID | None = None) -> FeaturesRead:
             "brief_drafting",
             settings.brief_drafting_enabled and settings.anthropic_api_key is not None,
             "brief_drafting_unavailable",
+            account_id,
+        ),
+        browser_alerts=_feature(
+            "browser_alerts",
+            settings.web_push_private_key is not None,
+            "browser_alerts_unavailable",
             account_id,
         ),
         # The app refuses to start with this on while the notice wording is

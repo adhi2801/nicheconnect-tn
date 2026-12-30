@@ -154,6 +154,8 @@ locals {
     { name = "META_APP_ID", value = var.meta_app_id },
     { name = "GOOGLE_CLIENT_ID", value = var.google_client_id },
     { name = "CONNECT_NOTICE_VERSION", value = var.connect_notice_version },
+    # Alerts in a browser (D-254): off while empty.
+    { name = "WEB_PUSH_CONTACT", value = var.web_push_contact },
     { name = "APP_RELEASE", value = var.image_tag },
     # The app's login may not create schemas; the release step makes DBOS's
     # as the owner (item 97, app/db/prepare.py).
@@ -164,7 +166,7 @@ locals {
 
   secrets = concat(
     [
-      for key in ["DATABASE_URL", "REDIS_URL", "RATE_LIMIT_STORAGE_URI", "SECRET_KEY", "OTP_HASH_KEY", "SECOND_FACTOR_KEY", "PLATFORM_TOKEN_KEY"] :
+      for key in ["DATABASE_URL", "REDIS_URL", "RATE_LIMIT_STORAGE_URI", "SECRET_KEY", "OTP_HASH_KEY", "SECOND_FACTOR_KEY", "PLATFORM_TOKEN_KEY", "WEB_PUSH_PRIVATE_KEY"] :
       { name = key, valueFrom = "${aws_secretsmanager_secret.app.arn}:${key}::" }
     ],
     [{ name = "CLIENT_IP_KEYS", valueFrom = aws_secretsmanager_secret.client_ip.arn }],

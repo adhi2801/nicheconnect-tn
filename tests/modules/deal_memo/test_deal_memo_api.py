@@ -695,15 +695,27 @@ def test_each_memo_move_has_its_own_thirty_a_minute(client, db, clock):
 def test_cancelling_after_work_started_counts(client, db, clock):
     brand, creator = brand_user(db, clock), creator_user(db, clock)
     memo = sent_memo(client, brand, accepted_application(client, brand, creator))
-    client.post(f"{MEMOS_URL}/{memo['id']}/accept", headers=creator.headers)
-    # Proof upload does not exist yet; set the marker the way it will be set.
-    stored = db.get(DealMemo, memo["id"])
-    stored.work_started_at = clock.now
-    db.flush()
-
-    cancelled = client.post(
-        f"{MEMOS_URL}/{memo['id']}/cancel", headers=brand.headers
+    memo_url = f"{MEMOS_URL}/{memo['id']}"
+    client.post(f"{memo_url}/accept", headers=creator.headers)
+    # Real work, a link the brand could open (D-255), and a fix it asked for
+    # and then waited its seven days for (D-252).
+    proof = client.post(
+        f"{memo_url}/proof",
+        json={
+            "content_url": "https://www.instagram.com/reel/abc123/",
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
+        headers=creator.headers,
     ).json()
+    client.post(
+        f"{memo_url}/proof/{proof['id']}/request-revision",
+        json={"note": "Please add the paid-partnership label to the reel."},
+        headers=brand.headers,
+    )
+    clock.advance(timedelta(days=8))
+
+    cancelled = client.post(f"{memo_url}/cancel", headers=brand.headers).json()
 
     assert cancelled["cancellation_kind"] == "cancelled_by_brand"
 

@@ -55,7 +55,16 @@ EMAIL_OR_UPI = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*")
 PHONE = re.compile(r"(?<![\w-])(?:\+?91[\s.-]?|0)?[6-9](?:[\s.-]?\d){9}(?![\w-])")
 # Bank account numbers, payment references, phone numbers in other formats.
 LONG_NUMBER = re.compile(r"(?<![\w-])\d{9,}(?![\w-])")
-REDACTIONS = ((EMAIL_OR_UPI, "[email]"), (PHONE, "[phone]"), (LONG_NUMBER, "[number]"))
+# Postgres quotes the row it refused, whatever it holds: a push address, a
+# note. Which rule was broken is on the line before, and stays. Up to the last
+# statement quoted, since the row can hold what looks like one.
+REFUSED_ROW = re.compile(r"DETAIL:(?:.*(?=\n\[SQL: )|.*)", re.DOTALL)
+REDACTIONS = (
+    (REFUSED_ROW, "DETAIL: [hidden]"),
+    (EMAIL_OR_UPI, "[email]"),
+    (PHONE, "[phone]"),
+    (LONG_NUMBER, "[number]"),
+)
 
 # Header and field names whose values are dropped wherever they appear, on
 # top of Sentry's own list (authorization, cookie, token, password, ...).

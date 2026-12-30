@@ -151,7 +151,8 @@ def submit_proof(
             ),
         },
     )
-    # The line between a cancellation that counts and one that does not (D-026).
+    # The line between a cancellation that counts and one that does not (D-026,
+    # and D-255 for a brand sent only what it could not open).
     if memo.work_started_at is None:
         memo.work_started_at = now
         memo.updated_at = now

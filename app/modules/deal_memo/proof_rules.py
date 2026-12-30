@@ -59,6 +59,20 @@ def _is_work(proof: DeliverableProof) -> bool:
     return proof.status == "approved" or not cannot_be_opened(proof)
 
 
+def any_work(history: Sequence[DeliverableProof]) -> bool:
+    """Whether the brand could ever open something it was sent, or approved it.
+
+    Files we have not finished checking are not work yet: the brand never saw
+    them, and a check of ours that is slow or down must not mark it (D-255).
+    """
+    return any(
+        proof.status == "approved"
+        or proof.content_url is not None
+        or any(file.status == "cleaned" for file in proof.files)
+        for proof in history
+    )
+
+
 def _seen(history: Sequence[DeliverableProof]) -> list[DeliverableProof]:
     """The submissions that count towards the clock and the last request.
 
