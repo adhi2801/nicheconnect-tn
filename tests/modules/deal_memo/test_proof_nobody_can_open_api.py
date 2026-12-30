@@ -11,6 +11,7 @@ from app.core import storage
 from app.core.clock import IST
 from app.modules.deal_memo import proof_cleaning_service as cleaning
 from app.modules.deal_memo import review_clock_jobs
+from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.response_times import WORK_REVIEWED, waits
 from tests.deal_flow import (
@@ -392,3 +393,123 @@ def test_the_creator_may_leave_while_a_fix_is_awaited(client, db, clock, deal):
     ask(client, brand, memo_id, proof["id"])
 
     assert cancel(client, creator, memo_id, "withdraw").status_code == 200
+
+
+# --- how the cancellation is recorded (D-255) -----------------------------------------
+
+
+def ended_as(client, user, memo_id, move="cancel") -> str:
+    ended = cancel(client, user, memo_id, move)
+    assert ended.status_code == 200, ended.text
+    return ended.json()["cancellation_kind"]
+
+
+def test_a_brand_sent_only_broken_files_leaves_early(client, db, clock, deal):
+    brand, creator, memo_id = deal
+    for _ in range(2):
+        submitted(client, clock, creator, memo_id, BROKEN, BROKEN_TOO)
+        clean(db, clock)
+        clock.advance(timedelta(minutes=1))
+    clock.advance(timedelta(days=8))
+
+    assert ended_as(client, brand, memo_id) == "withdrawn_early"
+    last = db.scalars(
+        select(DealRecordEntry)
+        .where(DealRecordEntry.deal_memo_id == memo_id)
+        .order_by(DealRecordEntry.sequence.desc())
+    ).first()
+    assert last.facts == {"cancellation_kind": "withdrawn_early"}
+
+
+def test_work_the_brand_approved_counts_whatever_the_check_then_found(
+    client, db, clock, deal
+):
+    """It judged it, and owes the money."""
+    brand, creator, memo_id = deal
+    submitted(client, clock, creator, memo_id, BROKEN)
+    proof_id = latest(client, brand, memo_id)["id"]
+    approved = client.post(
+        f"{MEMOS_URL}/{memo_id}/proof/{proof_id}/approve", headers=brand.headers
+    )
+    assert approved.status_code == 200, approved.text
+    clean(db, clock)
+
+    assert ended_as(client, brand, memo_id) == "cancelled_by_brand"
+
+
+@pytest.mark.parametrize(
+    ("sent", "checked", "kind"),
+    [
+        (BROKEN, True, "withdrawn_early"),
+        # Our check never finished: the brand saw nothing, and our delay is
+        # not its record.
+        (BROKEN, False, "withdrawn_early"),
+        ("photo", False, "withdrawn_early"),
+        ("photo", True, "cancelled_by_brand"),
+    ],
+    ids=["broken", "broken, unchecked", "good, unchecked", "good"],
+)
+def test_asking_for_a_fix_before_the_check_decides_nothing(
+    client, db, clock, deal, sent, checked, kind
+):
+    brand, creator, memo_id = deal
+    file = (photo(), "image/jpeg") if sent == "photo" else sent
+    submitted(client, clock, creator, memo_id, file)
+    proof_id = latest(client, brand, memo_id)["id"]
+    assert ask(client, brand, memo_id, proof_id).status_code == 200
+    if checked:
+        clean(db, clock)
+    clock.advance(timedelta(days=8))
+
+    assert ended_as(client, brand, memo_id) == kind
+
+
+def test_the_creator_who_sent_only_broken_files_did_start(client, db, clock, deal):
+    _, creator, memo_id = deal
+    submitted(client, clock, creator, memo_id, BROKEN)
+    clean(db, clock)
+
+    assert ended_as(client, creator, memo_id, "withdraw") == "cancelled_by_creator"
+
+
+@pytest.mark.parametrize("first", ["broken", "real"])
+def test_one_piece_of_real_work_is_enough_to_count(client, db, clock, deal, first):
+    """Whichever came first, a broken file never hides the work beside it."""
+    brand, creator, memo_id = deal
+
+    def broken():
+        submitted(client, clock, creator, memo_id, BROKEN)
+        clean(db, clock)
+        clock.advance(timedelta(minutes=1))
+
+    def real():
+        assert submit(client, creator, memo_id).status_code == 201
+        proof_id = latest(client, brand, memo_id)["id"]
+        assert ask(client, brand, memo_id, proof_id).status_code == 200
+        clock.advance(timedelta(minutes=1))
+
+    for step in (broken, real) if first == "broken" else (real, broken):
+        step()
+    clock.advance(timedelta(days=8))
+
+    assert ended_as(client, brand, memo_id) == "cancelled_by_brand"
+
+
+def test_a_draft_is_work_whatever_the_proof_was(client, db, clock, deal):
+    brand, creator, memo_id = deal
+    submitted(client, clock, creator, memo_id, BROKEN)
+    clean(db, clock)
+    db.add(
+        ContentDraft(
+            deal_memo_id=memo_id,
+            round=1,
+            status="submitted",
+            body="A script",
+            created_at=clock.now,
+            updated_at=clock.now,
+        )
+    )
+    db.commit()
+    clock.advance(timedelta(days=8))
+
+    assert ended_as(client, brand, memo_id) == "cancelled_by_brand"

@@ -25,7 +25,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, SessionTransaction, object_session
 
-from app.modules.auth import agent_tokens, code_budget, known_device, phone_changes, sides
+from app.modules.auth import (
+    agent_tokens,
+    code_budget,
+    known_device,
+    phone_changes,
+    push_service,
+    sides,
+)
 from app.modules.auth import attribution_service as attribution
 from app.modules.auth import device_service as devices
 from app.modules.auth.attribution_service import Arrival
@@ -647,6 +654,7 @@ def end_sessions(
         "CursorResult[Any]", db.execute(statement.values(revoked_at=now, updated_at=now))
     )
     devices.forget_session(db, account_id, family_id)
+    push_service.forget_session(db, account_id, family_id)
     return result.rowcount
 
 

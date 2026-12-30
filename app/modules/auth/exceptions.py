@@ -93,6 +93,26 @@ class DeviceNotFound(DomainError):
     title = "That device is not registered to you"
 
 
+# Alerts in a browser (E1, D-254).
+class BrowserAlertsUnavailable(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "browser_alerts_unavailable"
+    title = "Browser alerts are not switched on yet"
+
+
+class BrowserNotSupported(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "browser_not_supported"
+    title = "Alerts do not work in this browser"
+
+
+class BrowserNotFound(DomainError):
+    # Also someone else's browser: 404, never 403 (security.md section 2).
+    status_code = HTTPStatus.NOT_FOUND
+    code = "browser_not_found"
+    title = "Alerts are not on in that browser of yours"
+
+
 # The second check before a risky change (item 82). 401 with RFC 9470's
 # error code, so a client knows to ask for a code rather than to log in
 # again; it branches on `code`, as for every error.

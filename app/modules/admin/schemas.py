@@ -236,6 +236,19 @@ class PeriodNumbersRead(BaseModel):
         )
     )
     paid_on_time_share: float | None
+    urgent_alerts_sent: int = Field(
+        description=(
+            "Urgent notices sent outside the app, each counted once, tests left "
+            "out. The whole platform's, whatever the city"
+        )
+    )
+    urgent_alerts_opened_within_an_hour: int = Field(
+        description=(
+            "Of those, read in the app within an hour. In the last hour of a "
+            "period still running, some have not had their hour yet"
+        )
+    )
+    urgent_alerts_opened_share: float | None
 
 
 class FounderNumbersRead(BaseModel):

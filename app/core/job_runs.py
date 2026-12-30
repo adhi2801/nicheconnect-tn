@@ -32,6 +32,7 @@ more work"):
    | proof reading (45 s) | S3 read 30 s, Claude 150 s | 225 s |
    | brief drafting (45 s) | Claude 150 s | 195 s |
    | data exports (45 s) | one S3 destroy or write, 30 s | 75 s |
+   | alerts (45 s) | one push service, 15 s | 60 s |
    | brand domain checks (45 s) | TXT at two resolvers 2 x 15 s, RDAP's file and the registry 2 x 15 s | 105 s |
    | account deletions (10 min) | S3 destroy 30 s for each export file the account still has | 600 s + 30 s a file |
    | daily checkpoint stamps (10 min) | two timestamp authorities, 2 x 15 s | 630 s |
@@ -87,7 +88,7 @@ KEEPALIVE_COUNT = 3
 
 # Its own connections, one per run while it lasts, never pooled: the lock is
 # held for the whole run, and the API's pool is kept for requests (D-093).
-# At most one per schedule holds a lock at a time, 15 across every
+# At most one per schedule holds a lock at a time, 16 across every
 # container; a run that finds its schedule taken has one only for the try
 # (docs/ARCHITECTURE_SCALE.md S9). A session's advisory lock needs the
 # session itself, so behind a pooler in transaction mode (item 113) these

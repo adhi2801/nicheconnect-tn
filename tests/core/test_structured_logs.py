@@ -8,6 +8,7 @@ import json
 import logging
 import sys
 
+import httpx2
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -145,3 +146,17 @@ def test_text_mode_changes_nothing(clean_logging):
     configure_logging("text")
 
     assert logging.getLogger().handlers == before
+
+
+@pytest.mark.parametrize("log_format", ["json", "text"])
+def test_the_addresses_we_call_are_never_logged(clean_logging, caplog, log_format):
+    """Our HTTP client logs each request's whole address, and a browser's push
+    address is a secret (the review of D-254)."""
+    configure_logging(log_format)
+    logging.getLogger().setLevel(logging.DEBUG)
+    logging.getLogger().addHandler(caplog.handler)
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(201)))
+
+    client.post("https://fcm.googleapis.com/fcm/send/the-secret-part")
+
+    assert "the-secret-part" not in caplog.text

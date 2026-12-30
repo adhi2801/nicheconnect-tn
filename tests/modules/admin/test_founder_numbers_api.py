@@ -9,11 +9,14 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import delete
 
 from app.modules.admin.numbers_router import NUMBERS_LIMIT
 from app.modules.campaigns.models import Application
 from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
+from app.modules.notifications.delivery_models import NotificationDelivery
+from app.modules.notifications.models import Notification
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import User, brand_user, creator_user
 from tests.factories import build_brand, build_campaign, build_creator, create_account
@@ -312,6 +315,55 @@ def test_the_fill_rate_counts_only_campaigns_old_enough_to_judge(client, admin, 
     assert current["campaigns_old_enough_to_judge"] == 6
     assert current["campaigns_filled_within_14_days"] == 3
     assert current["campaign_fill_rate"] == pytest.approx(0.5)
+
+
+def told(db, sent: datetime, opened: datetime | None = None, **fields) -> None:
+    """A notice sent to a browser, and again to a second one ten minutes on."""
+    account_id = create_account(db, "creator").id
+    kind = fields.pop("kind", "payment_not_received")
+    notice = Notification(
+        account_id=account_id, notification_type=kind, created_at=sent, read_at=opened
+    )
+    db.add(notice)
+    db.flush()
+    for later in (timedelta(0), timedelta(minutes=10)):
+        at = sent + later
+        row = {
+            "notification_id": notice.id,
+            "channel": "push",
+            "state": "sent",
+            "urgent": True,
+            "collapse_key": "digest",
+            "send_at": at,
+            "sent_at": at,
+            "updated_at": at,
+            **fields,
+        }
+        db.add(NotificationDelivery(**row))
+    db.commit()
+
+
+def test_urgent_alerts_opened_within_an_hour(client, db, admin, city):
+    db.execute(delete(NotificationDelivery))
+    hour = timedelta(hours=1)
+    sent = at(28)
+    told(db, sent, sent + hour)
+    told(db, sent, sent + hour + timedelta(seconds=1))
+    told(db, sent, None)
+    told(db, sent, sent, kind="alert_test")
+    told(db, sent, sent, urgent=False)
+    told(db, sent, sent, state="failed", reason="refused", sent_at=None)
+    told(db, sent - timedelta(days=30), sent - timedelta(days=30))
+
+    current = numbers(client, admin, city)["current"]
+    assert current["urgent_alerts_sent"] == 3
+    assert current["urgent_alerts_opened_within_an_hour"] == 1
+    assert current["urgent_alerts_opened_share"] is None  # three say nothing
+
+    told(db, sent, sent)
+    told(db, sent, sent)
+    current = numbers(client, admin, city)["current"]
+    assert current["urgent_alerts_opened_share"] == 3 / 5
 
 
 def test_four_campaigns_are_not_enough_to_give_a_rate(client, admin, world):

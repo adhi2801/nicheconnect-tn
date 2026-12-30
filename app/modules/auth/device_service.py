@@ -61,7 +61,7 @@ def register(
     Raises InvalidToken for that.
     """
     db.execute(select(Account.id).where(Account.id == account_id).with_for_update())
-    if session_id is not None and not _session_live(db, account_id, session_id):
+    if session_id is not None and not session_live(db, account_id, session_id):
         db.rollback()
         raise InvalidToken()
     device = db.scalars(
@@ -95,7 +95,7 @@ def register(
     return device
 
 
-def _session_live(db: Session, account_id: uuid.UUID, session_id: uuid.UUID) -> bool:
+def session_live(db: Session, account_id: uuid.UUID, session_id: uuid.UUID) -> bool:
     """Whether the session has a row not yet revoked, as every request checks."""
     found = db.scalar(
         select(AuthSession.id)

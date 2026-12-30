@@ -92,6 +92,8 @@ URGENT_TYPES: tuple[str, ...] = (
     "brand_changed_hands",
     "brand_offer_received",
     "brand_offer_declined",
+    # Asked for this minute, to see whether it comes (D-254).
+    "alert_test",
 )
 MUTABLE_TYPES: tuple[str, ...] = tuple(
     kind for kind in NOTIFICATION_TYPES if kind not in URGENT_TYPES

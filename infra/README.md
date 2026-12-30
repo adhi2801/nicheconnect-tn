@@ -138,6 +138,10 @@ validation pack supplies the notice creators read before giving their UPI ID.
 Then apply again with `-var "upi_notice_version=<its version>"`. Withdrawing
 a UPI ID works whatever this is set to.
 
+**Browser alerts (D-254)** need nothing pasted in: the key is generated. Apply
+with `-var "web_push_contact=https://<our site>/contact"` (or a `mailto:`
+address) and they are on; without it they are off.
+
 **Later, not part of going live: connected Instagram and YouTube accounts
 (D-134).** Off until Meta App Review and Google's verification approve the
 apps, and the validation pack supplies the notice creators read before

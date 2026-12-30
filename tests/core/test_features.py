@@ -39,6 +39,7 @@ def test_it_needs_no_login_and_is_cached_for_five_minutes(client):
         "passport_indexing",
         "results_from_proof",
         "brief_drafting",
+        "browser_alerts",
         "direct_offers",
     }
 

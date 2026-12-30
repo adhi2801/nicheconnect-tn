@@ -32,11 +32,12 @@ def secrets_given_to_tasks() -> set[str]:
 
 
 def generated_passwords() -> set[str]:
-    """Every random_password OpenTofu makes, by its resource name."""
+    """Every secret OpenTofu makes, by its resource: `random_password.cache`."""
     names: set[str] = set()
     for path in INFRA.glob("*.tf"):
         text = path.read_text(encoding="utf-8")
-        names.update(re.findall(r'resource "random_password" "([a-z_]+)"', text))
+        found = re.findall(r'resource "(random_(?:password|bytes))" "([a-z_]+)"', text)
+        names.update(f"{kind}.{name}" for kind, name in found)
     return names
 
 
@@ -54,7 +55,11 @@ def test_the_sources_are_read():
     assert {"DATABASE_URL", "REDIS_URL", "SECRET_KEY", "MSG91_AUTH_KEY"} <= (
         secrets_given_to_tasks()
     )
-    assert {"secret_key", "otp_hash_key", "database", "cache"} <= generated_passwords()
+    assert {
+        "random_password.secret_key",
+        "random_password.cache",
+        "random_bytes.web_push_key",
+    } <= generated_passwords()
     assert {"SECRET_KEY", "OTP_HASH_KEY", "ANTHROPIC_API_KEY"} <= secret_settings()
 
 
@@ -77,7 +82,7 @@ def test_every_generated_password_is_rotated_through_opentofu():
     missing = sorted(
         name
         for name in generated_passwords()
-        if f"-replace=module.app.random_password.{name}`" not in section
+        if f"-replace=module.app.{name}`" not in section
     )
 
     assert missing == [], f"No `tofu apply -replace` step for: {missing}"

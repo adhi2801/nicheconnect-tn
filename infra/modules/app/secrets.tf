@@ -25,6 +25,13 @@ resource "random_password" "platform_token_key" {
   special = false
 }
 
+# Our own key for browser alerts (D-254): 32 bytes, which the app reads as a
+# P-256 private key. Browsers are bound to it, so replacing it turns alerts off
+# in every browser until each visits again.
+resource "random_bytes" "web_push_key" {
+  length = 32
+}
+
 # Signs a person's address from the website's server to the API (D-231), so
 # the API's per-address limits count the person, not the website. In a secret
 # of its own: AWS grants a whole secret, never one key inside it, so the
@@ -79,6 +86,8 @@ resource "aws_secretsmanager_secret_version" "app" {
     OTP_HASH_KEY           = random_password.otp_hash_key.result
     SECOND_FACTOR_KEY      = random_password.second_factor_key.result
     PLATFORM_TOKEN_KEY     = random_password.platform_token_key.result
+    # As base64url. Empty, so off, until there is a contact to go with it.
+    WEB_PUSH_PRIVATE_KEY = var.web_push_contact == "" ? "" : replace(replace(replace(random_bytes.web_push_key.base64, "+", "-"), "/", "_"), "=", "")
   })
 }
 

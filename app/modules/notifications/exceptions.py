@@ -20,3 +20,9 @@ class UrgentTypeNotMutable(DomainError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     code = "urgent_type_not_mutable"
     title = "Some of these cannot be muted"
+
+
+class NoAlertsToTest(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "no_alerts_to_test"
+    title = "Turn alerts on in a browser first"

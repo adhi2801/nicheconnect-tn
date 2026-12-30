@@ -46,12 +46,15 @@ from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import DIRECT_CAMPAIGN_TYPE, Application, Campaign
 from app.modules.deal_memo.models import DealMemo
+from app.modules.notifications.delivery_models import NotificationDelivery
+from app.modules.notifications.models import Notification
 from app.modules.payment_status.late_confirmation import confirmed_long_after_denial
 from app.modules.payment_status.models import PaymentStatus
 
 MIN_SAMPLE = 5
 FILL_WINDOW = timedelta(days=14)
 MAX_DAYS = 90
+OPENED_SOON = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,9 @@ class PeriodNumbers:
     payments_confirmed: int
     paid_on_time: int
     paid_on_time_share: float | None
+    urgent_alerts_sent: int
+    urgent_alerts_opened_within_an_hour: int
+    urgent_alerts_opened_share: float | None
 
 
 @dataclass(frozen=True)
@@ -144,6 +150,39 @@ def _deals(start: datetime, end: datetime, city: str | None) -> Select[int, int,
         .join(Campaign, Campaign.id == Application.campaign_id)
         .where(_in(DealMemo.accepted_at, start, end), _campaign_in_city(city))
     )
+
+
+def _urgent_alerts(db: Session, start: datetime, end: datetime) -> tuple[int, int]:
+    """Urgent notices sent outside the app in the period, and how many were
+    opened within an hour of the first alert (D-254).
+
+    A notice counts once however many browsers it went to. A test someone sent
+    themself is not one: it would only flatter the share.
+    """
+    first_sent = (
+        select(
+            NotificationDelivery.notification_id,
+            func.min(NotificationDelivery.sent_at).label("at"),
+        )
+        # `updated_at` is when it was sent, and has the index.
+        .where(
+            NotificationDelivery.state == "sent",
+            NotificationDelivery.urgent,
+            _in(NotificationDelivery.updated_at, start, end),
+        )
+        .group_by(NotificationDelivery.notification_id)
+        .subquery()
+    )
+    sent, opened = db.execute(
+        select(
+            func.count(),
+            func.count().filter(Notification.read_at <= first_sent.c.at + OPENED_SOON),
+        )
+        .select_from(first_sent)
+        .join(Notification, Notification.id == first_sent.c.notification_id)
+        .where(Notification.notification_type != "alert_test")
+    ).one()
+    return sent, opened
 
 
 def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNumbers:
@@ -258,6 +297,7 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
         )
     )
 
+    alerts, alerts_opened = _urgent_alerts(db, start, end)
     sent, accepted, invited = applications
     confirmed, on_time = paid
     return PeriodNumbers(
@@ -285,6 +325,9 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
         payments_confirmed=confirmed,
         paid_on_time=on_time,
         paid_on_time_share=_share(on_time, confirmed),
+        urgent_alerts_sent=alerts,
+        urgent_alerts_opened_within_an_hour=alerts_opened,
+        urgent_alerts_opened_share=_share(alerts_opened, alerts),
     )
 
 

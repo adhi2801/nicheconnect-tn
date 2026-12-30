@@ -83,6 +83,7 @@ NotificationType = Literal[
     "brand_changed_hands",
     "brand_offer_received",
     "brand_offer_declined",
+    "alert_test",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)

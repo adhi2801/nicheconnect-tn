@@ -76,6 +76,11 @@ variable "upi_notice_version" {
   default = ""
 }
 
+variable "web_push_contact" {
+  type    = string
+  default = ""
+}
+
 variable "platform_connections_enabled" {
   type    = bool
   default = false
@@ -126,6 +131,7 @@ module "app" {
   rate_report_agreed_fees      = var.rate_report_agreed_fees
   sentry_dsn                   = var.sentry_dsn
   upi_notice_version           = var.upi_notice_version
+  web_push_contact             = var.web_push_contact
   platform_connections_enabled = var.platform_connections_enabled
   platform_redirect_base       = var.platform_redirect_base
   meta_app_id                  = var.meta_app_id

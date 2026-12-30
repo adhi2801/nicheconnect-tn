@@ -49,6 +49,7 @@ from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.models.passkey import Passkey, PasskeyChallenge, PasskeyReset
+from app.modules.auth.models.push_subscription import PushSubscription
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.auth.models.totp_factor import TotpFactor
 
@@ -98,6 +99,7 @@ def erase_for_account(db: Session, account: Account) -> None:
     """
     account_id = account.id
     db.execute(delete(DeviceToken).where(DeviceToken.account_id == account_id))
+    db.execute(delete(PushSubscription).where(PushSubscription.account_id == account_id))
     db.execute(delete(AuthSession).where(AuthSession.account_id == account_id))
     db.execute(delete(AgentToken).where(AgentToken.account_id == account_id))
     db.execute(delete(PasskeyChallenge).where(PasskeyChallenge.account_id == account_id))

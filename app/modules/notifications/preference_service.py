@@ -88,6 +88,19 @@ def get(db: Session, account_id: uuid.UUID) -> Preferences:
     return DEFAULTS if row is None else _from_row(row)
 
 
+def get_many(db: Session, account_ids: set[uuid.UUID]) -> dict[uuid.UUID, Preferences]:
+    """Each account's preferences, saved or the defaults, in one query."""
+    saved = {
+        row.account_id: _from_row(row)
+        for row in db.scalars(
+            select(NotificationPreference).where(
+                NotificationPreference.account_id.in_(account_ids)
+            )
+        )
+    }
+    return {account_id: saved.get(account_id, DEFAULTS) for account_id in account_ids}
+
+
 def save(
     db: Session,
     account_id: uuid.UUID,
@@ -173,6 +186,20 @@ def decide(prefs: Preferences, notification_type: str, now: datetime) -> Deliver
     if prefs.quiet_until is not None and in_quiet_hours(prefs, now):
         return Delivery(HELD, _next(now, prefs.quiet_until))
     return Delivery(NOW)
+
+
+def quiet_until(prefs: Preferences, now: datetime) -> datetime | None:
+    """When their quiet hours end, if it is quiet now; None if it is not."""
+    if prefs.quiet_until is None or not in_quiet_hours(prefs, now):
+        return None
+    return _next(now, prefs.quiet_until)
+
+
+def digest_is_late(prefs: Preferences, now: datetime) -> bool:
+    """Whether it is quiet now, but not at the hour they chose for the digest:
+    one that failed or was put off never rings at an hour they did not ask for."""
+    chosen = _next(now, time(prefs.digest_hour))
+    return in_quiet_hours(prefs, now) and not in_quiet_hours(prefs, chosen)
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:

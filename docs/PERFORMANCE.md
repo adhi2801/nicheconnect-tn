@@ -949,4 +949,28 @@ When silence approves a proof, and whether a brand may ask for another fix, are 
 | `POST /deal-memos/{id}/proof/{id}/request-revision` | 95.4 | 127.1 | 500 |
 | `POST /deal-memos/{id}/cancel`, refused | 48.0 | 65.4 | 500 |
 
+A brand's cancellation that goes through reads every proof once more, to say whether any work could be opened (D-255). Measured the same way, 50 cancellations each:
+
+| `POST /deal-memos/{id}/cancel`, done | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| Nothing sent yet | 63.8 | 89.1 | 500 |
+| 1 proof | 69.1 | 92.1 | 500 |
+| 80 proofs | 77.8 | 141.1 | 500 |
+
 Not measured: a brand with hundreds of proofs waiting at once, and the job that sends a broken proof back, which no person waits on.
+
+## Alerts in a browser (D-254, 30 December 2026)
+
+On a database of 5,000 people with alerts on and 100,000 notices. Timed in-process through the test client on a laptop with other work running, 60 requests each, by a person with 10 browsers; the script was scratch, not kept. The p95 is the slower of two runs, except turning off, timed once.
+
+| Request | p95 ms | Budget ms |
+|---|---|---|
+| `GET /me/alert-browsers`, 10 browsers | 20.2 | 300 |
+| `GET /me/alerts/reach` | 23.0 | 300 |
+| `PUT /me/alert-browsers` | 44.4 | 500 |
+| `POST /me/alerts/test`, to 10 browsers | 26.5 | 500 |
+| `DELETE /me/alert-browsers/{id}` | 19.8 | 500 |
+
+The job, which nobody waits on: 24 ms to find nothing new, 792 ms to plan 1,000 alerts, and 19.7 s to encrypt, sign, send and record 1,000 of them to a stand-in that answers at once.
+
+Not measured: a real push service's own time, which is added to each alert, and the job with many alerts waiting for a service that is slow or down.

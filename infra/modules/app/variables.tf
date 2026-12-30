@@ -193,6 +193,16 @@ variable "upi_notice_version" {
   }
 }
 
+variable "web_push_contact" {
+  type        = string
+  default     = ""
+  description = "Switches browser alerts on (D-254): how a push service can reach us, an https:// page of ours or a mailto: address. Empty means off."
+  validation {
+    condition     = var.web_push_contact == "" || can(regex("^(https://|mailto:)[^\\s<>]{3,200}$", var.web_push_contact))
+    error_message = "web_push_contact must be empty, an https:// page or a mailto: address."
+  }
+}
+
 variable "platform_connections_enabled" {
   type        = bool
   default     = false
