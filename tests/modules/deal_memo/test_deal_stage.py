@@ -250,6 +250,17 @@ def test_a_deal_whose_money_never_came_holds_the_brand_and_not_the_creator(statu
     assert _holds(found, creator=True) is False
 
 
+def test_money_said_to_be_sent_that_never_came_waits_on_the_brand():
+    """D-249: the creator has answered, so the next move is the brand's."""
+    sent = payment(marked=True)
+    never_came = payment(marked=True)
+    never_came.not_received_at = never_came.marked_paid_at
+    work = [proof("approved")]
+
+    assert stage_of(memo(), work, sent, NOW).waiting_on == "creator"
+    assert stage_of(memo(), work, never_came, NOW).waiting_on == "brand"
+
+
 def test_a_submitted_draft_waits_on_the_brand_and_an_approved_one_moves_the_deal_on():
     reviewed = memo(content_due_on=DUE, draft_review=True)
 
