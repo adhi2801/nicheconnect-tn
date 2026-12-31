@@ -298,12 +298,19 @@ def test_our_copy_of_a_follower_count_never_appears(client, db):
     """D-042: anyone can read the real number at the source; we do not
     republish the creator's claim under our name."""
     creator = make_creator(db, handle="priya.eats", rate_card_public_at=FIXED_NOW)
-    add_channel(db, creator, followers=48_213, average_views=9_731)
+    # Too long to turn up by chance in an id or the time of day.
+    add_channel(db, creator, followers=1_948_213_731, average_views=1_739_731_482)
     add_package(db, creator)
 
     text = client.get(f"{URL}/priya.eats").text
 
-    for forbidden in ("48213", "9731", "followers", "average_views", "figures_as_of"):
+    for forbidden in (
+        "1948213731",
+        "1739731482",
+        "followers",
+        "average_views",
+        "figures_as_of",
+    ):
         assert forbidden not in text
 
 

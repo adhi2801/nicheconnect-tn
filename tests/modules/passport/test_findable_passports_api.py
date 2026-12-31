@@ -172,9 +172,17 @@ def test_a_passport_carries_profile_page_markup_of_published_fields_only(
 
     data = client.get(f"{PASSPORT_URL}/{shown.handle}").json()["structured_data"]
 
-    assert data["@context"] == "https://schema.org"
-    assert data["@type"] == "ProfilePage"
     person = data["mainEntity"]
+    # Compared whole, so any other field fails. Looking for a figure in the
+    # text failed by chance, when the time of day held the same digits.
+    assert data == {
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        "dateCreated": shown.created_at.isoformat(),
+        "dateModified": data["dateModified"],
+        "mainEntity": person,
+    }
+    assert datetime.fromisoformat(data["dateModified"]) >= shown.created_at
     assert person == {
         "@type": "Person",
         "name": shown.display_name,
@@ -187,8 +195,6 @@ def test_a_passport_carries_profile_page_markup_of_published_fields_only(
         f"https://instagram.com/{shown.handle}",
         f"https://youtube.com/{shown.handle}",
     }
-    text = str(data)
-    assert "48213" not in text and "9731" not in text
 
 
 def test_a_passport_without_a_bio_or_channels_leaves_them_out(client, db, indexing):
