@@ -4,6 +4,7 @@ and whether a brand was sent any work (D-255)."""
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -119,6 +120,31 @@ def test_a_brand_was_sent_work_only_if_it_could_open_or_approved_some(history):
     ]
 
     assert any_work(history) == bool(expected)
+
+
+@pytest.mark.parametrize(
+    ("status", "link", "files", "expected"),
+    [
+        ("revision_requested", None, ["cleaned"], True),
+        ("revision_requested", None, ["rejected", "cleaned"], True),
+        ("approved", None, ["rejected"], True),
+        ("revision_requested", "https://www.instagram.com/reel/a/", [], True),
+        ("revision_requested", None, ["attached"], False),
+        ("revision_requested", None, ["rejected"], False),
+    ],
+)
+def test_each_thing_that_counts_as_work_counts_on_its_own(status, link, files, expected):
+    """One reason at a time: generated proofs rarely have only one (D-255)."""
+    sent = DeliverableProof(
+        id=uuid.uuid4(),
+        status=status,
+        created_at=START,
+        updated_at=START,
+        content_url=link,
+        files=[ProofFile(status=kind) for kind in files],
+    )
+
+    assert any_work([sent]) is expected
 
 
 @given(window=windows, broken=st.integers(1, 6), days=st.integers(0, 40))
