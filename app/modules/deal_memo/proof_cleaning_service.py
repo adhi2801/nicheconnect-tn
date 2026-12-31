@@ -18,8 +18,13 @@ What is checked, in order, and why:
 Then the image is turned the right way up (phones store rotation as
 metadata, which is about to be removed), scaled to at most 4096 pixels on
 its longest side (more than any screen shows; less memory, less storage),
-and saved with no metadata except its colour profile, which is not personal
-and keeps colours right.
+and saved with nothing of its own but its pixels: words can still be hidden in
+the pixels themselves, which no copy that keeps the picture can stop. A colour profile has room
+for words, so a phone's wide colours are kept with a profile of ours instead
+(`display_p3`). See-through parts are laid on white, or on grey when
+all there is to see is white: what lies under them is
+still in the file, so a part rubbed out before uploading would reach the brand,
+and each screen would show them on a background of its own.
 
 The order of writes makes a crash harmless: the clean copy is written under
 a key fixed by the file's id, so a rerun overwrites it; the database and
@@ -44,7 +49,7 @@ from sqlalchemy.orm import Session
 from app.core.deadline import Deadline
 from app.core.job_runs import within_budget
 from app.core.storage import FileStore
-from app.modules.deal_memo import proof_service
+from app.modules.deal_memo import display_p3, proof_service
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.models import DealMemo
@@ -101,8 +106,47 @@ class Cleaned:
     sha256: str
 
 
+def _plain(image: Image.Image) -> Image.Image:
+    """The image as greys or as red, green and blue, see-through or not.
+
+    A palette goes, unused colours and all: they have room for words too.
+    Sixteen-bit greys are scaled to eight, which a plain conversion would clip.
+    """
+    if image.mode.startswith("I"):
+        return image.point(lambda grey: grey * (1 / 257) + 0.5).convert("L")
+    wanted = "RGBA" if image.has_transparency_data else _SOLID.get(image.mode, "RGB")
+    return image if image.mode == wanted else image.convert(wanted)
+
+
+# The solid pictures that are greys; every other becomes red, green and blue.
+_SOLID = {"1": "L", "L": "L"}
+
+# Above this a grey reads as white on white.
+NEARLY_WHITE = 230
+# White on this grey has the 4.5 to 1 contrast WCAG 2.2 asks of text.
+BEHIND_WHITE = (118, 118, 118)
+
+
+def _solid(image: Image.Image) -> Image.Image:
+    """The image with nothing see-through left: laid on white, or on grey when
+    all there is to see is white, which would vanish."""
+    if image.mode != "RGBA":
+        return image
+    # How much of each grey is seen: what is see-through is not counted.
+    seen = image.convert("L").histogram(image.getchannel("A").point(_mostly_solid))
+    darker = sum(seen[:NEARLY_WHITE])
+    vanishes = darker * 100 < sum(seen)
+    behind = Image.new("RGBA", image.size, BEHIND_WHITE if vanishes else "white")
+    behind.alpha_composite(image)
+    return behind.convert("RGB")
+
+
+def _mostly_solid(alpha: int) -> int:
+    return 255 if alpha >= 128 else 0
+
+
 def clean_image(data: bytes, content_type: str) -> Cleaned:
-    """The same picture, right way up, with no metadata but its colour profile.
+    """The same picture, right way up, solid, with nothing of the file's but pixels.
 
     Pure: bytes in, bytes out, so it is tested without a database or a store.
     """
@@ -121,9 +165,15 @@ def clean_image(data: bytes, content_type: str) -> Cleaned:
                     # less memory than decoding in full and shrinking after.
                     opened.draft("RGB", (MAX_SIDE, MAX_SIDE))
                 opened.load()
-                icc_profile = opened.info.get("icc_profile")
-                image = ImageOps.exif_transpose(opened)
-    except Refused:
+                wide = opened.mode != "CMYK" and display_p3.says_p3(
+                    opened.info.get("icc_profile")
+                )
+                # In place, here and in `_plain`: each copy of 50 megapixels is
+                # 200 MB more.
+                ImageOps.exif_transpose(opened, in_place=True)
+                image = _plain(opened)
+    except Refused, MemoryError:
+        # Short of memory says nothing about the file: it is tried again later.
         raise
     except Image.DecompressionBombError, Image.DecompressionBombWarning:
         raise Refused("too_many_pixels") from None
@@ -138,14 +188,14 @@ def clean_image(data: bytes, content_type: str) -> Cleaned:
         raise Refused("not_an_image") from None
 
     image.thumbnail((MAX_SIDE, MAX_SIDE))
+    image = _solid(image)
     # Start from nothing: whatever Pillow kept in `info` (EXIF, XMP, PNG
-    # text, comments) is dropped, and only the colour profile goes back.
+    # text, comments, the profile) is dropped.
     image.info = {}
-    extras = {"icc_profile": icc_profile} if icc_profile else {}
+    ours = {"icc_profile": display_p3.PROFILE}
+    extras = ours if wide and image.mode == "RGB" else {}
     out = io.BytesIO()
     if content_type == "image/jpeg":
-        if image.mode not in ("RGB", "L"):
-            image = image.convert("RGB")
         image.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True, **extras)
     elif content_type == "image/png":
         image.save(out, "PNG", optimize=True, **extras)

@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.core import storage
 from app.core.deadline import Deadline
+from app.modules.deal_memo import display_p3
 from app.modules.deal_memo import proof_cleaning_service as cleaning
 from app.modules.deal_memo.proof_cleaning_service import Refused, clean_image
 from app.modules.deal_memo.proof_models import ProofFile
@@ -111,11 +112,170 @@ def test_a_rotated_photo_comes_out_the_right_way_up():
     assert ORIENTATION not in clean.getexif()
 
 
-def test_the_colour_profile_is_kept():
-    """Not personal, and without it colours shift on some screens."""
-    clean = opened(clean_image(photo(icc=SRGB), "image/jpeg").data)
+HIDDEN = b"call me on 98765 43210"
 
-    assert clean.info.get("icc_profile") == SRGB
+
+@pytest.mark.parametrize(
+    ("fmt", "content_type"),
+    [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")],
+)
+@pytest.mark.parametrize("name", [b"", b"Display P3", "Display P3".encode("utf-16-be")])
+def test_nothing_hidden_in_the_colour_profile_comes_through(fmt, content_type, name):
+    profile = SRGB + name + HIDDEN
+
+    data = clean_image(photo(fmt, icc=profile), content_type).data
+
+    kept = opened(data).info.get("icc_profile")
+    assert kept == (display_p3.PROFILE if name else None)
+    assert HIDDEN not in data
+
+
+def test_our_profile_shows_a_p3_photo_in_its_own_colours():
+    """Read by the library browsers use: P3's red is redder than sRGB's can be,
+    and each grey is the grey it was."""
+    ours = ImageCms.ImageCmsProfile(io.BytesIO(display_p3.PROFILE))
+    assert ImageCms.getProfileDescription(ours).strip() == "Display P3"
+    to_srgb = ImageCms.buildTransform(ours, ImageCms.createProfile("sRGB"), "RGB", "RGB")
+
+    def shown(colour):
+        pixel = ImageCms.applyTransform(Image.new("RGB", (1, 1), colour), to_srgb)
+        return pixel.getpixel((0, 0))
+
+    for grey in (0, 64, 128, 255):
+        assert all(abs(value - grey) <= 1 for value in shown((grey,) * 3))
+    # (200, 80, 60) in P3 is (216, 71, 48) in sRGB, by the two sets of primaries.
+    assert all(
+        abs(a - b) <= 2 for a, b in zip(shown((200, 80, 60)), (216, 71, 48), strict=True)
+    )
+
+
+def see_through(mode: str) -> tuple[bytes, str]:
+    """A picture whose left half is see-through, with red still lying under it."""
+    out = io.BytesIO()
+    if mode == "palette":
+        image = Image.new("P", (40, 20), 1)
+        image.putpalette([0, 0, 0, 255, 0, 0] + [0] * 762)
+        image.paste(0, (20, 0, 40, 20))
+        image.save(out, "PNG", transparency=1)
+    elif mode == "one colour":
+        image = Image.new("RGB", (40, 20), "red")
+        image.paste("black", (20, 0, 40, 20))
+        image.save(out, "PNG", transparency=(255, 0, 0))
+    else:
+        image = Image.new("RGBA", (40, 20), (255, 0, 0, 0))
+        image.paste((0, 0, 0, 255), (20, 0, 40, 20))
+        if mode == "webp":
+            image.save(out, "WEBP", lossless=True, exact=True)
+        else:
+            image.save(out, "PNG")
+    return out.getvalue(), "image/webp" if mode == "webp" else "image/png"
+
+
+@pytest.mark.parametrize("mode", ["palette", "one colour", "png", "webp"])
+def test_what_was_see_through_is_white_and_what_lay_under_it_is_gone(mode):
+    data, content_type = see_through(mode)
+
+    clean = opened(clean_image(data, content_type).data)
+
+    assert not clean.has_transparency_data
+    shown = clean.convert("RGB")
+    assert min(shown.getpixel((5, 10))) >= 250
+    assert max(shown.getpixel((35, 10))) <= 5
+
+
+def test_words_in_a_palettes_unused_colours_do_not_come_through():
+    words = (HIDDEN * 40)[:765]
+    picture = Image.new("P", (40, 20), 0)
+    picture.putpalette([255, 0, 0, *words])
+    out = io.BytesIO()
+    picture.save(out, "PNG", icc_profile=b"Display P3")
+    assert HIDDEN in out.getvalue()
+
+    data = clean_image(out.getvalue(), "image/png").data
+
+    clean = opened(data)
+    assert HIDDEN not in data
+    assert (clean.mode, clean.getpixel((5, 5))) == ("RGB", (255, 0, 0))
+    assert clean.info["icc_profile"] == display_p3.PROFILE
+
+
+@pytest.mark.parametrize("see_through_grey", [None, 0])
+def test_a_scan_in_sixteen_bit_greys_keeps_its_greys(see_through_grey):
+    picture = Image.new("I;16", (4, 1))
+    for x, grey in enumerate((257 * 10, 257 * 90, 257 * 170, 257 * 250)):
+        picture.putpixel((x, 0), grey)
+    extras = {} if see_through_grey is None else {"transparency": see_through_grey}
+    out = io.BytesIO()
+    picture.save(out, "PNG", **extras)
+
+    clean = opened(clean_image(out.getvalue(), "image/png").data)
+
+    assert clean.mode == "L"
+    shown = [clean.getpixel((x, 0)) for x in range(4)]
+    assert all(abs(a - b) <= 1 for a, b in zip(shown, (10, 90, 170, 250), strict=True))
+
+
+@pytest.mark.parametrize("under", [(255, 255, 255, 0), (0, 0, 0, 0)])
+def test_white_words_on_a_see_through_picture_can_still_be_read(under):
+    picture = Image.new("RGBA", (40, 20), under)
+    picture.paste((255, 255, 255, 255), (10, 5, 20, 15))
+    out = io.BytesIO()
+    picture.save(out, "PNG")
+
+    clean = opened(clean_image(out.getvalue(), "image/png").data)
+
+    assert clean.getpixel((15, 10)) == (255, 255, 255)
+    assert clean.getpixel((35, 10)) == cleaning.BEHIND_WHITE
+
+
+def test_a_picture_with_nothing_to_see_is_white():
+    out = io.BytesIO()
+    Image.new("RGBA", (4, 4), (255, 0, 0, 0)).save(out, "PNG")
+
+    clean = opened(clean_image(out.getvalue(), "image/png").data)
+
+    assert clean.getpixel((1, 1)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "LA", "P", "RGB", "RGBA", "I;16"])
+def test_every_kind_of_png_comes_out_in_plain_greys_or_colours(mode):
+    out = io.BytesIO()
+    Image.new(mode, (40, 20)).save(out, "PNG")
+
+    assert opened(clean_image(out.getvalue(), "image/png").data).mode in ("L", "RGB")
+
+
+def test_a_grey_picture_is_not_given_a_profile_for_colours():
+    out = io.BytesIO()
+    Image.new("L", (40, 20), 90).save(out, "PNG", icc_profile=b"Display P3")
+
+    clean = opened(clean_image(out.getvalue(), "image/png").data)
+
+    assert clean.mode == "L"
+    assert "icc_profile" not in clean.info
+
+
+def test_a_server_short_of_memory_does_not_refuse_a_good_photo(monkeypatch):
+    """A refusal deletes the original; this file only needs another try."""
+
+    def short(image):
+        raise MemoryError
+
+    monkeypatch.setattr(cleaning, "_plain", short)
+    with pytest.raises(MemoryError):
+        clean_image(photo(), "image/jpeg")
+
+
+def test_a_print_photo_loses_the_profile_that_no_longer_fits_it():
+    """Turned from the four colours of print to three, it is not a print file."""
+    out = io.BytesIO()
+    printed = Image.new("CMYK", (40, 20), (0, 255, 255, 0))
+    printed.save(out, "JPEG", icc_profile=b"prtrCMYK Display P3" + b"\0" * 200)
+
+    clean = opened(clean_image(out.getvalue(), "image/jpeg").data)
+
+    assert clean.mode == "RGB"
+    assert "icc_profile" not in clean.info
 
 
 def test_a_large_photo_is_scaled_to_4096_on_its_longest_side():
@@ -392,6 +552,26 @@ def test_a_non_image_is_refused_and_one_bad_file_never_stops_the_rest(
     db.expire_all()
     assert db.get(ProofFile, good).status == "cleaned"
     assert db.get(ProofFile, bad).rejection_reason == "not_an_image"
+
+
+def test_a_photo_the_server_had_no_memory_for_is_kept_and_cleaned_later(
+    client, db, clock, deal, monkeypatch
+):
+    _, creator, memo_id = deal
+    [file_id] = submitted(client, clock, creator, memo_id, (photo(), "image/jpeg"))
+    store = storage.memory_store()
+    original = db.get(ProofFile, file_id).storage_key
+
+    def short(image):
+        raise MemoryError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(cleaning, "_plain", short)
+        first = cleaning.clean_attached(db, store, lambda: clock.now)
+    assert (first.failed, first.rejected) == (1, 0)
+    assert store.describe(original) is not None
+
+    assert cleaning.clean_attached(db, store, lambda: clock.now).cleaned == 1
 
 
 def test_a_second_run_finds_nothing_to_do(client, db, clock, deal):

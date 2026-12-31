@@ -3541,3 +3541,19 @@ Newest entries at the bottom.
   3. **An admin has no retry:** a copy of theirs does the most harm, and they can log in again.
   4. **The website asks again by itself.** Its server waited 30 seconds for a renewal, by which time the window had closed. It now gives up after 12 and sends the same request once more, waiting 20 (replaces the 30 in D-218 point 1; the browser's 45 stays). Twelve is our own number: the backend cuts a statement at 5. It asks again after no answer, never after a refusal or a "busy". The phone apps must do the same when they are built. **It can still end a login in two rare cases,** and the person signs in again: the first request is held up on the way and reaches the backend after the second was answered; or the first is answered between 12 and 30 seconds, which the old single wait would have kept, and the second is lost as well.
   5. A token spent by a retry earns no window of its own, so retries cannot follow one another. A second retry, a late one, or one after the new token was used ends the login, as before. No table or column changes.
+
+## D-265: A cleaned proof image keeps nothing of the file's but its pixels
+- Date: 2026-12-31
+- Approved by: Adhi ("yes")
+- Context: the check of proof files (C15). D-065 promises a brand never receives hidden data. The cleaner kept a file's colour profile and, for some PNGs, its whole list of colours, and both have room for words. What lay under a see-through part was kept as well, so a part rubbed out could be brought back.
+- Options considered: A) keep only the pixels, with a colour profile of our own where one is needed; B) read each profile and keep those that look clean; C) as it was.
+- Chosen: A.
+- Reason: B hands a stranger's file to one more parser and still has to judge what is clean. A has nothing to judge.
+- Consequences / follow-ups:
+  1. **Colours:** a photo that says it is Display P3, a phone's wide colours, is given a P3 profile of ours (`app/modules/deal_memo/display_p3.py`). Any other wide profile, such as a camera's Adobe RGB, is dropped, so such a photo can look a little dull.
+  2. **See-through parts are laid on white,** or on grey when all there is to see is white. Pale words can still be hard to read when something darker is in the picture too.
+  3. **Every picture becomes plain greys or colours first:** a list of colours, sixteen-bit greys and the four colours of print are all converted.
+  4. **Short of memory is not a refusal.** It read as "not an image", which deletes the original; the file now stays queued for the next run. The largest see-through picture needs about 710 MB while it is cleaned, from about 900 (measured on a laptop).
+  5. **What it cannot stop:** words hidden in the pixels themselves, or simply written in the picture.
+  6. Files cleaned before this are as they were; nothing is deployed, so no user has any. No table, column or package changes.
+- Proven by: `tests/modules/deal_memo/test_proof_cleaning.py`, with 17 rules broken on purpose and seen caught.
