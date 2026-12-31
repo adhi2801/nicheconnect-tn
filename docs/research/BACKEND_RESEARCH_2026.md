@@ -20,7 +20,7 @@
 ### 1.2 Retrying safely
 - **The leader:** Stripe: an `Idempotency-Key` header makes every create safe to retry; API v2 extends it to every POST and DELETE (Stripe docs, "API v2 overview", read 6 November 2026). Stripe's engineering post on idempotency (22 February 2017) is the reference design. Whether keys live 24 hours or longer differs between secondary sources; Stripe's own docs are the authority.
 - **Ours today:** `Idempotency-Key` on the creates where a repeat would cost someone (25 files: applications, invitations, offers, notes, shipments, lists, deletion and more), stored in Valkey (D-048).
-- **Next:** a test that walks every POST and DELETE in the contract and fails on one that a client cannot safely retry, the way item 100's test walks every route for strangers. **Ahead:** no creator marketplace publishes this guarantee; we can state it in the API's own documentation.
+- **Built 31 December 2026 (item 106):** a test that walks every POST and DELETE in the contract and fails on one that a client cannot safely retry, unless it is named with why, the way item 100's test walks every route for strangers. **Ahead:** no creator marketplace publishes this guarantee; we can state it in the API's own documentation.
 
 ### 1.3 Changing the API without breaking anyone
 - **The leader:** Stripe pins each account to a dated version (`Stripe-Version: 2024-10-28`), ships monthly versions that only add, and isolates old behaviour behind version gates at a fixed cost (Stripe, "APIs as infrastructure: future-proofing Stripe with versioning", 15 August 2017; Stripe versioning docs, read 6 November 2026).

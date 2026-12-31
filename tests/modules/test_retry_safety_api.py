@@ -14,15 +14,18 @@ without it.
 
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import redis
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.core.idempotency import HEADER, RedisIdempotencyStore, set_store
 from app.core.idempotent_route import REPLAYED_HEADER
 from app.main import app
+from app.modules.auth.models.auth_session import AuthSession
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
 from tests.deal_flow import (
@@ -35,12 +38,50 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
+from tests.modules.me import test_passkey_api as passkeys
+from tests.passkeys import ORIGIN, RP_ID
 
 REDIS_URL = "redis://localhost:6379/2"
 
-# Login has its own rules and is not covered by D-040: replaying a one-time
-# code or a refresh response is a security question, decided separately.
-NOT_COVERED_PREFIX = "/api/v1/auth/"
+# Login has its own rules and is not covered by D-040: a kept answer would hold
+# a person's tokens. So each POST there is named, with what a repeat of it does
+# and the test that shows it; one not named here fails (item 106).
+SIGN_IN = "/api/v1/auth"
+SIGN_IN_POSTS = {
+    # A new code, within the number's own limits; only the newest works.
+    "/otp/request": "auth/test_otp_service.py::test_only_the_latest_code_counts",
+    "/direct-offer-link/code": (
+        "deal_memo/test_direct_offer_code_limits_api.py"
+        "::test_only_the_offer_s_latest_code_accepts_it"
+    ),
+    # A fresh question each time, signing nobody in.
+    "/passkey/options": (
+        "test_retry_safety_api.py::test_a_repeated_passkey_login_signs_in_once"
+    ),
+    # Refused, its code or answer being spent: the person asks again.
+    "/otp/verify": "test_repeated_sign_ins_api.py::test_a_login",
+    "/passkey/login": (
+        "test_retry_safety_api.py::test_a_repeated_passkey_login_signs_in_once"
+    ),
+    "/passkey-reset": "test_repeated_sign_ins_api.py::test_a_passkey_reset",
+    "/admin/login": "test_repeated_sign_ins_api.py::test_an_admins_authenticator_and_login",
+    "/admin/second-factor": (
+        "test_repeated_sign_ins_api.py::test_an_admins_authenticator_and_login"
+    ),
+    # Refused, since the first did it: signed out, or already accepted.
+    "/logout-all": "test_repeated_sign_ins_api.py::test_logging_out_everywhere",
+    "/direct-offer-link/accept": (
+        "test_repeated_sign_ins_api.py::test_accepting_a_direct_offer"
+    ),
+    # Nothing more happens.
+    "/logout": "auth/test_refresh_service.py::test_logout_twice_keeps_the_first_time",
+    "/returns/lock": "me/test_return_lock_api.py::test_tapping_twice_is_one_lock",
+    # NOT safe to send again: a used token reads as a stolen one, and the login
+    # ends (D-008). A short grace window is owed (D-218, point 5; item 168).
+    "/refresh": (
+        "auth/test_refresh_service.py::test_reusing_an_old_token_kills_the_whole_family"
+    ),
+}
 # Writes deliberately never replayed, each with its reason:
 # - the export download: a replay keeps the first answer in the idempotency
 #   store, and this answer is a person's whole data file, the copy D-111
@@ -127,14 +168,24 @@ def test_every_write_outside_login_accepts_an_idempotency_key():
     missing = [
         f"{method.upper()} {path}"
         for path, operations in app.openapi()["paths"].items()
-        if not path.startswith(NOT_COVERED_PREFIX)
         for method, operation in operations.items()
+        if not (method == "post" and path.removeprefix(SIGN_IN) in SIGN_IN_POSTS)
         if method in ("post", "patch")
         and f"{method.upper()} {path}" not in NEVER_REPLAYED
         and not any(p.get("name") == HEADER for p in operation.get("parameters", []))
     ]
 
     assert missing == [], "Writes a retry could repeat: " + ", ".join(missing)
+
+
+def test_each_sign_in_post_names_a_test_that_exists():
+    paths = app.openapi()["paths"]
+    here = Path(__file__).parent
+
+    for path, proof in SIGN_IN_POSTS.items():
+        assert "post" in paths[SIGN_IN + path], path
+        file, _, name = proof.partition("::")
+        assert f"def {name}(" in (here / file).read_text(encoding="utf-8"), proof
 
 
 def test_what_is_never_replayed_exists_and_takes_no_key():
@@ -312,6 +363,23 @@ def test_a_retried_mark_as_read_replays(client, db, clock):
     first, second = twice(client, "POST", "/api/v1/notifications/read-all", creator)
 
     assert_replayed(first, second, 200)
+
+
+def test_a_repeated_passkey_login_signs_in_once(client, db, clock, monkeypatch):
+    monkeypatch.setattr(settings, "passkey_rp_id", RP_ID)
+    monkeypatch.setattr(settings, "passkey_origins", ORIGIN)
+    creator = creator_user(db, clock)
+    key = passkeys.with_a_passkey(client, creator)
+    asked, again = (client.post(passkeys.LOGIN_OPTIONS).json() for _ in range(2))
+    assert asked != again
+    body = {"credential": key.get(asked)}
+
+    first, second = (client.post(passkeys.LOGIN, json=body) for _ in range(2))
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 400, second.text
+    sessions = select(func.count()).where(AuthSession.account_id == creator.account_id)
+    assert db.scalar(sessions) == 1
 
 
 def test_without_a_key_nothing_changes(client, db, clock):
