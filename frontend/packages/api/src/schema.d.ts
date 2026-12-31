@@ -1079,7 +1079,7 @@ export interface paths {
         put?: never;
         /**
          * Mark several payments as sent
-         * @description For a brand that paid several creators at once, typically through its bank's bulk transfer: one row per deal, with the method and the reference the bank gave for that row. Each row is recorded or refused on its own, with exactly the rules of the single endpoint, and one refused row never holds back the others. The answer lists every row in the order sent: `recorded` with the payment, or `refused` with the same problem code a single request would get. Another brand's deal is refused as not found. Always 200 once the request itself is valid.
+         * @description For a brand that paid several creators at once, typically through its bank's bulk transfer: one row per deal, with the method and the reference the bank gave for that row. Each row is recorded or refused on its own, with exactly the rules of the single endpoint, and one refused row never holds back the others. The answer lists every row in the order sent: `recorded` with the payment, or `refused` with the same problem code a single request would get. Another brand's deal is refused as not found. Rows for different creators with one UPI reference are each asked about (`reference_already_used`), unless that row says `reference_checked`. Always 200 once the request itself is valid.
          */
         post: operations["mark_paid_in_bulk_api_v1_brands_me_payments_mark_paid_post"];
         delete?: never;
@@ -2745,7 +2745,7 @@ export interface paths {
         put?: never;
         /**
          * Mark this payment as sent
-         * @description The brand records that it has paid the creator directly, and how. NicheConnect TN never handles the money; this is the record of it. Only the brand on the deal can do this, and only once.
+         * @description The brand records that it has paid the creator directly, and how. NicheConnect TN never handles the money; this is the record of it. Only the brand on the deal can do this, and only once. A UPI reference the brand already gave for another creator's payment is asked about first (`reference_already_used`); `reference_checked` sends it anyway.
          */
         post: operations["mark_paid_api_v1_deal_memos__memo_id__payment_mark_paid_post"];
         delete?: never;
@@ -5154,6 +5154,12 @@ export interface components {
              * @description What identifies the rest; with `sent_rest` only
              */
             reference?: string | null;
+            /**
+             * Reference Checked
+             * @description True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked
+             * @default false
+             */
+            reference_checked: boolean;
         };
         /**
          * ApplicantRead
@@ -6396,6 +6402,12 @@ export interface components {
              * @example 412345678901
              */
             reference: string;
+            /**
+             * Reference Checked
+             * @description True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked
+             * @default false
+             */
+            reference_checked: boolean;
         };
         /**
          * CampaignAlertIn
@@ -9313,6 +9325,12 @@ export interface components {
              * @example 412345678901
              */
             reference: string;
+            /**
+             * Reference Checked
+             * @description True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked
+             * @default false
+             */
+            reference_checked: boolean;
         };
         /** MarkedRead */
         MarkedRead: {
@@ -10812,6 +10830,8 @@ export interface components {
             rest_method: ("upi" | "bank_transfer" | "cash") | null;
             /** Rest Reference */
             rest_reference: string | null;
+            /** @description Set until the creator confirms, when the brand gave this UPI reference for something else too. A reason to look in the bank app, never a finding */
+            same_reference: components["schemas"]["SameReferenceRead"] | null;
             /**
              * State
              * @enum {string}
@@ -10901,6 +10921,8 @@ export interface components {
             rest_method: ("upi" | "bank_transfer" | "cash") | null;
             /** Rest Reference */
             rest_reference: string | null;
+            /** @description Set until the creator confirms, when the brand gave this UPI reference for something else too. A reason to look in the bank app, never a finding */
+            same_reference: components["schemas"]["SameReferenceRead"] | null;
             /**
              * State
              * @enum {string}
@@ -12322,6 +12344,33 @@ export interface components {
             status: number;
             /** Title */
             title: string;
+        };
+        /**
+         * SameReferenceRead
+         * @description What else the brand gave this payment's UPI reference for.
+         *
+         *     `another_creator`: say "This brand gave the same reference for another
+         *     payment. Check your bank app before you confirm", and nothing about whose.
+         *     `this_payment`: the rest was given the first payment's reference; say the
+         *     same. `your_other_deals`: one payment covers this many of this creator's
+         *     deals, for `amount_paise` in all.
+         */
+        SameReferenceRead: {
+            /**
+             * Also For
+             * @enum {string}
+             */
+            also_for: "another_creator" | "this_payment" | "your_other_deals";
+            /**
+             * Amount Paise
+             * @description What those deals agreed, in all
+             */
+            amount_paise: number;
+            /**
+             * Deals
+             * @description This creator's own deals with that reference, this one included
+             */
+            deals: number;
         };
         /**
          * SearchChannelRead
@@ -28852,7 +28901,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description This payment is already marked as sent. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description This payment is already marked as sent, or its UPI reference was given for another creator's payment (`reference_already_used`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29480,7 +29529,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description The creator says nothing unanswered about this payment, or has since said another amount (`claim_changed`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description The creator says nothing unanswered about this payment, or has since said another amount (`claim_changed`), or this UPI reference was given before (`reference_already_used`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;

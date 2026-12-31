@@ -42,3 +42,15 @@ def test_characters_outside_the_allowed_set_are_refused(reference):
 
 def test_spaces_inside_are_tidied_to_one():
     assert clean_reference("  UTR   4123  ") == "UTR 4123"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "\uff14\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\uff10\uff11",
+        "4123\u096a\u0beb678901",
+    ],
+)
+def test_any_scripts_digits_are_kept_as_0_to_9(typed):
+    """So one number is always written one way, and can be compared (D-260)."""
+    assert clean_reference(typed) == "412345678901"

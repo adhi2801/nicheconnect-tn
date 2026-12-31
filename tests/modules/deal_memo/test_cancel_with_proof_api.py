@@ -17,12 +17,12 @@ import pytest
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
-    PAYMENT_REFERENCE,
     User,
     accepted_memo,
     brand_user,
     creator_user,
 )
+from tests.factories import fake_rrn
 from tests.modules.deal_memo.test_barter_shipment_api import barter_memo
 
 DELETION_URL = "/api/v1/me/deletion"
@@ -139,7 +139,7 @@ def test_the_hold_lifts_when_the_creator_confirms_the_money(client, brand, creat
 
     marked = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     assert marked.status_code == 200, marked.text

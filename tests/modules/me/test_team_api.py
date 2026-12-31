@@ -21,9 +21,9 @@ from app.modules.auth.models.brand_team import (
     BrandMember,
 )
 from app.modules.auth.models.creator import Creator
-from tests.deal_flow import MEMOS_URL, PAYMENT_REFERENCE, User, accepted_memo, brand_user
+from tests.deal_flow import MEMOS_URL, User, accepted_memo, brand_user
 from tests.deal_flow import creator_user as make_creator
-from tests.factories import create_account, unique_test_phone
+from tests.factories import create_account, fake_rrn, unique_test_phone
 from tests.step_up import with_code
 
 TEAM = "/api/v1/brands/me/team"
@@ -170,7 +170,7 @@ def test_finance_marks_payments_but_never_runs_campaigns(client, db, clock, owne
     )
     marked = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=finance.headers,
     )
     assert marked.status_code == 200, marked.text

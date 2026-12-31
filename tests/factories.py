@@ -29,6 +29,12 @@ def fake_phone() -> str:
     return f"+9199999{next(_sequence):05d}"
 
 
+def fake_rrn() -> str:
+    """A UPI reference no other payment in this run was given: a brand that
+    repeats one for another creator is asked to check it (D-260)."""
+    return f"4123{next(_sequence):08d}"
+
+
 def unique_test_phone() -> str:
     """A valid Indian mobile no other row is using, even across test runs.
 

@@ -83,6 +83,13 @@ class NotAPaymentParty(DomainError):
     title = "Only brand and creator accounts have payments"
 
 
+class ReferenceAlreadyUsed(DomainError):
+    # Asked once, never refused for good (D-260).
+    status_code = HTTPStatus.CONFLICT
+    code = "reference_already_used"
+    title = "You have given this UPI reference before; check it, then send it again"
+
+
 class ClaimChanged(DomainError):
     # The creator said another amount while the brand was answering this one.
     status_code = HTTPStatus.CONFLICT

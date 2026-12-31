@@ -20,14 +20,13 @@ from app.modules.profiles.connection_models import ConnectedAccount
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
-    PAYMENT_REFERENCE,
     User,
     accepted_memo,
     brand_user,
     creator_user,
     finish_deal,
 )
-from tests.factories import create_account
+from tests.factories import create_account, fake_rrn
 from tests.modules.admin.test_takedowns_api import creator_id_of, withhold
 from tests.modules.me.test_team_api import join
 from tests.modules.passport.test_media_kit_api import add_channel, profile_of
@@ -126,7 +125,7 @@ def marked_paid(client: TestClient, brand: User, creator: User) -> str:
     memo_id = approved(client, brand, creator)
     paid = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     assert paid.status_code == 200, paid.text
@@ -313,7 +312,7 @@ def test_below_three_deals_the_shares_are_null_never_zero_and_the_counts_stay(
 
     paid = client.post(
         f"{MEMOS_URL}/{owed}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     assert paid.status_code == 200, paid.text

@@ -11,8 +11,9 @@ from sqlalchemy import select
 
 from app.modules.auth.models.brand_team import BrandMember
 from app.modules.notifications.models import Notification
-from tests.deal_flow import MEMOS_URL, PAYMENT_REFERENCE, User, accepted_memo
+from tests.deal_flow import MEMOS_URL, User, accepted_memo
 from tests.deal_flow import creator_user as make_creator
+from tests.factories import fake_rrn
 from tests.modules.me import test_team_api as team
 from tests.modules.me import test_team_piece2_api as piece2
 
@@ -43,7 +44,7 @@ def finished_deal(client, db, clock, brand: User) -> User:
     client.post(f"{MEMOS_URL}/{memo_id}/proof/{proof}/approve", headers=brand.headers)
     client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     confirmed = client.post(

@@ -25,7 +25,7 @@ from app.db.session import get_db
 from app.modules.auth.dependencies import get_now
 from app.modules.campaigns.dependencies import CurrentBrandProfile
 from app.modules.disputes import service as disputes
-from app.modules.payment_status import service
+from app.modules.payment_status import same_reference, service
 from app.modules.payment_status.schemas import (
     BulkMarkPaidRead,
     BulkMarkPaidRequest,
@@ -66,7 +66,9 @@ _ERRORS: ResponseDocs = {
         "refused row never holds back the others. The answer lists every row in "
         "the order sent: `recorded` with the payment, or `refused` with the "
         "same problem code a single request would get. Another brand's deal is "
-        "refused as not found. Always 200 once the request itself is valid."
+        "refused as not found. Rows for different creators with one UPI reference "
+        "are each asked about (`reference_already_used`), unless that row says "
+        "`reference_checked`. Always 200 once the request itself is valid."
     ),
     responses=_ERRORS,
 )
@@ -82,7 +84,9 @@ def mark_paid_in_bulk(
         db,
         brand.id,
         [
-            service.BulkMarkPaidRow(row.memo_id, row.method, row.reference)
+            service.BulkMarkPaidRow(
+                row.memo_id, row.method, row.reference, row.reference_checked
+            )
             for row in body.payments
         ],
         now=now,
@@ -93,8 +97,15 @@ def mark_paid_in_bulk(
         disputes.open_payment_ids(db, recorded_ids, today) if recorded_ids else set()
     )
 
+    shared = same_reference.on_payments(
+        db,
+        [o.payment for o in outcomes if o.payment is not None],
+        limited_since=None,  # a limited sign-in cannot mark a payment sent
+    )
+
     results = [
-        _result(index, outcome, today, disputed) for index, outcome in enumerate(outcomes)
+        _result(index, outcome, today, disputed, shared)
+        for index, outcome in enumerate(outcomes)
     ]
     recorded = sum(1 for r in results if r.outcome == "recorded")
     return BulkMarkPaidRead(
@@ -107,6 +118,7 @@ def _result(
     outcome: service.BulkMarkPaidOutcome,
     today: date,
     disputed: set[uuid.UUID],
+    shared: dict[uuid.UUID, same_reference.SameReference],
 ) -> BulkMarkPaidResult:
     """One row of the answer: recorded with its payment, or refused with why."""
     if outcome.payment is not None:
@@ -115,7 +127,10 @@ def _result(
             memo_id=outcome.memo_id,
             outcome="recorded",
             payment=to_read(
-                outcome.payment, today, has_open_dispute=outcome.payment.id in disputed
+                outcome.payment,
+                today,
+                has_open_dispute=outcome.payment.id in disputed,
+                same_reference=shared.get(outcome.payment.id),
             ),
             problem=None,
         )

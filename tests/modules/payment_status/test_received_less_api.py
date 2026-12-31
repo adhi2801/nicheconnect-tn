@@ -29,7 +29,7 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-from tests.factories import create_account
+from tests.factories import create_account, fake_rrn
 
 REST = {"answer": "sent_rest", "method": "upi", "reference": "412345678902"}
 IN_FULL = {"answer": "paid_in_full"}
@@ -64,7 +64,7 @@ class Deal:
         )
 
     def mark_sent(self):
-        body = {"method": "upi", "reference": "412345678901"}
+        body = {"method": "upi", "reference": fake_rrn()}
         assert self.call("POST", "/mark-paid", self.brand, body).status_code == 200
 
     def less(self, amount="most", who=None):
@@ -773,7 +773,7 @@ def test_only_a_rest_sent_since_the_undo_dates_it(deal, since, unknown):
     deal.unconfirm()
     if since:
         deal.less()
-        assert deal.answer(REST).status_code == 200
+        assert deal.answer(REST | {"reference": fake_rrn()}).status_code == 200
     deal.clock.advance(timedelta(days=9))
     deal.confirm()
 

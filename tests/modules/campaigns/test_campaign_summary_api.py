@@ -19,8 +19,7 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-
-RRN = "412345678901"
+from tests.factories import fake_rrn
 
 
 def summary_url(campaign_id: str) -> str:
@@ -88,7 +87,7 @@ def finish(client: TestClient, brand: User, creator: User, memo_id: str) -> None
     client.post(f"{MEMOS_URL}/{memo_id}/proof/{proof_id}/approve", headers=brand.headers)
     client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": RRN},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     confirmed = client.post(
@@ -185,7 +184,7 @@ def test_closed_with_every_deal_finished_is_complete(client, board):
     brand = board["brand"]
     client.post(
         f"{MEMOS_URL}/{board['paying_memo']}/payment/mark-paid",
-        json={"method": "upi", "reference": RRN},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     client.post(

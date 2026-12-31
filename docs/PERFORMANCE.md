@@ -1029,3 +1029,20 @@ A number that holds two accounts, the other away for 40 days with 20 sign-ins be
 | `GET /me/phone-change` | 40.8 | 61.8 | 300 |
 
 Not measured: confirming by the website's domain, whose time is the DNS answer's, and the job that tells a team.
+
+## One UPI reference on two payments (D-260, 31 December 2026)
+
+A brand with 5,000 payments among 105,000, timed in-process through the test client on a laptop with other work running, 40 requests each (20 of the bulk); the script was scratch, not kept. "Before" is `main` at `6f5a025c` on the same data, a minute earlier.
+
+| Request | Before p95 ms | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|---|
+| `GET /deal-memos/{id}/payment` | 37.2 | 45.2 | 59.9 | 300 |
+| `GET /payments/mine`, 50 a page | 112.5 | 166.6 | 196.3 | 300 |
+| `POST /deal-memos/{id}/payment/mark-paid` | 103.2 | 113.1 | 138.5 | 500 |
+| `POST /brands/me/payments/mark-paid`, 25 rows | 298.3 | 406.1 | 434.9 | 500 |
+
+The search by itself took 734 ms for one payment without its two indexes, reading all 105,000 rows, and 0.9 ms with them.
+
+The figures after were taken with one small read more on each payment than this change makes.
+
+Not measured: a creator with payments from many large brands.

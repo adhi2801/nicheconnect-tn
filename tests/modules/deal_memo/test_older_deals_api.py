@@ -15,8 +15,14 @@ from app.modules.deal_memo.deal_card_router import READ_LIMIT
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
 from app.modules.payment_status.models import PaymentStatus
-from tests.deal_flow import LINK, MEMOS_URL, PAYMENT_REFERENCE, User
-from tests.factories import build_brand, build_campaign, build_creator, create_account
+from tests.deal_flow import LINK, MEMOS_URL, User
+from tests.factories import (
+    build_brand,
+    build_campaign,
+    build_creator,
+    create_account,
+    fake_rrn,
+)
 from tests.limited_sessions import limited_headers
 from tests.query_counts import count_queries, queries_for
 
@@ -162,7 +168,7 @@ class Pair:
                     amount_paise=fee,
                     due_on=PAY_ON,
                     method="upi" if marked else None,
-                    reference=PAYMENT_REFERENCE if marked else None,
+                    reference=fake_rrn() if marked else None,
                     marked_paid_at=now if marked else None,
                     confirmed_at=now if payment == "confirmed" else None,
                 )

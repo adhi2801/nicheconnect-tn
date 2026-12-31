@@ -11,7 +11,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path, Request
 from sqlalchemy.orm import Session
 
-from app.core.clock import india_date
 from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
 from app.core.rate_limit import per_account, shared_rate_limit
@@ -20,18 +19,16 @@ from app.modules.auth.dependencies import get_now
 from app.modules.campaigns.dependencies import CurrentBrandProfile
 from app.modules.deal_memo.dependencies import BrandMemo, CreatorMemo
 from app.modules.payment_status import received_less
-from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.router import (
     ANSWER_LIMIT,
     ANSWER_SCOPE,
-    disputed,
     payment_or_404,
+    read_of,
 )
 from app.modules.payment_status.schemas import (
     AnswerLessRequest,
     PaymentRead,
     ReceivedLessRequest,
-    to_read,
 )
 
 router = APIRouter(
@@ -52,11 +49,6 @@ _ERRORS: ResponseDocs = {
 
 def _errors(why: str) -> dict[int | str, dict[str, Any]]:
     return {**_ERRORS, 409: problem_doc(why)}
-
-
-def _read(db: Session, payment: PaymentStatus, now: datetime) -> PaymentRead:
-    today = india_date(now)
-    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
 
 
 @router.post(
@@ -84,7 +76,7 @@ def say_received_less(
     """Only the creator can say how much arrived."""
     payment = payment_or_404(db, memo.id)
     received_less.say_received_less(db, payment, amount_paise=body.amount_paise, now=now)
-    return _read(db, payment, now)
+    return read_of(db, payment, now)
 
 
 @router.delete(
@@ -119,7 +111,8 @@ def take_back_received_less(
     responses={
         **_errors(
             "The creator says nothing unanswered about this payment, or has since "
-            "said another amount (`claim_changed`)"
+            "said another amount (`claim_changed`), or this UPI reference was given "
+            "before (`reference_already_used`)"
         ),
         422: problem_doc("The answer, method or reference is not usable"),
     },
@@ -144,9 +137,10 @@ def answer_received_less(
         about_paise=body.received_less_paise,
         method=body.method,
         reference=body.reference,
+        reference_checked=body.reference_checked,
         now=now,
     )
-    return _read(db, payment, now)
+    return read_of(db, payment, now)
 
 
 @router.delete(
@@ -168,4 +162,4 @@ def take_back_confirmation(
     """Only the creator who confirmed can take it back."""
     payment = payment_or_404(db, memo.id)
     received_less.take_back_confirmation(db, payment, now=now)
-    return _read(db, payment, now)
+    return read_of(db, payment, now)

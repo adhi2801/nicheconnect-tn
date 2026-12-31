@@ -24,12 +24,11 @@ from app.modules.deal_memo.shipment_models import BarterShipment
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
-    PAYMENT_REFERENCE,
     accepted_memo,
     brand_user,
     creator_user,
 )
-from tests.factories import create_account
+from tests.factories import create_account, fake_rrn
 from tests.limited_sessions import limited_headers
 from tests.query_counts import count_queries, queries_for
 
@@ -99,7 +98,7 @@ class Deals:
         )
         self._post(brand, f"{url}/proof/{proof['id']}/approve")
         self._post(brand, f"{url}/notes", {"body": "Thank you for the reel."})
-        paid = {"method": "upi", "reference": PAYMENT_REFERENCE}
+        paid = {"method": "upi", "reference": fake_rrn()}
         self._post(brand, f"{url}/payment/mark-paid", paid)
         reason = "Nothing has reached my account since the eighth of September."
         self._post(creator, f"{url}/payment/dispute", {"reason": reason})

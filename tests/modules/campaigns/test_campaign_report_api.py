@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 import uuid
 from datetime import date, timedelta
 
@@ -31,9 +32,8 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-from tests.factories import FIXED_NOW, build_creator
+from tests.factories import FIXED_NOW, build_creator, fake_rrn
 from tests.modules.campaigns.test_campaign_summary_api import (
-    RRN,
     agree,
     apply,
     finish,
@@ -192,7 +192,7 @@ def test_the_creator_is_shown_by_name_and_handle_only(client, board):
     )
 
     assert set(response.json()["deals"][0]["creator"]) == {"display_name", "handle"}
-    assert RRN not in response.text
+    assert not re.search(r"4123\d{8}", response.text)  # every `fake_rrn`
 
 
 def test_only_this_campaigns_deals_are_in_it(client, db, clock, board):
@@ -246,7 +246,7 @@ def test_money_said_to_be_sent_is_not_counted_as_confirmed(client, board):
     brand = board["brand"]
     client.post(
         f"{MEMOS_URL}/{board['paying_memo']}/payment/mark-paid",
-        json={"method": "upi", "reference": "412345678902"},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
 
@@ -400,7 +400,7 @@ def test_money_the_creator_says_never_came_is_reported_as_that(client, clock, bo
     payment = f"{MEMOS_URL}/{board['paying_memo']}/payment"
     client.post(
         f"{payment}/mark-paid",
-        json={"method": "upi", "reference": "412345678902"},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=board["brand"].headers,
     )
     before = report(client, board["brand"], board["campaign_id"])["totals"]
@@ -429,7 +429,7 @@ def test_money_marked_sent_after_its_due_date_was_not_on_time(client, db, clock,
     clock.advance(timedelta(days=30))
     client.post(
         f"{MEMOS_URL}/{board['paying_memo']}/payment/mark-paid",
-        json={"method": "upi", "reference": "412345678903"},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
 

@@ -22,14 +22,14 @@ from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
 from app.core.rate_limit import per_account, rate_limit, shared_rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.deal_memo.dependencies import (
     BrandMemo,
     CreatorMemo,
     party_memo,
 )
 from app.modules.disputes import service as disputes
-from app.modules.payment_status import service
+from app.modules.payment_status import same_reference, service
 from app.modules.payment_status.exceptions import PaymentRecordNotFound
 from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.schemas import MarkPaidRequest, PaymentRead, to_read
@@ -68,6 +68,26 @@ def disputed(db: Session, payment: PaymentStatus, today: date) -> bool:
     return dispute is not None and disputes.is_open(dispute, today)
 
 
+def read_of(
+    db: Session,
+    payment: PaymentStatus,
+    now: datetime,
+    *,
+    limited_since: datetime | None = None,
+) -> PaymentRead:
+    """One payment as its two sides read it. Only the reading route can be
+    reached by a limited sign-in, so only it says when that began."""
+    today = india_date(now)
+    return to_read(
+        payment,
+        today,
+        has_open_dispute=disputed(db, payment, today),
+        same_reference=same_reference.on_payments(
+            db, [payment], limited_since=limited_since
+        ).get(payment.id),
+    )
+
+
 def payment_or_404(db: Session, memo_id: uuid.UUID) -> PaymentStatus:
     payment = service.get_for_memo(db, memo_id)
     if payment is None:
@@ -94,14 +114,14 @@ def read_payment(
     request: Request,
     memo_id: MemoId,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> PaymentRead:
     """Either party may read it. Nobody else can."""
     memo = party_memo(db, request, memo_id, account)
     payment = payment_or_404(db, memo.id)
-    today = india_date(now)
-    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
+    return read_of(db, payment, now, limited_since=limited_since)
 
 
 @router.post(
@@ -111,11 +131,16 @@ def read_payment(
     description=(
         "The brand records that it has paid the creator directly, and how. "
         "NicheConnect TN never handles the money; this is the record of it. "
-        "Only the brand on the deal can do this, and only once."
+        "Only the brand on the deal can do this, and only once. A UPI reference "
+        "the brand already gave for another creator's payment is asked about first "
+        "(`reference_already_used`); `reference_checked` sends it anyway."
     ),
     responses={
         **_COMMON_ERRORS,
-        409: problem_doc("This payment is already marked as sent"),
+        409: problem_doc(
+            "This payment is already marked as sent, or its UPI reference was given "
+            "for another creator's payment (`reference_already_used`)"
+        ),
         422: problem_doc("The method or reference is not usable"),
     },
 )
@@ -130,9 +155,15 @@ def mark_paid(
 ) -> PaymentRead:
     """Only the brand can say it sent the money."""
     payment = payment_or_404(db, memo.id)
-    service.mark_paid(db, payment, method=body.method, reference=body.reference, now=now)
-    today = india_date(now)
-    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
+    service.mark_paid(
+        db,
+        payment,
+        method=body.method,
+        reference=body.reference,
+        reference_checked=body.reference_checked,
+        now=now,
+    )
+    return read_of(db, payment, now)
 
 
 @router.post(
@@ -162,8 +193,7 @@ def confirm_received(
     """Only the creator can say the money arrived."""
     payment = payment_or_404(db, memo.id)
     service.confirm_received(db, payment, now=now)
-    today = india_date(now)
-    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
+    return read_of(db, payment, now)
 
 
 @router.post(
@@ -193,8 +223,7 @@ def say_not_received(
     """Only the creator can say the money has not arrived."""
     payment = payment_or_404(db, memo.id)
     service.say_not_received(db, payment, now=now)
-    today = india_date(now)
-    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
+    return read_of(db, payment, now)
 
 
 @router.delete(

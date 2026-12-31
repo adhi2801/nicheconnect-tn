@@ -22,6 +22,7 @@ from app.modules.payment_status.reliability import (
     NO_HISTORY_YET,
     ReliabilityRecord,
 )
+from app.modules.payment_status.same_reference import ALSO_FOR, SameReference
 from app.modules.payment_status.service import (
     MAX_BULK_MARK_PAID,
     PAYMENT_STATES,
@@ -55,10 +56,20 @@ PaymentState = Literal[
     "confirmed",
 ]
 
+AlsoFor = Literal["another_creator", "this_payment", "your_other_deals"]
+
 # Keeps these lists honest against the database's own allow-lists.
 ensure_same_values("PaymentMethod", PaymentMethod, PAYMENT_METHODS)
 ensure_same_values("PaymentState", PaymentState, PAYMENT_STATES)
 ensure_same_values("BrandAnswer", BrandAnswer, BRAND_ANSWERS)
+
+
+ensure_same_values("AlsoFor", AlsoFor, ALSO_FOR)
+
+_CHECKED = (
+    "True once the brand has checked a UPI reference it was asked about "
+    "(`reference_already_used`). Ask the person; never send it unasked"
+)
 
 
 class MarkPaidRequest(BaseModel):
@@ -83,6 +94,7 @@ class MarkPaidRequest(BaseModel):
             examples=["412345678901"],
         ),
     ]
+    reference_checked: bool = Field(default=False, description=_CHECKED)
 
 
 class ReceivedLessRequest(BaseModel):
@@ -124,6 +136,7 @@ class AnswerLessRequest(BaseModel):
         max_length=REFERENCE_MAX_LENGTH,
         description="What identifies the rest; with `sent_rest` only",
     )
+    reference_checked: bool = Field(default=False, description=_CHECKED)
 
     @model_validator(mode="after")
     def the_rest_says_how(self) -> AnswerLessRequest:
@@ -134,6 +147,25 @@ class AnswerLessRequest(BaseModel):
                 "Give the method and reference with sent_rest, and with nothing else",
             )
         return self
+
+
+class SameReferenceRead(BaseModel):
+    """What else the brand gave this payment's UPI reference for.
+
+    `another_creator`: say "This brand gave the same reference for another
+    payment. Check your bank app before you confirm", and nothing about whose.
+    `this_payment`: the rest was given the first payment's reference; say the
+    same. `your_other_deals`: one payment covers this many of this creator's
+    deals, for `amount_paise` in all.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    also_for: AlsoFor
+    deals: int = Field(
+        description="This creator's own deals with that reference, this one included"
+    )
+    amount_paise: int = Field(description="What those deals agreed, in all")
 
 
 class PaymentRead(BaseModel):
@@ -178,6 +210,12 @@ class PaymentRead(BaseModel):
     brand_has_answered: bool
     rest_method: PaymentMethod | None
     rest_reference: str | None
+    same_reference: SameReferenceRead | None = Field(
+        description=(
+            "Set until the creator confirms, when the brand gave this UPI reference "
+            "for something else too. A reason to look in the bank app, never a finding"
+        )
+    )
     # A payment being argued about is held at `late` rather than hardening
     # into `unpaid` (D-027), so the UI can say why.
     has_open_dispute: bool
@@ -190,6 +228,7 @@ def to_read(
     today: date,
     *,
     has_open_dispute: bool = False,
+    same_reference: SameReference | None,
 ) -> PaymentRead:
     """Build the response, including the parts that are worked out."""
     return PaymentRead(
@@ -213,6 +252,9 @@ def to_read(
         brand_has_answered=payment.brand_has_answered,
         rest_method=payment.rest_method,
         rest_reference=payment.rest_reference,
+        same_reference=SameReferenceRead.model_validate(same_reference)
+        if same_reference
+        else None,
         has_open_dispute=has_open_dispute,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
@@ -419,10 +461,19 @@ class PaymentListItem(PaymentRead):
 
 
 def to_list_item(
-    row: PaymentRow, today: date, *, has_open_dispute: bool
+    row: PaymentRow,
+    today: date,
+    *,
+    has_open_dispute: bool,
+    same_reference: SameReference | None,
 ) -> PaymentListItem:
     return PaymentListItem(
-        **to_read(row.payment, today, has_open_dispute=has_open_dispute).model_dump(),
+        **to_read(
+            row.payment,
+            today,
+            has_open_dispute=has_open_dispute,
+            same_reference=same_reference,
+        ).model_dump(),
         campaign_id=row.campaign_id,
         campaign_title=row.campaign_title,
         creator_id=row.creator_id,

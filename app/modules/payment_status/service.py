@@ -8,6 +8,7 @@ overdue. See `models.py` for why that choice was made.
 
 import re
 import uuid
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -32,6 +33,7 @@ from app.modules.deal_memo import service as deal_memos
 from app.modules.deal_memo.exceptions import MemoNotFound
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.record_models import DealRecordEntry
+from app.modules.payment_status import same_reference
 from app.modules.payment_status.exceptions import (
     BarterMemoHasNoPayment,
     InvalidPaymentReference,
@@ -210,7 +212,8 @@ def clean_reference(reference: str) -> str:
 
     Kept permissive on purpose: see REFERENCE_MIN_LENGTH above.
     """
-    tidied = " ".join(reference.split())
+    # Any script's digits become 0 to 9, so one number is always written one way.
+    tidied = re.sub(r"\d", lambda digit: str(int(digit[0])), " ".join(reference.split()))
     if not REFERENCE_MIN_LENGTH <= len(tidied) <= REFERENCE_MAX_LENGTH:
         raise InvalidPaymentReference(
             f"Give {REFERENCE_MIN_LENGTH} to {REFERENCE_MAX_LENGTH} characters: "
@@ -289,6 +292,7 @@ def mark_paid(
     *,
     method: str,
     reference: str,
+    reference_checked: bool = False,
     now: datetime,
 ) -> PaymentStatus:
     """The brand says it sent the money. Only the brand may do this.
@@ -300,25 +304,40 @@ def mark_paid(
     reference of the first, so the record could say cash when the brand
     sent UPI. The lock makes exactly one win and the rest get a clean 409.
     """
-    _record_marked_paid(db, payment, method=method, reference=reference, now=now)
+    _record_marked_paid(
+        db,
+        payment,
+        method=method,
+        reference=reference,
+        reference_checked=reference_checked,
+        now=now,
+    )
     db.commit()
     db.refresh(payment)
     return payment
 
 
 def _mark(
-    payment: PaymentStatus, *, method: str, reference: str, now: datetime
+    payment: PaymentStatus,
+    *,
+    method: str,
+    reference: str,
+    ask: Callable[[str, str], None],
+    now: datetime,
 ) -> dict[str, Any]:
     """The rule for marking a payment sent, on a payment already locked:
     refused if marked before, or if the method or reference is not usable,
     with nothing changed; else the change made, and the facts the deal
     record seals for it returned. Shared by the single and bulk paths, so a
     payment marked in a batch is marked by exactly the rules of one alone.
+    `ask`, given the method and reference, refuses one the brand must check
+    first (same_reference.py).
     """
     if payment.marked_paid_at is not None:
         raise PaymentAlreadyMarkedPaid()
     method = check_method(method)
     reference = clean_reference(reference)
+    ask(method, reference)
 
     payment.method = method
     payment.reference = reference
@@ -333,13 +352,25 @@ def _mark(
 
 
 def _record_marked_paid(
-    db: Session, payment: PaymentStatus, *, method: str, reference: str, now: datetime
+    db: Session,
+    payment: PaymentStatus,
+    *,
+    method: str,
+    reference: str,
+    reference_checked: bool,
+    now: datetime,
 ) -> None:
     """The change `mark_paid` makes, without committing it: the payment
     locked and read again, then `_mark`, its record entry and the creator
     told."""
     db.refresh(payment, with_for_update=True)
-    facts = _mark(payment, method=method, reference=reference, now=now)
+
+    def ask(method: str, reference: str) -> None:
+        same_reference.ask_if_used(
+            db, payment, method=method, reference=reference, checked=reference_checked
+        )
+
+    facts = _mark(payment, method=method, reference=reference, ask=ask, now=now)
     record.append_for_payment(
         db,
         payment.id,
@@ -589,6 +620,7 @@ class BulkMarkPaidRow:
     memo_id: uuid.UUID
     method: str
     reference: str
+    reference_checked: bool = False
 
 
 @dataclass(frozen=True)
@@ -624,14 +656,15 @@ def mark_paid_in_bulk(
     with another batch, a single mark, or a dispute (dispute, then deal).
     """
     listed = [row.memo_id for row in rows]
-    mine = set(
-        db.scalars(
-            select(DealMemo.id)
+    mine: dict[uuid.UUID, uuid.UUID] = {
+        memo_id: creator_id
+        for memo_id, creator_id in db.execute(
+            select(DealMemo.id, Application.creator_id)
             .join(Application, Application.id == DealMemo.application_id)
             .join(Campaign, Campaign.id == Application.campaign_id)
             .where(Campaign.brand_id == brand_id, DealMemo.id.in_(listed))
         ).all()
-    )
+    }
     payments: dict[uuid.UUID, PaymentStatus] = {
         payment.deal_memo_id: payment
         for payment in db.scalars(
@@ -643,13 +676,34 @@ def mark_paid_in_bulk(
         ).all()
     }
 
+    # A row that cannot be recorded says nothing of who was paid.
+    payable = [
+        row
+        for row in rows
+        if row.memo_id in payments
+        and payments[row.memo_id].marked_paid_at is None
+        and _is_usable(row)
+    ]
+    references = same_reference.batch(
+        db,
+        brand_id,
+        [
+            (mine[row.memo_id], row.method, clean_reference(row.reference))
+            for row in payable
+        ],
+    )
+
     outcomes: list[BulkMarkPaidOutcome] = []
     facts: dict[uuid.UUID, dict[str, Any]] = {}
     for row in rows:
         try:
             payment = _payment_to_mark(row.memo_id, mine, payments)
             facts[row.memo_id] = _mark(
-                payment, method=row.method, reference=row.reference, now=now
+                payment,
+                method=row.method,
+                reference=row.reference,
+                ask=_ask_in(references, mine[row.memo_id], row),
+                now=now,
             )
         except DomainError as refusal:
             outcomes.append(BulkMarkPaidOutcome(row.memo_id, None, refusal))
@@ -674,8 +728,30 @@ def mark_paid_in_bulk(
     return outcomes
 
 
+def _is_usable(row: BulkMarkPaidRow) -> bool:
+    try:
+        check_method(row.method)
+        clean_reference(row.reference)
+    except DomainError:
+        return False
+    return True
+
+
+def _ask_in(
+    references: same_reference.Batch, creator_id: uuid.UUID, row: BulkMarkPaidRow
+) -> Callable[[str, str], None]:
+    def ask(method: str, reference: str) -> None:
+        references.ask_if_used(
+            creator_id, method=method, reference=reference, checked=row.reference_checked
+        )
+
+    return ask
+
+
 def _payment_to_mark(
-    memo_id: uuid.UUID, mine: set[uuid.UUID], payments: dict[uuid.UUID, PaymentStatus]
+    memo_id: uuid.UUID,
+    mine: Collection[uuid.UUID],
+    payments: dict[uuid.UUID, PaymentStatus],
 ) -> PaymentStatus:
     """A listed deal's payment, or why the row is refused."""
     if memo_id not in mine:

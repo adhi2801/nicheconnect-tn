@@ -26,7 +26,7 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.dependencies import ActingBrand
 from app.modules.campaigns.service import get_creator_for_account
 from app.modules.disputes import service as disputes
-from app.modules.payment_status import listing
+from app.modules.payment_status import listing, same_reference
 from app.modules.payment_status.exceptions import NotAPaymentParty
 from app.modules.payment_status.schemas import (
     PaymentListItem,
@@ -105,9 +105,17 @@ def list_my_payments(
     disputed = disputes.open_payment_ids(
         db, {row.payment.id for row in result.rows}, today
     )
+    shared = same_reference.on_payments(
+        db, [row.payment for row in result.rows], limited_since=limited_since
+    )
     return Page[PaymentListItem](
         items=[
-            to_list_item(row, today, has_open_dispute=row.payment.id in disputed)
+            to_list_item(
+                row,
+                today,
+                has_open_dispute=row.payment.id in disputed,
+                same_reference=shared.get(row.payment.id),
+            )
             for row in result.rows
         ],
         next_cursor=result.next_cursor,

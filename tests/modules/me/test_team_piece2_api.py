@@ -22,12 +22,12 @@ from app.modules.notifications.models import Notification
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
-    PAYMENT_REFERENCE,
     User,
     accepted_memo,
     brand_user,
 )
 from tests.deal_flow import creator_user as make_creator
+from tests.factories import fake_rrn
 from tests.modules.me import test_team_api as team
 from tests.step_up import log_out_everywhere, with_code
 
@@ -90,7 +90,7 @@ def test_a_confirmed_payment_reaches_finance_not_campaigns(client, db, clock, ow
     client.post(f"{MEMOS_URL}/{memo_id}/proof/{proof}/approve", headers=owner.headers)
     client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=finance.headers,
     )
     confirmed = client.post(
@@ -435,7 +435,7 @@ def test_a_creator_paid_by_finance_sees_who_marked_it(client, db, clock, owner):
 
     marked = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=finance.headers,
     )
 
@@ -876,7 +876,7 @@ def test_finance_hears_of_less_and_answers_it_and_campaigns_may_not(
     url = f"{MEMOS_URL}/{memo_id}/payment"
     client.post(
         f"{url}/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=finance.headers,
     )
     said = client.post(

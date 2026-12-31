@@ -25,6 +25,7 @@ from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.notifications import service as notifications
 from app.modules.notifications.models import Notification
+from app.modules.payment_status import same_reference
 from app.modules.payment_status.exceptions import (
     ClaimChanged,
     ConfirmationIsFinal,
@@ -124,6 +125,7 @@ def answer(
     about_paise: int,
     method: str | None,
     reference: str | None,
+    reference_checked: bool = False,
     now: datetime,
 ) -> PaymentStatus:
     """The brand's answer, once for each time the creator says it. It never
@@ -138,6 +140,9 @@ def answer(
     if said == SENT_REST:
         # Both checked before anything is written.
         method, reference = check_method(method or ""), clean_reference(reference or "")
+        same_reference.ask_if_used(
+            db, payment, method=method, reference=reference, checked=reference_checked
+        )
         payment.rest_method, payment.rest_reference = method, reference
         facts |= {"method": method, "reference_sha256": record.fingerprint(reference)}
     payment.brand_answer = said

@@ -23,12 +23,11 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-from tests.factories import create_account
+from tests.factories import create_account, fake_rrn
 from tests.modules.disputes.test_dispute_api import REASON
 
 URL = "/api/v1/payments/mine"
 TOTALS_URL = "/api/v1/payments/mine/totals"
-RRN = "412345678901"
 FEE = 800_000
 
 
@@ -50,7 +49,7 @@ def approved_deal(client: TestClient, brand: User, creator: User) -> str:
 def mark_paid(client: TestClient, brand: User, memo_id: str) -> None:
     response = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": RRN},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     assert response.status_code == 200, response.text
@@ -192,10 +191,10 @@ def count_queries() -> Iterator[list[str]]:
 
 
 def test_a_longer_list_costs_no_more_queries(client, db, book):
-    """No query per row (CLAUDE.md section 7): one page of one payment and a
-    page of three take the same number of round trips."""
+    """No query per row (CLAUDE.md section 7): one page of one payment
+    marked sent and a page of three take the same number of round trips."""
     with count_queries() as one:
-        items(client, book["creators"]["to_pay"])
+        items(client, book["creators"]["awaiting"])
     with count_queries() as three:
         items(client, book["brand"])
 

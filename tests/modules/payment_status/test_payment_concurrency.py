@@ -46,7 +46,13 @@ from app.modules.payment_status.exceptions import (
     PaymentNotConfirmed,
 )
 from app.modules.payment_status.models import PaymentStatus
-from tests.factories import build_brand, build_campaign, build_creator, create_account
+from tests.factories import (
+    build_brand,
+    build_campaign,
+    build_creator,
+    create_account,
+    fake_rrn,
+)
 from tests.record_cleanup import remove_deal_records
 
 NOW = datetime(2026, 9, 21, 9, 0, tzinfo=UTC)
@@ -435,7 +441,7 @@ def test_only_one_of_four_answers_at_once_is_kept(sent, slow_writes):
             said="sent_rest",
             about_paise=100,
             method="upi",
-            reference=RRN,
+            reference=fake_rrn(),
             now=NOW,
         )
 
@@ -870,7 +876,7 @@ def mark_in_bulk(brand_id: uuid.UUID, memo_ids: list[uuid.UUID]) -> Callable[[An
     return lambda s: payments.mark_paid_in_bulk(
         s,
         brand_id,
-        [payments.BulkMarkPaidRow(memo_id, "upi", RRN) for memo_id in memo_ids],
+        [payments.BulkMarkPaidRow(memo_id, "upi", fake_rrn()) for memo_id in memo_ids],
         now=NOW,
     )
 

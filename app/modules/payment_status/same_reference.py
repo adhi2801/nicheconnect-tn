@@ -1,0 +1,281 @@
+"""One UPI reference on more than one of a brand's payments (D-260).
+
+A UPI payment goes to one person, so the same reference on two creators'
+payments is a slip or untrue. The brand is asked to check before it is
+recorded, and the creator is told to look in their bank app. It is never
+refused for good: two creators can be paid through one manager's UPI ID, and a
+reference is not promised to stay unique for ever.
+
+Only the brand's own payments are compared, and only UPI: a bank's bulk
+transfer may give one reference for many people. Nothing is stored, so what a
+creator reads stays right when the other payment changes, and when two
+payments are marked at the same moment and neither could see the other.
+"""
+
+import re
+import uuid
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import NamedTuple
+
+from sqlalchemy import ColumnElement, String, and_, literal_column, or_, select
+from sqlalchemy.orm import Session
+
+from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo.deal_seal import deal_began_since
+from app.modules.deal_memo.models import DealMemo
+from app.modules.payment_status.exceptions import ReferenceAlreadyUsed
+from app.modules.payment_status.models import (
+    UPI_DIGITS_AT_ALL,
+    UPI_DIGITS_IN_A_ROW,
+    UPI_DIGITS_IN_GROUPS,
+    PaymentStatus,
+    upi_number_sql,
+)
+
+ANOTHER_CREATOR = "another_creator"
+THIS_PAYMENT = "this_payment"
+YOUR_OTHER_DEALS = "your_other_deals"
+# Which of them is told when more than one is true: the most serious first.
+ALSO_FOR: tuple[str, ...] = (ANOTHER_CREATOR, THIS_PAYMENT, YOUR_OTHER_DEALS)
+
+# In this order: the first that finds one decides.
+_NUMBERS = tuple(
+    re.compile(one)
+    for one in (UPI_DIGITS_IN_A_ROW, UPI_DIGITS_IN_GROUPS, UPI_DIGITS_AT_ALL)
+)
+
+
+@dataclass(frozen=True)
+class SameReference:
+    """What else the brand gave this payment's reference for. `deals` and
+    `amount_paise` are this creator's own, this one included, and never say
+    anything of another creator's."""
+
+    also_for: str
+    deals: int
+    amount_paise: int
+
+
+class Use(NamedTuple):
+    """One reference the brand gave for one payment."""
+
+    number: str
+    payment_id: uuid.UUID
+    brand_id: uuid.UUID
+    creator_id: uuid.UUID
+    amount_paise: int
+
+
+def upi_number(method: str | None, reference: str | None) -> str | None:
+    """The number in a UPI reference, however it was spaced, dashed or labelled,
+    and whatever stands beside it.
+
+    `None` for anything else: another method, or a note with no such number,
+    which two honest payments may share.
+    """
+    if method != "upi" or reference is None:
+        return None
+    for pattern in _NUMBERS:
+        if found := pattern.search(reference):
+            return re.sub("[^0-9]", "", found[0])
+    return None
+
+
+def _numbers_of(payment: PaymentStatus) -> list[str]:
+    """The UPI numbers on a payment: the first, then the rest's."""
+    given = (
+        upi_number(payment.method, payment.reference),
+        upi_number(payment.rest_method, payment.rest_reference),
+    )
+    return [number for number in given if number is not None]
+
+
+def _has_number(prefix: str, numbers: Collection[str]) -> ColumnElement[bool]:
+    """Narrows the rows read; `upi_number` then decides. Written exactly as the
+    two indexes on `payment_status` are, or Postgres reads every payment."""
+    number = upi_number_sql(f"payment_status.{prefix}reference")
+    is_upi: ColumnElement[bool] = literal_column(f"payment_status.{prefix}method = 'upi'")
+    return and_(is_upi, literal_column(number, String).in_(numbers))
+
+
+def _uses(
+    db: Session, brands: ColumnElement[bool], numbers: Collection[str]
+) -> list[Use]:
+    """Every time these brands gave one of these numbers, in one query."""
+    if not numbers:
+        return []
+    rows = db.execute(
+        select(
+            PaymentStatus.id,
+            Campaign.brand_id,
+            Application.creator_id,
+            PaymentStatus.amount_paise,
+            PaymentStatus.method,
+            PaymentStatus.reference,
+            PaymentStatus.rest_method,
+            PaymentStatus.rest_reference,
+        )
+        .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)
+        .join(Application, Application.id == DealMemo.application_id)
+        .join(Campaign, Campaign.id == Application.campaign_id)
+        .where(
+            brands,
+            or_(
+                _has_number("", numbers),
+                _has_number("rest_", numbers),
+            ),
+        )
+    ).all()
+    # Read again here, so one rule decides what a number is.
+    return [
+        Use(number, row.id, row.brand_id, row.creator_id, row.amount_paise)
+        for row in rows
+        for number in (
+            upi_number(row.method, row.reference),
+            upi_number(row.rest_method, row.rest_reference),
+        )
+        if number is not None and number in numbers
+    ]
+
+
+def _brands_of(payment_ids: Collection[uuid.UUID]) -> ColumnElement[bool]:
+    return Campaign.brand_id.in_(
+        select(Campaign.brand_id)
+        .join(Application, Application.campaign_id == Campaign.id)
+        .join(DealMemo, DealMemo.application_id == Application.id)
+        .join(PaymentStatus, PaymentStatus.deal_memo_id == DealMemo.id)
+        .where(PaymentStatus.id.in_(payment_ids))
+    )
+
+
+# --- asking the brand ----------------------------------------------------------
+
+
+def ask_if_used(
+    db: Session, payment: PaymentStatus, *, method: str, reference: str, checked: bool
+) -> None:
+    """Refuse a reference the brand already gave for another creator, or for
+    this payment before, until it says it has checked."""
+    number = upi_number(method, reference)
+    if number is None or checked:
+        return
+    if number in _numbers_of(payment):
+        raise ReferenceAlreadyUsed(
+            "You gave this same UPI reference for this payment before. A second "
+            "payment has a reference of its own. Check it in your UPI app; if it "
+            "is right, send it again with `reference_checked`."
+        )
+    creator_id = db.scalar(
+        select(Application.creator_id)
+        .join(DealMemo, DealMemo.application_id == Application.id)
+        .where(DealMemo.id == payment.deal_memo_id)
+    )
+    uses = _uses(db, _brands_of([payment.id]), [number])
+    if any(use.creator_id != creator_id for use in uses):
+        raise _for_another_creator()
+
+
+def _for_another_creator() -> ReferenceAlreadyUsed:
+    return ReferenceAlreadyUsed(
+        "You gave this UPI reference for another creator's payment too. One UPI "
+        "payment goes to one person. Check it in your UPI app; if it is right, "
+        "send it again with `reference_checked`."
+    )
+
+
+@dataclass(frozen=True)
+class Batch:
+    """Who each number in a bulk marking is given for: in the batch itself, and
+    on the brand's payments already marked."""
+
+    creators_by_number: dict[str, set[uuid.UUID]]
+
+    def ask_if_used(
+        self, creator_id: uuid.UUID, *, method: str, reference: str, checked: bool
+    ) -> None:
+        number = upi_number(method, reference)
+        if number is None or checked:
+            return
+        if self.creators_by_number.get(number, set()) - {creator_id}:
+            raise _for_another_creator()
+
+
+def batch(
+    db: Session,
+    brand_id: uuid.UUID,
+    given: Iterable[tuple[uuid.UUID, str, str]],
+) -> Batch:
+    """The batch's rows as (creator, method, reference). Two creators' rows with
+    one number are both asked about: either may be the slip."""
+    creators: dict[str, set[uuid.UUID]] = {}
+    for creator_id, method, reference in given:
+        number = upi_number(method, reference)
+        if number is not None:
+            creators.setdefault(number, set()).add(creator_id)
+    for use in _uses(db, Campaign.brand_id == brand_id, list(creators)):
+        creators[use.number].add(use.creator_id)
+    return Batch(creators)
+
+
+# --- telling the creator ----------------------------------------------------------
+
+
+def on_payments(
+    db: Session,
+    payments: Iterable[PaymentStatus],
+    *,
+    limited_since: datetime | None,
+) -> dict[uuid.UUID, SameReference]:
+    """What else each payment's reference was given for, by payment; one with
+    nothing to say is left out. One query however many.
+
+    Only until the creator confirms: it is there to make them look first. A
+    limited sign-in is told nothing that rests on a deal begun before it (AU1).
+    """
+    asked = {
+        payment.id: numbers
+        for payment in payments
+        if payment.confirmed_at is None and (numbers := _numbers_of(payment))
+    }
+    if not asked:
+        return {}
+    uses = _uses(
+        db,
+        and_(_brands_of(asked), deal_began_since(limited_since)),
+        list({n for numbers in asked.values() for n in numbers}),
+    )
+    by_number: dict[tuple[uuid.UUID, str], list[Use]] = {}
+    own: dict[uuid.UUID, Use] = {}
+    for use in uses:
+        by_number.setdefault((use.brand_id, use.number), []).append(use)
+        own[use.payment_id] = use
+    told: dict[uuid.UUID, SameReference] = {}
+    for payment_id, numbers in asked.items():
+        mine = own.get(payment_id)
+        if mine is None:
+            continue
+        shared = [use for n in set(numbers) for use in by_number[(mine.brand_id, n)]]
+        found = _what(mine, shared, repeated=len(set(numbers)) < len(numbers))
+        if found is not None:
+            told[payment_id] = found
+    return told
+
+
+def _what(mine: Use, shared: list[Use], *, repeated: bool) -> SameReference | None:
+    """The one thing to tell, or nothing."""
+    own_deals = {
+        use.payment_id: use.amount_paise
+        for use in shared
+        if use.creator_id == mine.creator_id
+    }
+    if any(use.creator_id != mine.creator_id for use in shared):
+        also_for = ANOTHER_CREATOR
+    elif repeated:
+        also_for = THIS_PAYMENT
+    elif len(own_deals) > 1:
+        also_for = YOUR_OTHER_DEALS
+    else:
+        return None
+    return SameReference(also_for, len(own_deals), sum(own_deals.values()))

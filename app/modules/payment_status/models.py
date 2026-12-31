@@ -42,6 +42,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    literal_column,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -67,6 +68,30 @@ BRAND_ANSWERS: tuple[str, ...] = (SENT_REST, PAID_IN_FULL)
 # them; per-method rules live in the service, where they can say something
 # useful when they fail.
 REFERENCE_MAX_LENGTH = 32
+
+
+# A UPI reference inside what a brand typed (D-260): twelve or more digits in a
+# row, as apps show them, or twelve in even groups, as people write them. An
+# Indian mobile with its country code has twelve too, so it is read only when
+# nothing else is there: a real reference can look like one.
+# `same_reference.upi_number` reads the same three; a test holds them together.
+_NOT_A_MOBILE = "(?!91[6-9][0-9]{9}(?![0-9]))"
+UPI_DIGITS_IN_A_ROW = f"(?<![0-9]){_NOT_A_MOBILE}[0-9]{{12,}}"
+UPI_DIGITS_AT_ALL = "[0-9]{12,}"
+_GAP = "[ ./:#_-]{0,3}"
+UPI_DIGITS_IN_GROUPS = (
+    f"(?<![0-9]){_NOT_A_MOBILE}(?:{_GAP.join(['[0-9]{4}'] * 3)}|{_GAP.join(['[0-9]{6}'] * 2)}"
+    f"|{_GAP.join(['[0-9]{3}'] * 4)})(?![0-9])"
+)
+
+
+def upi_number_sql(column: str) -> str:
+    """The UPI number in a reference, in SQL, exactly as its index holds it."""
+    return (
+        f"coalesce(substring({column}, '{UPI_DIGITS_IN_A_ROW}'), "
+        f"regexp_replace(substring({column}, '{UPI_DIGITS_IN_GROUPS}'), "
+        f"'[^0-9]', '', 'g'), substring({column}, '{UPI_DIGITS_AT_ALL}'))"
+    )
 
 
 class PaymentStatus(Base):
@@ -142,6 +167,18 @@ class PaymentStatus(Base):
             "ix_payment_status_outstanding",
             "due_on",
             postgresql_where=text("marked_paid_at IS NULL"),
+        ),
+        # One UPI reference on two payments (D-260, same_reference.py), found by
+        # its number: the one marked sent with, and the rest's.
+        Index(
+            "ix_payment_status_upi_digits",
+            literal_column(upi_number_sql("reference")),
+            postgresql_where=text("method = 'upi'"),
+        ),
+        Index(
+            "ix_payment_status_rest_upi_digits",
+            literal_column(upi_number_sql("rest_reference")),
+            postgresql_where=text("rest_method = 'upi'"),
         ),
     )
 

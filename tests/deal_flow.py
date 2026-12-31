@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.modules.auth.tokens import PHONE_CODE_ONLY, TWO_FACTORS, create_access_token
-from tests.factories import build_brand, build_creator
+from tests.factories import build_brand, build_creator, fake_rrn
 
 CAMPAIGNS_URL = "/api/v1/campaigns"
 MEMOS_URL = "/api/v1/deal-memos"
@@ -124,10 +124,6 @@ def accepted_memo(
     return str(memo_id)
 
 
-# A 12-digit UPI reference, as a brand marking a payment sends.
-PAYMENT_REFERENCE = "412345678901"
-
-
 def finish_deal(client: TestClient, brand: User, creator: User, memo_id: str) -> None:
     """Work sent and approved, money sent and confirmed: a finished deal."""
     proof = client.post(
@@ -141,7 +137,7 @@ def finish_deal(client: TestClient, brand: User, creator: User, memo_id: str) ->
     )
     client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     confirmed = client.post(

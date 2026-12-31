@@ -14,8 +14,7 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-
-RRN = "412345678901"
+from tests.factories import fake_rrn
 
 
 def reliability_url(brand_id) -> str:
@@ -45,7 +44,7 @@ def approved_deal(client: TestClient, db, clock, brand, creator=None) -> str:
 def pay(client, brand, memo_id) -> None:
     response = client.post(
         f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
-        json={"method": "upi", "reference": RRN},
+        json={"method": "upi", "reference": fake_rrn()},
         headers=brand.headers,
     )
     assert response.status_code == 200, response.text

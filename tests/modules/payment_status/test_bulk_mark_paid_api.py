@@ -26,7 +26,7 @@ from tests.deal_flow import (
     brand_user,
     creator_user,
 )
-from tests.factories import create_account
+from tests.factories import create_account, fake_rrn
 from tests.query_counts import count_queries
 
 URL = "/api/v1/brands/me/payments/mark-paid"
@@ -141,7 +141,7 @@ def statements_to_mark(client, brand: User, memo_ids: list[str]) -> list[str]:
     """The SQL one bulk request runs, every row recorded."""
     with count_queries() as statements:
         response = mark(
-            client, brand, *(row(m, f"4123456789{i:02d}") for i, m in enumerate(memo_ids))
+            client, brand, *(row(memo_id, fake_rrn()) for memo_id in memo_ids)
         )
     assert response.status_code == 200, response.text
     assert response.json()["recorded"] == len(memo_ids)
