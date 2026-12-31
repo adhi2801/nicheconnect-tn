@@ -22,12 +22,12 @@ from app.modules.payment_status import late_confirmation, reliability, service
 from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.paid_dates import sent_in_full_on, sent_in_full_on_sql
 from tests.deal_flow import (
-    LINK,
     MEMOS_URL,
     NOTIFICATIONS_URL,
     accepted_memo,
     brand_user,
     creator_user,
+    link_for,
 )
 from tests.factories import create_account, fake_rrn
 
@@ -45,7 +45,11 @@ class Deal:
         memo_id = self.memo_id = accepted_memo(client, brand, creator)
         proof = client.post(
             f"{MEMOS_URL}/{memo_id}/proof",
-            json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+            json={
+                "content_url": link_for(memo_id),
+                "format": "reel",
+                "disclosure_confirmed": True,
+            },
             headers=creator.headers,
         ).json()
         self.url = f"{MEMOS_URL}/{memo_id}/payment"

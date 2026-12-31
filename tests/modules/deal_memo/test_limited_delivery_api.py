@@ -16,7 +16,7 @@ from app.modules.auth.models.auth_session import AuthSession
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from tests.deal_flow import LINK, MEMOS_URL, accepted_memo
+from tests.deal_flow import LINK, MEMOS_URL, accepted_memo, link_for
 from tests.limited_sessions import limited_headers
 from tests.modules.deal_memo.test_draft_files_api import describe, png
 from tests.modules.deal_memo.test_limited_deals_api import BEGAN, OLD, told
@@ -146,6 +146,8 @@ def test_proof_reaches_the_brand_and_answers_only_with_itself(client, db, clock,
         "text_flags": [],
         "changes_can_be_asked": True,
         "sent_back_unopened": False,
+        # Null: an older deal this sign-in is not shown might have it (D-267).
+        "used_on_another_deal": None,
     }
     url = f"{MEMOS_URL}/{memo_id}"
     brand = pair.brand.headers
@@ -333,9 +335,11 @@ def test_the_owners_own_delivery_is_as_it_was(client, db, pair):
     """No older deal is kept from it, and no query is spent on returns."""
     memo_id, waiting = pair.deal(), pair.deal(**DEALS["waiting"][0])
     owner = pair.creator.headers
+    # The waiting deal has PROOF's post, which its owner would be asked about.
+    own = PROOF | {"content_url": link_for(memo_id)}
 
     with count_queries() as statements:
-        assert post(client, owner, memo_id, "proof").status_code == 201
+        assert post(client, owner, memo_id, "proof", own).status_code == 201
     assert not [s for s in statements if "account_return" in s]
     # Told why, where a limited session is told nothing.
     refused = post(client, owner, waiting, "proof")

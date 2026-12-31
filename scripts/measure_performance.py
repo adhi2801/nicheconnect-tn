@@ -330,7 +330,8 @@ def measure_writes(
             f"{memos}/{memo}/proof",
             creator_headers,
             {
-                "content_url": "https://www.instagram.com/reel/abc123/",
+                # A post of this deal's own, or the creator is asked (D-267).
+                "content_url": f"https://www.instagram.com/reel/{memo}/",
                 "format": "reel",
                 "disclosure_confirmed": True,
             },
@@ -469,7 +470,11 @@ def measure_writes(
                 )["id"]
                 shown_ids.append(draft)
                 write("GET /deal-memos/{id}/drafts", drafts, brand_headers, method="GET")
-                proof_cleaning_service.clean_attached(db, get_file_store(), now)
+                cleaned = proof_cleaning_service.clean_attached(
+                    db, get_file_store(), lambda now=now: now
+                )
+                if cleaned.failed:
+                    raise SystemExit("a draft's image could not be cleaned")
                 write(
                     "GET /deal-memos/{id}/drafts/{id}/files",
                     f"{drafts}/{draft}/files",

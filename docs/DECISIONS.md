@@ -3594,3 +3594,22 @@ Newest entries at the bottom.
   8. **Not known:** neither page mentions a code scanned from a screen, NPCI's own copy could not be opened. Nor is it known whether the rule has changed since. The change of February 2026 that `docs/PLATFORM_AND_TECH_PLAN.md` names appears to be about typing a UPI ID at a merchant's checkout (Razorpay and Cashfree, search results, 31 December 2026). **Owed before launch, as in D-085: trying it on real phones with the main UPI apps.**
   9. **Owed, Erode Harish's yes:** `docs/standards/frontend.md` (sections on pay details), `legal.md` section 3.9, `ux.md` and `frontend/design/` still say "pay link".
 - Proven by: `tests/modules/payment_status/test_upi_api.py`, with 9 rules broken on purpose and seen caught.
+
+## D-267: A creator is asked before one post is proof on two deals, and the brand is told
+- Date: 2026-12-31
+- Approved by: Adhi, in session, "yes" to the reused-proof warning with its small database change; and on 1 January 2027, "yes" to building it with no database change (point 6).
+- Context: the check of proof files (C15). One reel could be given as proof to two brands, each paying for it as its own, and neither could see it.
+- Options considered: A) ask the creator, then tell the brand; B) refuse the second proof; C) leave it.
+- Chosen: A.
+- Reason: B is wrong for two brands that agreed to share a post, and for a month's insights screenshot that serves two deals. Expensify and Zoho Expense warn of a receipt used twice and let people decide (search results, 31 December 2026; their pages were not opened).
+- Consequences / follow-ups:
+  1. `POST /deal-memos/{id}/proof` answers 409 `proof_already_used` when the post or a file is on another of the creator's deals. Sent again with `reuse_checked: true`, it is taken.
+  2. **The brand reads `used_on_another_deal` on that proof,** never which deal or whose. The deal that had the post first is not marked, even when its brand asked for a change and the post came back later.
+  3. **Only links that clearly name one post are compared,** by that post's own name, so one is known however its link was copied: X's by its number, whoever's name is in the link ([Bram Van Damme, 22 November 2017](https://www.bram.us/2017/11/22/accessing-a-tweet-using-only-its-id-and-without-the-twitter-api)); YouTube's by its video; Instagram's, Facebook's, Threads', LinkedIn's, ShareChat's and Snapchat's by the code in the path. A profile, a playlist or a sound is no post, and two of those are never called the same: a wrong accusation is worse than a miss. The forms of all but X's are from our own knowledge, with no source opened.
+  4. **What does not count:** a proof the brand sent back, one still unanswered on a cancelled deal, a file nobody could open, and the same deal's own proofs. So while the first brand waits for its change, the second reads false, and true again once it is back: that much it could guess about the other deal.
+  5. **A limited sign-in (AU1, D-258), either side's, is neither asked nor told** of a deal begun before it. It reads null, not false, so nobody takes it for "no". The other side's own sign-in reads the truth.
+  6. **Nothing is stored,** the creator's answer included: an app could send it unasked, and the record would hold it against an honest creator. The mark is worked out when read, so it stays right when the other deal changes, and when two are sent at the same moment.
+  7. **What it cannot see:** a picture cropped or saved again, a video uploaded twice, a link in a form we do not know, one LinkedIn post linked by two of its numbers, a short share link beside the full one, and the same post given by two different creators.
+  8. **Where it shows:** on the deal's proof and the brand's answer to it. Not in the notice, the content library or the campaign report, and silence can still approve a proof the brand never opened (D-146).
+  9. Still for the website: the question before sending, and the line on the brand's side.
+- Proven by: `tests/modules/deal_memo/test_proof_reuse_api.py`, with 24 rules broken on purpose and seen caught; speed in `docs/PERFORMANCE.md`.

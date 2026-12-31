@@ -22,11 +22,11 @@ from app.modules.deal_memo import anchor_service
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.shipment_models import BarterShipment
 from tests.deal_flow import (
-    LINK,
     MEMOS_URL,
     accepted_memo,
     brand_user,
     creator_user,
+    link_for,
 )
 from tests.factories import create_account, fake_rrn
 from tests.limited_sessions import limited_headers
@@ -94,7 +94,11 @@ class Deals:
         proof = self._post(
             creator,
             f"{url}/proof",
-            {"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+            {
+                "content_url": link_for(memo_id),
+                "format": "reel",
+                "disclosure_confirmed": True,
+            },
         )
         self._post(brand, f"{url}/proof/{proof['id']}/approve")
         self._post(brand, f"{url}/notes", {"body": "Thank you for the reel."})
@@ -165,7 +169,14 @@ def test_only_what_is_on_a_deal_begun_since_is_read(client, deals, side):
             url = deals.url(name, part)
             seen = client.get(url, headers=limited)
             assert seen.status_code == 200, (url, seen.text)
-            assert seen.content == client.get(url, headers=who.headers).content, url
+            whole = client.get(url, headers=who.headers).content
+            if part == "proof":
+                # The one difference: an older deal might have the post, so this
+                # sign-in reads that we cannot say (D-267).
+                said = b'"used_on_another_deal":%s'
+                assert whole.count(said % b"false") == 1, url
+                whole = whole.replace(said % b"false", said % b"null")
+            assert seen.content == whole, url
 
 
 @pytest.mark.parametrize("side", ["brand", "creator"])
