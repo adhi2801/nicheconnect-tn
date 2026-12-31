@@ -3511,6 +3511,7 @@ Newest entries at the bottom.
   5. `payment_reference_correction` holds what was replaced, for as long as the payment's own record; both sides' exports hold it. The database refuses to change or delete a row (Adhi, 31 December 2026, "yes"), so erasing old payment records needs the owner's login, as for the deal record. The migration's downgrade refuses while there is one.
   6. **Erode Harish's yes** to the lines this changes in `docs/standards/trust-and-safety.md` and `docs/standards/database.md`, which belong to both founders: given on 31 December 2026, relayed by Adhi ("yes").
   7. **What it does not fix.** It cannot tell a slip from a better guess: only the receiver's own bank shows that, so a correction is never proof of payment.
+  8. **On a brand's team,** its owner, admins and finance may correct one, as they may mark a payment sent; campaign managers may not (Adhi, 31 December 2026, "yes").
 - Proven by: `tests/modules/payment_status/test_correct_reference_api.py` and `test_payment_concurrency.py`, with every rule broken on purpose and seen caught; speed in `docs/PERFORMANCE.md`.
 
 ## D-262: Every postmortem is held to the template by a test

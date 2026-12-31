@@ -99,6 +99,8 @@ ACT_ROUTES: Final[dict[str, frozenset[Route]]] = {
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/mark-paid"),
             ("POST", "/api/v1/brands/me/payments/mark-paid"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/received-less/answer"),
+            # Whoever may give a reference may correct it (D-261).
+            ("POST", "/api/v1/deal-memos/{memo_id}/payment/correct-reference"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute/entries"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute/close"),

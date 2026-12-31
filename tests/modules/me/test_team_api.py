@@ -21,7 +21,7 @@ from app.modules.auth.models.brand_team import (
     BrandMember,
 )
 from app.modules.auth.models.creator import Creator
-from tests.deal_flow import MEMOS_URL, User, accepted_memo, brand_user
+from tests.deal_flow import LINK, MEMOS_URL, User, accepted_memo, brand_user
 from tests.deal_flow import creator_user as make_creator
 from tests.factories import create_account, fake_rrn, unique_test_phone
 from tests.step_up import with_code
@@ -174,6 +174,37 @@ def test_finance_marks_payments_but_never_runs_campaigns(client, db, clock, owne
         headers=finance.headers,
     )
     assert marked.status_code == 200, marked.text
+
+
+def test_a_reference_is_corrected_by_finance_and_never_by_a_campaign_manager(
+    client, db, clock, owner
+):
+    creator = make_creator(db, clock)
+    memo_id = accepted_memo(client, owner, creator)
+    proof = client.post(
+        f"{MEMOS_URL}/{memo_id}/proof",
+        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        headers=creator.headers,
+    ).json()["id"]
+    client.post(f"{MEMOS_URL}/{memo_id}/proof/{proof}/approve", headers=owner.headers)
+    marked = client.post(
+        f"{MEMOS_URL}/{memo_id}/payment/mark-paid",
+        json={"method": "upi", "reference": fake_rrn()},
+        headers=owner.headers,
+    )
+    assert marked.status_code == 200, marked.text
+
+    def correct(member):
+        return client.post(
+            f"{MEMOS_URL}/{memo_id}/payment/correct-reference",
+            json={"part": "payment", "method": "upi", "reference": fake_rrn()},
+            headers=member.headers,
+        )
+
+    manager = join(client, db, clock, owner, "campaigns")
+    problem(correct(manager), 403, "brand_role_not_allowed")
+    corrected = correct(join(client, db, clock, owner, "finance"))
+    assert corrected.status_code == 200, corrected.text
 
 
 def test_only_the_owner_makes_an_admin_and_only_with_a_code(client, db, clock, owner):
