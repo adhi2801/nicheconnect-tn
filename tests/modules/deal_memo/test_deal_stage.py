@@ -250,6 +250,24 @@ def test_a_deal_whose_money_never_came_holds_the_brand_and_not_the_creator(statu
     assert _holds(found, creator=True) is False
 
 
+@pytest.mark.parametrize("status", ["accepted", "cancelled"])
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        (None, None),
+        (payment(), date(2026, 10, 11)),
+        (payment(marked=True), date(2026, 10, 11)),
+        (payment(confirmed=True), None),
+    ],
+)
+def test_the_payments_date_is_carried_until_it_is_confirmed(status, record, expected):
+    found = stage_of(memo(status), [proof("approved")], record, NOW)
+
+    assert found.payment_due_on == expected
+    # `is`: a stage says so or not, and never carries something else here.
+    assert found.not_received is False
+
+
 def test_money_said_to_be_sent_that_never_came_waits_on_the_brand():
     """D-249: the creator has answered, so the next move is the brand's."""
     sent = payment(marked=True)
