@@ -1,4 +1,4 @@
-"""The UPI pay link (D-085): the creator's UPI ID, given with consent, and
+"""Paying a creator by UPI (D-085, D-266): the creator's UPI ID, given with consent, and
 the brand paying it from its own UPI app.
 
 The rules that matter: nobody can add one until the notice exists; consent
@@ -14,6 +14,7 @@ test_upi_hold_api.py. Here, `give` asks for the code as an app would, and
 """
 
 from datetime import timedelta
+from urllib.parse import parse_qs
 
 import pytest
 from sqlalchemy import select, text
@@ -310,7 +311,7 @@ def test_it_is_in_the_creators_export_and_not_the_brands(client, clock, creator,
 # --- the brand paying --------------------------------------------------------------------
 
 
-def test_the_brand_gets_a_pay_link_for_the_open_payment(
+def test_the_brand_gets_a_code_to_scan_for_the_open_payment(
     client, db, clock, brand, creator
 ):
     give_and_wait(client, clock, creator)
@@ -327,11 +328,11 @@ def test_the_brand_gets_a_pay_link_for_the_open_payment(
     assert body["amount_paise"] == 800_000
     assert body["currency"] == "INR"
     assert body["unavailable_reason"] is None
-    assert body["pay_link"] == upi_service.pay_link(
+    assert body["qr_text"] == upi_service.qr_text(
         UPI_ID, name, 800_000, "Pongal sweets launch"
     )
-    assert body["pay_link"].startswith("upi://pay?pa=meena.cooks%40okhdfcbank&pn=")
-    assert "&am=8000.00&cu=INR&tn=Pongal%20sweets%20launch" in body["pay_link"]
+    assert body["qr_text"].startswith("upi://pay?pa=meena.cooks@okhdfcbank&pn=")
+    assert "&am=8000.00&cu=INR&tn=Pongal%20sweets%20launch" in body["qr_text"]
 
 
 def test_a_fresh_upi_id_is_flagged_to_the_brand(client, clock, brand, creator):
@@ -352,29 +353,29 @@ def test_without_a_upi_id_the_brand_is_told_to_pay_another_way(client, brand, cr
 
     body = pay_details(client, brand, memo_id).json()
 
-    assert body["pay_link"] is None
+    assert body["qr_text"] is None
     assert body["upi_id"] is None
     assert body["unavailable_reason"] == "no_upi_id"
 
 
-def test_above_upis_limit_there_is_no_link(client, clock, brand, creator):
+def test_above_upis_limit_there_is_no_code(client, clock, brand, creator):
     give_and_wait(client, clock, creator)
     memo_id = approved_deal(client, brand, creator, fee_amount_paise=1_00_001 * 100)
 
     body = pay_details(client, brand, memo_id).json()
 
-    assert body["pay_link"] is None
+    assert body["qr_text"] is None
     assert body["unavailable_reason"] == "above_upi_limit"
 
 
-def test_exactly_at_the_limit_there_is_a_link(client, clock, brand, creator):
+def test_exactly_at_the_limit_there_is_a_code(client, clock, brand, creator):
     give_and_wait(client, clock, creator)
     memo_id = approved_deal(client, brand, creator, fee_amount_paise=1_00_000 * 100)
 
     body = pay_details(client, brand, memo_id).json()
 
     assert body["unavailable_reason"] is None
-    assert "&am=100000.00&" in body["pay_link"]
+    assert "&am=100000.00&" in body["qr_text"]
 
 
 def test_once_marked_paid_the_upi_id_is_not_shown_again(client, clock, brand, creator):
@@ -434,7 +435,7 @@ def test_pay_details_are_rate_limited_harder_than_other_reads(client, brand, cre
     assert answers[allowed] == 429
 
 
-# --- the link itself ----------------------------------------------------------------------
+# --- the code itself ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -442,11 +443,58 @@ def test_pay_details_are_rate_limited_harder_than_other_reads(client, brand, cre
     [(800_000, "8000.00"), (5, "0.05"), (1_00_000_00, "100000.00"), (12_345, "123.45")],
 )
 def test_the_amount_is_rupees_with_two_decimals(paise, amount):
-    assert f"&am={amount}&" in upi_service.pay_link(UPI_ID, "Meena", paise, "x")
+    assert f"&am={amount}&" in upi_service.qr_text(UPI_ID, "Meena", paise, "x")
+
+
+def test_only_the_upi_ids_own_at_sign_is_left_as_it_is():
+    """As NPCI's examples write it; one in a name or a note is encoded."""
+    text = upi_service.qr_text("a.b@okaxis", "Meena @ home", 100, "with @brand")
+
+    assert "?pa=a.b@okaxis&" in text
+    assert text.count("@") == 1
+
+
+def test_the_longest_tamil_name_and_note_still_make_a_code_a_phone_can_read():
+    name, note = (
+        ("\u0bae\u0bc0\u0ba9\u0bbe " * 20)[:100],
+        "\u0baa\u0bca\u0b99\u0bcd\u0b95\u0bb2\u0bcd " * 10,
+    )
+
+    text = upi_service.qr_text("a" * 116 + "@okhdfcbank", name, 1_00_000_00, note)
+    fields = parse_qs(text.removeprefix("upi://pay?"))
+
+    # What a QR code of size 15 holds at medium error correction.
+    assert len(text) <= 412
+    # Whole words only, from the start.
+    assert name.startswith(fields["pn"][0] + " ")
+    assert note.startswith(fields["tn"][0] + " ")
+
+
+def test_one_long_word_is_cut_and_a_short_name_is_not():
+    long = parse_qs(
+        upi_service.qr_text(UPI_ID, "\u0bae" * 100, 100, "x").partition("?")[2]
+    )
+    short = parse_qs(
+        upi_service.qr_text(UPI_ID, "Meena Cooks", 100, "x").partition("?")[2]
+    )
+
+    assert long["pn"] == ["\u0bae" * 13]
+    assert short["pn"] == ["Meena Cooks"]
+
+
+def test_no_link_to_open_is_ever_offered(client, clock, brand, creator):
+    """UPI apps must refuse a link that pays a person (NPCI, OC 76A)."""
+    give_and_wait(client, clock, creator)
+    memo_id = approved_deal(client, brand, creator)
+
+    body = pay_details(client, brand, memo_id).json()
+
+    assert "pay_link" not in body
+    assert [name for name, value in body.items() if "upi://" in str(value)] == ["qr_text"]
 
 
 def test_every_value_is_percent_encoded():
-    link = upi_service.pay_link("a.b@okaxis", "Meena & Co", 100, "Diwali: 2 reels/day")
+    link = upi_service.qr_text("a.b@okaxis", "Meena & Co", 100, "Diwali: 2 reels/day")
 
     assert "pn=Meena%20%26%20Co" in link
     assert "tn=Diwali%3A%202%20reels%2Fday" in link
@@ -454,14 +502,14 @@ def test_every_value_is_percent_encoded():
 
 
 def test_only_person_to_person_fields_are_sent():
-    link = upi_service.pay_link(UPI_ID, "Meena", 100, "x")
+    link = upi_service.qr_text(UPI_ID, "Meena", 100, "x")
     keys = [part.split("=")[0] for part in link.removeprefix("upi://pay?").split("&")]
 
     assert keys == ["pa", "pn", "am", "cu", "tn"]
 
 
 def test_the_note_is_kept_short():
-    link = upi_service.pay_link(UPI_ID, "Meena", 100, "x" * 80)
+    link = upi_service.qr_text(UPI_ID, "Meena", 100, "x" * 80)
 
     assert link.endswith("tn=" + "x" * upi_service.NOTE_MAX_LENGTH)
 

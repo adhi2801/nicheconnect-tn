@@ -2807,7 +2807,7 @@ export interface paths {
         };
         /**
          * How to pay the creator by UPI
-         * @description For the brand on this deal, while its payment is open: the creator's UPI ID, the amount and a `upi://pay` link that opens the brand's own UPI app with everything filled in. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `pay_link` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Then mark the payment sent with the UPI reference, as usual.
+         * @description For the brand on this deal, while its payment is open: the creator's UPI ID and the amount, to copy, and the text of a QR code that fills both in when scanned inside the brand's own UPI app. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `qr_text` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Then mark the payment sent with the UPI reference, as usual.
          */
         get: operations["read_pay_details_api_v1_deal_memos__memo_id__payment_pay_details_get"];
         put?: never;
@@ -8989,7 +8989,7 @@ export interface components {
             passport_indexing: components["schemas"]["FeatureRead"];
             /** @description Reach and views read from proof screenshots (D-070), behind its validation pack question */
             results_from_proof: components["schemas"]["FeatureRead"];
-            /** @description A creator adding a UPI ID, and the pay link brands open from it (D-085): on once its notice exists. Until then brands pay by bank transfer */
+            /** @description A creator adding a UPI ID, and the code brands scan to pay it (D-085, D-266): on once its notice exists. Until then brands pay by bank transfer */
             upi_ids: components["schemas"]["FeatureRead"];
         };
         /**
@@ -10801,9 +10801,12 @@ export interface components {
          * PayDetailsRead
          * @description What the brand needs to pay the creator directly, by UPI.
          *
-         *     `pay_link` opens the brand's own UPI app with everything filled in; the
-         *     brand checks the name the app shows (the bank's, not ours) and approves
-         *     with its PIN. NicheConnect TN never receives the money. `pay_link` is
+         *     Draw `qr_text` as a QR code for the brand to scan with the scanner inside
+         *     its own UPI app, not the phone's camera, which opens it as a link. Offer to
+         *     copy the UPI ID and the amount for a brand paying from the phone it is
+         *     reading on. Never make it a link or a button: UPI apps must refuse a link
+         *     that pays a person. The brand checks the name the app shows (the bank's,
+         *     not ours) and approves with its PIN. NicheConnect TN never receives the money. `qr_text` is
          *     null when the creator has added no UPI ID, or when the amount is above
          *     what UPI allows between people in a day, and `unavailable_reason` says
          *     which: pay by bank transfer instead, once the creator has confirmed the
@@ -10825,15 +10828,15 @@ export interface components {
              */
             currency: "INR";
             /**
-             * Pay Link
-             * @description A upi://pay link; render it as a button, or as a QR code
-             */
-            pay_link: string | null;
-            /**
              * Payee Name
              * @description The creator's display name
              */
             payee_name: string;
+            /**
+             * Qr Text
+             * @description The text of a QR code to scan from the screen. Not a link to open, nor a picture to save or share: UPI apps cap a shared one at Rs 2,000
+             */
+            qr_text: string | null;
             /** Unavailable Reason */
             unavailable_reason: ("no_upi_id" | "above_upi_limit") | null;
             /** Upi Id */

@@ -1,9 +1,10 @@
-"""The UPI pay link: a creator's UPI ID, and the brand paying it in one tap (D-085).
+"""A creator's UPI ID, and the brand paying it by scanning a code (D-085, D-266).
 
 Today a brand copies an amount and a UPI ID by hand, the most error-prone
-step in a deal. The pay link is NPCI's own `upi://pay` deep link: any UPI
-app opens it with the payee, the amount and a note filled in, shows the
-payee's name as their bank holds it, and asks the brand for its PIN. The
+step in a deal. The brand scans a QR code of NPCI's own `upi://pay` text with
+any UPI app, which fills in the payee, the amount and a note, shows the
+payee's name as their bank holds it, and asks for the PIN. It is never opened
+as a link: UPI apps must refuse a link that pays a person (NPCI, OC 76A). The
 money goes from the brand's bank to the creator's; it never passes through
 us (constraint 1), and nothing here could make it.
 
@@ -30,7 +31,7 @@ docs/decided/PROPOSAL_UPI_PAY_LINK.md:
     in the last 24 hours; the brand's UPI app shows the bank's name for the
     payee before the PIN, which is the check that matters, and the brand is
     told to read it.
-- A payment above UPI's limit failing at the bank: no link is offered above
+- A payment above UPI's limit failing at the bank: no code is offered above
   it, and the reason says so.
 """
 
@@ -88,6 +89,10 @@ UPI_PERSON_TO_PERSON_LIMIT_PAISE = 1_00_000 * 100
 RECENT_CHANGE = timedelta(hours=24)
 # Kept short: UPI apps show the note in a single line.
 NOTE_MAX_LENGTH = 50
+# How much of the code's text the name, and the note, may each take. A Tamil
+# letter takes nine characters there, and past 412 in all the squares
+# are too small for a phone to read off a screen.
+QR_WORDS_MAX = 120
 
 
 @dataclass(frozen=True)
@@ -103,7 +108,7 @@ class PayDetails:
     payee_name: str
     upi_id: str | None
     amount_paise: int
-    pay_link: str | None
+    qr_text: str | None
     unavailable_reason: str | None
     upi_id_set_at: datetime | None
     upi_id_changed_recently: bool
@@ -316,24 +321,45 @@ def remove_for_creator(db: Session, creator: Creator) -> None:
     db.commit()
 
 
-def pay_link(upi_id: str, payee_name: str, amount_paise: int, note: str) -> str:
-    """NPCI's `upi://pay` link for paying one person.
+def _short(words: str) -> str:
+    """As many whole words as fit the code, encoded; of one long word, as
+    many letters. A note was already cut to its own length, maybe mid-word."""
+
+    def fits(text: str) -> bool:
+        return len(quote(text, safe="")) <= QR_WORDS_MAX
+
+    kept = words
+    while not fits(kept) and " " in kept.strip():
+        kept = kept.strip().rpartition(" ")[0]
+    while not fits(kept):
+        kept = kept[:-1]
+    return kept
+
+
+def qr_text(upi_id: str, payee_name: str, amount_paise: int, note: str) -> str:
+    """What a QR code for paying one person says: NPCI's `upi://pay` text.
 
     Only the person-to-person fields: payee address, payee name, amount,
     currency and note. The merchant fields (`tr`, `mc`) are for registered
     merchants, which a creator is not. Every value is percent-encoded, with a
-    space as %20, as the linking specification asks.
+    space as %20, as the linking specification asks; the `@` of the UPI ID is
+    left as it is, as in every one of its examples.
+
+    Left out though the specification marks them mandatory: `sign` and `orgid`,
+    which only the creator's own UPI app could give, and `mode`, to be tried on
+    real phones first. An app may warn that it cannot tell who made the code.
     """
     rupees, paise = divmod(amount_paise, 100)
     fields = {
         "pa": upi_id,
-        "pn": payee_name,
+        "pn": _short(payee_name),
         "am": f"{rupees}.{paise:02d}",
         "cu": "INR",
-        "tn": note[:NOTE_MAX_LENGTH],
+        "tn": _short(note[:NOTE_MAX_LENGTH]),
     }
     return "upi://pay?" + "&".join(
-        f"{key}={quote(value, safe='')}" for key, value in fields.items()
+        f"{key}={quote(value, safe='@' if key == 'pa' else '')}"
+        for key, value in fields.items()
     )
 
 
@@ -368,8 +394,8 @@ def pay_details(
         payee_name=creator.display_name,
         upi_id=upi.upi_id if upi is not None else None,
         amount_paise=payment.amount_paise,
-        pay_link=(
-            pay_link(upi.upi_id, creator.display_name, payment.amount_paise, title)
+        qr_text=(
+            qr_text(upi.upi_id, creator.display_name, payment.amount_paise, title)
             if upi is not None and reason is None
             else None
         ),

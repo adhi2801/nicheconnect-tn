@@ -9362,7 +9362,7 @@
           },
           "upi_ids": {
             "$ref": "#/components/schemas/FeatureRead",
-            "description": "A creator adding a UPI ID, and the pay link brands open from it (D-085): on once its notice exists. Until then brands pay by bank transfer"
+            "description": "A creator adding a UPI ID, and the code brands scan to pay it (D-085, D-266): on once its notice exists. Until then brands pay by bank transfer"
           }
         },
         "required": [
@@ -13806,7 +13806,7 @@
         "type": "object"
       },
       "PayDetailsRead": {
-        "description": "What the brand needs to pay the creator directly, by UPI.\n\n`pay_link` opens the brand's own UPI app with everything filled in; the\nbrand checks the name the app shows (the bank's, not ours) and approves\nwith its PIN. NicheConnect TN never receives the money. `pay_link` is\nnull when the creator has added no UPI ID, or when the amount is above\nwhat UPI allows between people in a day, and `unavailable_reason` says\nwhich: pay by bank transfer instead, once the creator has confirmed the\nbank details in a way that does not rest on their phone number alone.\nWhoever takes over a number can send details from it.",
+        "description": "What the brand needs to pay the creator directly, by UPI.\n\nDraw `qr_text` as a QR code for the brand to scan with the scanner inside\nits own UPI app, not the phone's camera, which opens it as a link. Offer to\ncopy the UPI ID and the amount for a brand paying from the phone it is\nreading on. Never make it a link or a button: UPI apps must refuse a link\nthat pays a person. The brand checks the name the app shows (the bank's,\nnot ours) and approves with its PIN. NicheConnect TN never receives the money. `qr_text` is\nnull when the creator has added no UPI ID, or when the amount is above\nwhat UPI allows between people in a day, and `unavailable_reason` says\nwhich: pay by bank transfer instead, once the creator has confirmed the\nbank details in a way that does not rest on their phone number alone.\nWhoever takes over a number can send details from it.",
         "properties": {
           "amount_paise": {
             "title": "Amount Paise",
@@ -13823,7 +13823,12 @@
             "title": "Currency",
             "type": "string"
           },
-          "pay_link": {
+          "payee_name": {
+            "description": "The creator's display name",
+            "title": "Payee Name",
+            "type": "string"
+          },
+          "qr_text": {
             "anyOf": [
               {
                 "type": "string"
@@ -13832,13 +13837,8 @@
                 "type": "null"
               }
             ],
-            "description": "A upi://pay link; render it as a button, or as a QR code",
-            "title": "Pay Link"
-          },
-          "payee_name": {
-            "description": "The creator's display name",
-            "title": "Payee Name",
-            "type": "string"
+            "description": "The text of a QR code to scan from the screen. Not a link to open, nor a picture to save or share: UPI apps cap a shared one at Rs 2,000",
+            "title": "Qr Text"
           },
           "unavailable_reason": {
             "anyOf": [
@@ -13889,7 +13889,7 @@
           "payee_name",
           "upi_id",
           "amount_paise",
-          "pay_link",
+          "qr_text",
           "unavailable_reason",
           "upi_id_set_at",
           "upi_id_changed_recently",
@@ -36730,7 +36730,7 @@
         ],
         "summary": "Remove my UPI ID",
         "tags": [
-          "upi pay link"
+          "upi"
         ]
       },
       "get": {
@@ -36827,7 +36827,7 @@
         ],
         "summary": "My UPI ID",
         "tags": [
-          "upi pay link"
+          "upi"
         ]
       },
       "put": {
@@ -36981,7 +36981,7 @@
         ],
         "summary": "Give or change my UPI ID",
         "tags": [
-          "upi pay link"
+          "upi"
         ]
       }
     },
@@ -37084,7 +37084,7 @@
         ],
         "summary": "Cancel a new UPI ID before brands see it",
         "tags": [
-          "upi pay link"
+          "upi"
         ]
       }
     },
@@ -42405,7 +42405,7 @@
     },
     "/api/v1/deal-memos/{memo_id}/payment/pay-details": {
       "get": {
-        "description": "For the brand on this deal, while its payment is open: the creator's UPI ID, the amount and a `upi://pay` link that opens the brand's own UPI app with everything filled in. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `pay_link` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Then mark the payment sent with the UPI reference, as usual.",
+        "description": "For the brand on this deal, while its payment is open: the creator's UPI ID and the amount, to copy, and the text of a QR code that fills both in when scanned inside the brand's own UPI app. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `qr_text` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Then mark the payment sent with the UPI reference, as usual.",
         "operationId": "read_pay_details_api_v1_deal_memos__memo_id__payment_pay_details_get",
         "parameters": [
           {
@@ -42551,7 +42551,7 @@
         ],
         "summary": "How to pay the creator by UPI",
         "tags": [
-          "upi pay link"
+          "upi"
         ]
       }
     },

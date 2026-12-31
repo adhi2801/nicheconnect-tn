@@ -1,4 +1,4 @@
-"""Request and response shapes for the UPI pay link (D-085)."""
+"""Request and response shapes for paying a creator by UPI (D-085, D-266)."""
 
 import re
 from datetime import datetime
@@ -108,9 +108,12 @@ class UpiRead(BaseModel):
 class PayDetailsRead(BaseModel):
     """What the brand needs to pay the creator directly, by UPI.
 
-    `pay_link` opens the brand's own UPI app with everything filled in; the
-    brand checks the name the app shows (the bank's, not ours) and approves
-    with its PIN. NicheConnect TN never receives the money. `pay_link` is
+    Draw `qr_text` as a QR code for the brand to scan with the scanner inside
+    its own UPI app, not the phone's camera, which opens it as a link. Offer to
+    copy the UPI ID and the amount for a brand paying from the phone it is
+    reading on. Never make it a link or a button: UPI apps must refuse a link
+    that pays a person. The brand checks the name the app shows (the bank's,
+    not ours) and approves with its PIN. NicheConnect TN never receives the money. `qr_text` is
     null when the creator has added no UPI ID, or when the amount is above
     what UPI allows between people in a day, and `unavailable_reason` says
     which: pay by bank transfer instead, once the creator has confirmed the
@@ -122,8 +125,11 @@ class PayDetailsRead(BaseModel):
     upi_id: str | None
     amount_paise: int
     currency: Literal["INR"] = CURRENCY
-    pay_link: str | None = Field(
-        description="A upi://pay link; render it as a button, or as a QR code"
+    qr_text: str | None = Field(
+        description=(
+            "The text of a QR code to scan from the screen. Not a link to open, "
+            "nor a picture to save or share: UPI apps cap a shared one at Rs 2,000"
+        )
     )
     unavailable_reason: UnavailableReason | None
     upi_id_set_at: datetime | None = Field(

@@ -355,7 +355,7 @@ Everything in sections 2 and 4.3: the website, both apps, app-only and web-only 
 | Expo web server rendering | Out of alpha; then reconsider one codebase for the website too |
 | Gemini Nano on budget Android phones | Shipping on the phones Tamil Nadu creators actually use |
 | C2PA signed photos on iPhone and mid-range Android | Enough phones sign captures to make it useful for proof |
-| UPI links that open a UPI app with a personal UPI ID filled in | Tested on real phones with GPay, PhonePe and Paytm; NPCI rules changed in February 2026 |
+| A UPI code scanned inside the brand's UPI app, to a personal UPI ID (D-266) | Tested on real phones with GPay, PhonePe and Paytm; NPCI rules changed in February 2026 |
 | A new AI model | It beats the current one on our Tamil test set |
 | Gemini calling apps through AppFunctions (A11) | Out of private preview; join the early-access programme when the app exists |
 | Siri's new AI in Tamil (A11 on iPhone) | Apple announces Tamil |

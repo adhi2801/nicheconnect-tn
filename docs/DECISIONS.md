@@ -3575,3 +3575,22 @@ Newest entries at the bottom.
   5. **What it cannot stop:** words hidden in the pixels themselves, or simply written in the picture.
   6. Files cleaned before this are as they were; nothing is deployed, so no user has any. No table, column or package changes.
 - Proven by: `tests/modules/deal_memo/test_proof_cleaning.py`, with 17 rules broken on purpose and seen caught.
+
+## D-266: A UPI payment is scanned or copied, never opened from a link
+- Date: 2026-12-31
+- Approved by: Adhi ("yes")
+- Context: the check of payments (C16). D-085 gave the brand a `upi://pay` link to tap. NPCI's circular OC 76A of 12 March 2024, in force since 1 April 2024, says UPI apps "shall ensure P2P Intent based transactions (Initiation mode '04' and '05') shall be disallowed" ([TaxGuru](https://taxguru.in/finance/npci-circular-revision-transaction-limits-upi-merchants.html) and [TeamLease](https://teamleaseregtech.com/updates/article/30601/npci-issued-an-addendum-to-the-notification-related-to-the-revision-in/), read 31 December 2026). In NPCI's [linking specification 1.6](https://www.labnol.org/files/linking.pdf), 04 is an intent, which is what a tapped link is, and a creator is a person, not a registered merchant.
+- Options considered: A) a QR code to scan from the screen, and the UPI ID and amount to copy; B) keep the button; C) only copying.
+- Chosen: A.
+- Reason: B may simply be refused, at the moment a creator is waiting to be paid. C keeps the typing D-085 set out to remove.
+- Consequences / follow-ups:
+  1. **Amends D-085:** `pay_link` in the pay details becomes `qr_text`. No screen used it, and adding a UPI ID is still switched off.
+  2. **The UPI ID's `@` is left as it is** in the code, as in every example of the specification. It was sent as `%40`, which an app may not read.
+  3. **Drawn on the screen, never offered as a picture to save or share:** the circular caps "QR share & Pay" between people at 2,000 rupees.
+  4. **The cost:** slower than one tap, and a brand paying from the phone it is reading on has to copy and paste.
+  5. **Scanned inside the UPI app, not with the phone's camera,** which opens the text as a link, the kind the rule refuses. The screen must say so.
+  6. **What the code leaves out:** the specification marks `sign`, `orgid` and `mode` as mandatory. Only the creator's own UPI app could sign, so an app may warn that it cannot tell who made the code. `mode=01`, a QR code, is to be tried on real phones with and without.
+  7. **The name and the note are each cut** to 120 characters once encoded: a long Tamil name and note made a text of 1,293, too fine to scan from a screen. The brand's app shows the name the bank holds.
+  8. **Not known:** neither page mentions a code scanned from a screen, NPCI's own copy could not be opened. Nor is it known whether the rule has changed since. The change of February 2026 that `docs/PLATFORM_AND_TECH_PLAN.md` names appears to be about typing a UPI ID at a merchant's checkout (Razorpay and Cashfree, search results, 31 December 2026). **Owed before launch, as in D-085: trying it on real phones with the main UPI apps.**
+  9. **Owed, Erode Harish's yes:** `docs/standards/frontend.md` (sections on pay details), `legal.md` section 3.9, `ux.md` and `frontend/design/` still say "pay link".
+- Proven by: `tests/modules/payment_status/test_upi_api.py`, with 9 rules broken on purpose and seen caught.

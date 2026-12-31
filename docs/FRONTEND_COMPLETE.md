@@ -275,7 +275,7 @@ Each runs in Playwright on the website and Maestro in the apps, on every pull re
 | F147 | **Write, send, review, change and accept a deal memo** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F148 | **Draft first: submit a draft, approve or ask for changes** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F149 | **Submit proof with files; approve or ask for a fix** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
-| F150 | **Pay by UPI link or mark a payment sent, one or many** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
+| F150 | **Pay by scanning a UPI code or copying the ID (D-266), or mark a payment sent, one or many** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F151 | **Confirm receipt, or open a dispute and add evidence** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F152 | **Barter: ship goods, confirm receipt** | Passes on web and both apps, slow 4G, failure cases included | — | Open |
 | F153 | **Block and report, and see what became of a report** | Passes on web and both apps, slow 4G, failure cases included | — | Open (a first version is on `origin/feature/website-structure` (PR #149), not on main) |

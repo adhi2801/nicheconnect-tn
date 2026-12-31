@@ -133,7 +133,7 @@ Then paste the Claude API key into the secret named in
 `-var "proof_reading_enabled=true"`. Switched on before the key is pasted,
 the app refuses to start and ECS rolls the deploy back.
 
-**Later, not part of going live: the UPI pay link (D-085).** Off until the
+**Later, not part of going live: paying a creator by UPI (D-085, D-266).** Off until the
 validation pack supplies the notice creators read before giving their UPI ID.
 Then apply again with `-var "upi_notice_version=<its version>"`. Withdrawing
 a UPI ID works whatever this is set to.

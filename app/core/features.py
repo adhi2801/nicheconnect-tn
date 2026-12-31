@@ -77,8 +77,8 @@ class FeaturesRead(BaseModel):
     )
     upi_ids: FeatureRead = Field(
         description=(
-            "A creator adding a UPI ID, and the pay link brands open from it "
-            "(D-085): on once its notice exists. Until then brands pay by bank transfer"
+            "A creator adding a UPI ID, and the code brands scan to pay it "
+            "(D-085, D-266): on once its notice exists. Until then brands pay by bank transfer"
         )
     )
     passport_indexing: FeatureRead = Field(

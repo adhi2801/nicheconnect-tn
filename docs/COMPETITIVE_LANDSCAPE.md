@@ -97,7 +97,7 @@ for a stated reason. Matching them is the floor, never the target.
 | **Inviting a creator** | Instagram Creator Marketplace, impact.com, Skeepers | **Closed** (D-084) | A repeat of an earlier deal arrives with its memo already drafted from the agreed terms; a creator declines with a reason the brand sees; 25 unanswered invitations per campaign and 100 a day per brand stop spraying; a block ends it for good | Nothing |
 | **Bookable availability** | Passionfroot (bookable slots) | **Closed, our way** (D-083) | One "booked until" date that search and matching rank by, rather than a calendar a reel creator does not keep | A slot calendar, only if pilot creators ask |
 | **Scam protection** | Upwork, Fiverr | **Closed** (items 57 to 60) | Built into each feature, not a moderation queue: flags on fee requests and early contact details, links only to known hosts, invisible blocking | Nothing |
-| **Paying the creator conveniently** | Collabstr, Reelax, Wobb (they move the money) | **Closed, our way, switched off** (D-085) until the consent notice exists | A UPI pay link opens the brand's own app, so the money goes bank to bank and never through us: no licence, no float, no risk | The validation pack's notice; a real-phone test |
+| **Paying the creator conveniently** | Collabstr, Reelax, Wobb (they move the money) | **Closed, our way, switched off** (D-085) until the consent notice exists | A code the brand scans with its own UPI app (D-266), so the money goes bank to bank and never through us: no licence, no float, no risk | The validation pack's notice; a real-phone test |
 | **Fake-follower screening** | Reelax, Collabstr, Winkl | **Open** | Planned to go further: not a score bought from a data vendor, but observed reach on real deals against stated reach (from results, above), which a bought follower cannot fake | Results first, then a decision on outside data |
 | **Disclosure check** | BigBang.Social, ASCI's tool | **Half**: the creator's confirmation is recorded | Checked at proof time and sealed with the proof, so a dispute shows what was declared | **Validation pack** (constraint 6) |
 | **In-app chat** | Wobb, Collabstr, Passionfroot | **Built (D-128)** | Deal notes, each sealed onto the deal record by its fingerprint in an append-only table, so either side can prove what was said; WhatsApp for the rest of the talk. Their chats prove nothing | None |
@@ -207,7 +207,7 @@ Our `disclosure_confirmed` records the creator's statement. Whether that is enou
 - one-date availability (D-083), against Passionfroot's slots;
 - scam protection inside each feature (items 57 to 60), against Upwork's and Fiverr's moderation;
 - breadth behind every record (item 61);
-- a UPI pay link that never touches the money (D-085, switched off).
+- a UPI code to scan that never touches the money (D-085, D-266, switched off).
 
 Results from proof moved from proposed to built (switched off). The score is nine closed of fifteen, up from four of eleven.
 

@@ -59,7 +59,7 @@ operations, 28 migrations and 1,829 tests.
 | Secret scanning, SBOM, Dependabot, SECURITY.md, security.txt, the incident plan | Tested | D-082 |
 | Creator availability ("booked until") in search and matching | Tested | D-083 |
 | Brands invite creators; work together again | Tested | D-084 |
-| The UPI pay link, the UPI ID stored by consent | Tested, **switched off** until the consent notice exists | D-085 |
+| The UPI code to scan, the UPI ID stored by consent | Tested, **switched off** until the consent notice exists | D-085, D-266 |
 | Adults only; 180-day logs; licence and infrastructure checks in CI | Tested | D-086 |
 | Safety: links only to known hosts, daily ceilings, blocking, warnings on fee requests and early contact details, the breadth behind each record | Tested | Items 57 to 61, `docs/standards/trust-and-safety.md` |
 

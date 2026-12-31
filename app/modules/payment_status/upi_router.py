@@ -1,4 +1,4 @@
-"""The UPI pay link over HTTP (D-085). The rules and the threat model: upi_service."""
+"""Paying a creator by UPI, over HTTP (D-085, D-266). The rules and the threat model: upi_service."""
 
 from dataclasses import asdict
 from datetime import datetime
@@ -37,7 +37,7 @@ PAY_DETAILS_LIMIT = "20 per minute;200 per day"
 
 # PUT replaces the whole setting and DELETE removes it, so both are
 # idempotent by nature and need no Idempotency-Key (backend.md section 2).
-router = APIRouter(prefix="/api/v1", tags=["upi pay link"])
+router = APIRouter(prefix="/api/v1", tags=["upi"])
 
 _COMMON: ResponseDocs = {
     401: problem_doc("No access token, or it is invalid or expired"),
@@ -207,10 +207,10 @@ def cancel_my_waiting_upi(
     summary="How to pay the creator by UPI",
     description=(
         "For the brand on this deal, while its payment is open: the creator's "
-        "UPI ID, the amount and a `upi://pay` link that opens the brand's own "
-        "UPI app with everything filled in. Before entering the PIN, check that "
-        "the name the UPI app shows is the creator's. NicheConnect TN never "
-        "receives the money. `pay_link` is null when the creator has added no "
+        "UPI ID and the amount, to copy, and the text of a QR code that fills "
+        "both in when scanned inside the brand's own UPI app. Before entering the "
+        "PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never "
+        "receives the money. `qr_text` is null when the creator has added no "
         "UPI ID or the amount is above UPI's limit between people, and "
         "`unavailable_reason` says which. Then mark the payment sent with the "
         "UPI reference, as usual."

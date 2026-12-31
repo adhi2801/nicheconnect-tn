@@ -2,6 +2,8 @@
 
 **Status, 3 December 2026:** built as approved (D-085; commit `8dd46e9`, on `main` since pull request #51, merge `7af80c9`, 10 October 2026) and still switched off: adding a UPI ID stays closed while `upi_notice_version` is unset in `app/core/config.py`, waiting on the consent notice. Changed since: no UPI ID with a phone number anywhere in its name (D-256); a second check and a 24-hour wait for a new UPI ID (D-107), and a login at least a week old (or the account's first, or a passkey) to set any ID but the one in effect (D-109, widened to a first ID by D-246). The code is `app/modules/payment_status/upi_service.py`.
 
+**Changed by D-266 (31 December 2026):** the link is never opened; the brand scans it as a QR code, or copies the UPI ID and the amount. Where this record says "link", read that.
+
 **Built 10 October 2026, off until the validation pack supplies the consent notice.** Approved by Adhi as item 32 of `docs/BILLION_DOLLAR_GAP.md` ("approve all", 8 October), which named its gate as a founder decision on storing UPI IDs, and confirmed on 10 October ("carry on working next") after the plan to store them was put to him.
 
 ## What it does

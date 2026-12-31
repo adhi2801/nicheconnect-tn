@@ -115,7 +115,7 @@ class ClaimChanged(DomainError):
     title = "The creator has since said another amount; read it, then answer"
 
 
-# --- the UPI pay link (D-085) ---------------------------------------------------------
+# --- paying by UPI (D-085) ------------------------------------------------------------
 
 
 class UpiNotOpenYet(DomainError):

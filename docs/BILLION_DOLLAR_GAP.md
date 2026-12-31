@@ -37,7 +37,7 @@ Today every follower count and result is self-reported or read from a screenshot
 
 | # | Item | Evidence | Fits our rules | Gate, size |
 |---|---|---|---|---|
-| 32 | **Built 10 October (D-085), switched off until the consent notice exists.** **A UPI pay link on every payment.** The payment record offers a `upi://pay` link and QR with the creator's UPI ID, the agreed amount and the deal's reference; the brand's own UPI app opens with everything filled in, and the brand approves with its PIN. The reference comes back to us as the "mark paid" reference. | The link is NPCI's own linking specification; any UPI app opens it. Today a brand copies an amount and a UPI ID by hand, the most error-prone step in the deal. | **The money goes from the brand's bank to the creator's bank; it never passes through us** (constraint 1). But it means storing the creator's UPI ID, which `docs/standards/database.md` section 4 forbids without a founder decision, and DPDP consent. | **A founder decision on storing UPI IDs**, security, database; **M**. |
+| 32 | **Built 10 October (D-085), switched off until the consent notice exists; a code to scan and not a link to open since 31 December 2026 (D-266).** **A UPI code on every payment.** The payment record gives a QR code with the creator's UPI ID, the agreed amount and the campaign's title; scanned inside the brand's own UPI app, it fills everything in, and the brand approves with its PIN. The reference comes back to us as the "mark paid" reference. | The code follows NPCI's own linking specification; trying it in the main UPI apps is owed. Today a brand copies an amount and a UPI ID by hand, the most error-prone step in the deal. | **The money goes from the brand's bank to the creator's bank; it never passes through us** (constraint 1). But it means storing the creator's UPI ID, which `docs/standards/database.md` section 4 forbids without a founder decision, and DPDP consent. | **A founder decision on storing UPI IDs**, security, database; **M**. |
 | 33 | **The barter tax tracker.** For each brand and creator, the running total of barter value in the financial year against the ₹20,000 mark where the brand must deduct 10% TDS (Section 194R, renumbered **393(1) Sl. 8(iv)** from 1 April 2026), shown to both before the line is crossed. | The threshold is per recipient per financial year, across all benefits; products count even if returned. Both sides get this wrong today. | A count of facts the deal record already holds; **the wording of any tax statement is the validation pack's** (constraint 6). | Validation pack for wording; **S**. |
 | 34 | **Payment confirmed from the bank statement** (Account Aggregator). | RBI-recognised framework, 410 registered information users. | **Likely not open to us**: information users are regulated financial entities. Recorded here so nobody spends time on it; revisit through a licensed partner. | Research only. |
 
@@ -104,7 +104,7 @@ Today every follower count and result is self-reported or read from a screenshot
 
 **Build first, in this order, once approved:**
 
-1. **32, the UPI pay link.** It fixes the most error-prone step in every paid deal (needs the UPI ID decision).
+1. **32, the UPI code to scan.** It fixes the most error-prone step in every paid deal (needs the UPI ID decision).
 2. **42 and 43**, repeat deals and campaign alerts. These are small and they drive liquidity.
 3. **36, verified business from GST.** It answers the creator's first fear.
 4. **39, the content pre-check.** It's the AI feature that saves real time, built on what exists.
@@ -117,7 +117,7 @@ Today every follower count and result is self-reported or read from a screenshot
 
 ## 4. Decisions this needs
 
-1. May we store a creator's UPI ID, shown only to the brand on that creator's deal, for the pay link (item 32)? **(Adhi; validation pack for consent wording)**
+1. May we store a creator's UPI ID, shown only to the brand on that creator's deal, for paying by UPI (item 32)? **(Adhi; validation pack for consent wording)**
 2. Start Meta and Google platform reviews as soon as the company exists (items 29 to 31)? **(Adhi)**
 3. Commerce (item 38): a direction for the company, not only a feature. **(Both founders)**
 4. Signed memos (item 35): does a memo become a contract? **(Legal, via the validation pack)**
