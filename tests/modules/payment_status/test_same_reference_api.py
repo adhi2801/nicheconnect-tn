@@ -26,7 +26,7 @@ from sqlalchemy import (
 from app.modules.deal_memo.models import DealMemo
 from app.modules.payment_status import same_reference
 from app.modules.payment_status.models import PaymentStatus, upi_number_sql
-from tests.deal_flow import LINK, MEMOS_URL, accepted_memo, brand_user, creator_user
+from tests.deal_flow import MEMOS_URL, accepted_memo, brand_user, creator_user, link_for
 from tests.factories import fake_rrn
 from tests.limited_sessions import limited_headers
 from tests.query_counts import count_queries
@@ -43,7 +43,11 @@ class Deal:
         self.memo_id = accepted_memo(client, brand, creator)
         proof = client.post(
             f"{MEMOS_URL}/{self.memo_id}/proof",
-            json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+            json={
+                "content_url": link_for(self.memo_id),
+                "format": "reel",
+                "disclosure_confirmed": True,
+            },
             headers=creator.headers,
         ).json()["id"]
         approved = client.post(

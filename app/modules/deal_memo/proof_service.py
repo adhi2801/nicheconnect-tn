@@ -17,7 +17,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.errors import DomainError
 from app.core.storage import FileStore
-from app.modules.deal_memo import draft_rules, proof_file_service
+from app.modules.deal_memo import draft_rules, proof_file_service, proof_reuse
 from app.modules.deal_memo import draft_service as drafts
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.exceptions import (
@@ -51,6 +51,8 @@ def submit_proof(
     store: FileStore | None = None,
     file_ids: Sequence[uuid.UUID] = (),
     uploader_account_id: uuid.UUID | None = None,
+    reuse_checked: bool = False,
+    limited_since: datetime | None = None,
 ) -> DeliverableProof:
     """Record the creator's evidence, and mark that work has started.
 
@@ -59,8 +61,10 @@ def submit_proof(
     with half its files.
 
     Raises MemoStatusConflict unless the memo is accepted,
-    ProofAlreadyDecided while another submission waits for review, and
-    DraftNotApproved on a deal with a draft review and no approved draft.
+    ProofAlreadyDecided while another submission waits for review,
+    DraftNotApproved on a deal with a draft review and no approved draft, and
+    ProofAlreadyUsed when the post or a file is on another of the creator's
+    deals and they have not said, by `reuse_checked`, that they know.
 
     The memo's row is locked and read again first: two submissions at once
     would otherwise both find nothing waiting, and the database's rule of one
@@ -102,6 +106,18 @@ def submit_proof(
         raise ProofNeedsEvidence()
     if file_ids and (store is None or uploader_account_id is None):
         raise ValueError("attaching files needs the store and the uploader")
+    if not reuse_checked:
+        try:
+            proof_reuse.refuse_unchecked(
+                db,
+                memo,
+                content_url=fields.get("content_url"),
+                file_ids=file_ids,
+                limited_since=limited_since,
+            )
+        except DomainError:
+            db.rollback()
+            raise
 
     proof = DeliverableProof(
         deal_memo_id=memo.id,

@@ -6,12 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.deal_flow import (
-    LINK,
     MEMOS_URL,
     User,
     accepted_memo,
     brand_user,
     creator_user,
+    link_for,
 )
 
 RRN = "412345678901"
@@ -37,7 +37,11 @@ def reviewed_after(
     memo_id = accepted_memo(client, brand, creator)
     proof_id = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
-        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        json={
+            "content_url": link_for(memo_id),
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
         headers=creator.headers,
     ).json()["id"]
     clock.advance(timedelta(hours=hours))

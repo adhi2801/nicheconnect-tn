@@ -29,12 +29,12 @@ from app.modules.deal_memo.proof_rules import answer_deadline as proof_deadline
 from app.modules.notifications.models import Notification
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import (
-    LINK,
     MEMOS_URL,
     User,
     accepted_memo,
     brand_user,
     creator_user,
+    link_for,
 )
 from tests.factories import create_account
 from tests.modules.conftest import CONCURRENCY_NOW
@@ -62,7 +62,11 @@ def run(db, now: datetime) -> clock_job.ClockRun:
 def submit(client, creator: User, memo_id: str) -> str:
     response = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
-        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        json={
+            "content_url": link_for(memo_id),
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
         headers=creator.headers,
     )
     assert response.status_code == 201, response.text
@@ -387,7 +391,7 @@ def test_two_runs_at_once_approve_once(committed_memo):
         proof = proof_service.submit_proof(
             session,
             session.get_one(DealMemo, committed_memo),
-            {"content_url": LINK, "format": "reel"},
+            {"content_url": link_for(str(committed_memo)), "format": "reel"},
             CONCURRENCY_NOW,
         )
         proof_id = proof.id

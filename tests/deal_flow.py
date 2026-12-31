@@ -19,6 +19,13 @@ MEMOS_URL = "/api/v1/deal-memos"
 NOTIFICATIONS_URL = "/api/v1/notifications"
 PITCH = "I run a Madurai street-food page with 12,000 local followers."
 LINK = "https://www.instagram.com/reel/abc123/"
+
+
+def link_for(memo_id: str) -> str:
+    """A post of this deal's own: the same one on two deals is asked about (D-267)."""
+    return f"https://www.instagram.com/reel/{memo_id}/"
+
+
 # Far enough past FIXED_NOW that no test's clock reaches it by accident.
 AGREED_DUE_ON = "2026-12-31"
 
@@ -128,7 +135,11 @@ def finish_deal(client: TestClient, brand: User, creator: User, memo_id: str) ->
     """Work sent and approved, money sent and confirmed: a finished deal."""
     proof = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
-        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        json={
+            "content_url": link_for(memo_id),
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
         headers=creator.headers,
     )
     assert proof.status_code == 201, proof.text
