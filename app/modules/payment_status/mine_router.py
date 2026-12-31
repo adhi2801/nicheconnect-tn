@@ -19,7 +19,7 @@ from app.core.errors import ResponseDocs, problem_doc
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
@@ -86,6 +86,7 @@ def list_my_payments(
     request: Request,
     account: CurrentAccount,
     brand: ActingBrand,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
     view: ViewFilter = None,
@@ -93,7 +94,12 @@ def list_my_payments(
     cursor: Cursor = None,
 ) -> Page[PaymentListItem]:
     result = listing.list_payments(
-        db, _party(db, account, brand), view=view, limit=limit, cursor=cursor
+        db,
+        _party(db, account, brand),
+        view=view,
+        limit=limit,
+        cursor=cursor,
+        limited_since=limited_since,
     )
     today = india_date(now)
     disputed = disputes.open_payment_ids(
@@ -124,8 +130,10 @@ def my_payment_totals(
     request: Request,
     account: CurrentAccount,
     brand: ActingBrand,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> PaymentTotalsRead:
     today = india_date(now)
-    return to_totals_read(listing.totals(db, _party(db, account, brand), today), today)
+    found = listing.totals(db, _party(db, account, brand), today, limited_since)
+    return to_totals_read(found, today)

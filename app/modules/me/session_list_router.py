@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.modules.auth.dependencies import (
     CurrentAccount,
     CurrentSessionId,
+    LimitedBy,
     StepUpCode,
     get_now,
 )
@@ -63,10 +64,13 @@ def list_my_sessions(
     current_session_id: CurrentSessionId,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
+    limited_by: LimitedBy,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(description="From a previous page")] = None,
 ) -> Page[SessionRead]:
-    page = service.list_mine(db, account, now, limit=limit, cursor=cursor)
+    page = service.list_mine(
+        db, account, now, limit=limit, cursor=cursor, limited_by=limited_by
+    )
     return Page(
         items=[
             SessionRead(
@@ -79,6 +83,7 @@ def list_my_sessions(
                 signed_in_with=found.signed_in_with,
                 is_current=found.id == current_session_id,
                 sign_in_acknowledged_at=found.acknowledged_at,
+                limited=found.limited,
             )
             for found in page.rows
         ],
@@ -127,9 +132,18 @@ def end_my_session(
     current_session_id: CurrentSessionId,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
+    limited_by: LimitedBy,
     step_up_code: StepUpCode = None,
 ) -> Response:
-    service.end_one(db, account, session_id, current_session_id, step_up_code, now)
+    service.end_one(
+        db,
+        account,
+        session_id,
+        current_session_id,
+        step_up_code,
+        now,
+        limited_by=limited_by,
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

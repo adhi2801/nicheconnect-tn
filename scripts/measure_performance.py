@@ -976,6 +976,8 @@ def measure_writes(
                 db.flush()
                 db.add(
                     AccountPhoneChange(
+                        role=moving.role,
+                        proved_by="code",
                         account_id=moving.id,
                         new_phone=f"+9195{uuid.uuid4().int % 10**8:08d}",
                         requested_at=now - PHONE_CHANGE_WAIT,

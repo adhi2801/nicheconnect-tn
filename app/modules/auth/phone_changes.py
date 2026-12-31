@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Iterable
 from datetime import datetime
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.auth.models.account import Account
@@ -48,17 +48,36 @@ def is_void(db: Session, change: AccountPhoneChange) -> bool:
     nothing else does (a refresh adds to its own), so a family whose first
     row is no older than the request is such a login. A login to the other
     side of the same number counts as well (D-126): it proves the number too.
+
+    A sign-in still limited (AU1) says only that someone holds the number, not
+    that it is the owner. So it stops no change that a passkey proved, or the
+    number's new holder could keep the owner on it for good. Nor does a login to
+    the number's other side, which that holder can open for themselves. One
+    resting on an old login alone both still stop: there it may be the owner.
     """
     if not change.without_current_number:
         return False
     number = (
         select(Account.phone).where(Account.id == change.account_id).scalar_subquery()
     )
-    on_number = select(Account.id).where(Account.phone == number)
+    # An account opened since says only that somebody new holds the number.
+    on_number = select(Account.id).where(
+        Account.phone == number,
+        or_(
+            Account.id == change.account_id,
+            Account.created_at <= change.requested_at,
+        ),
+    )
+    counted: list[ColumnElement[bool]] = [AuthSession.account_id.in_(on_number)]
+    if change.proved_by == "passkey":
+        counted = [
+            AuthSession.account_id == change.account_id,
+            AuthSession.untrusted_return_id.is_(None),
+        ]
     return (
         db.scalars(
             select(AuthSession.family_id)
-            .where(AuthSession.account_id.in_(on_number))
+            .where(*counted)
             .group_by(AuthSession.family_id)
             .having(func.min(AuthSession.created_at) >= change.requested_at)
             .limit(1)

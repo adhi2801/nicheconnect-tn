@@ -73,6 +73,7 @@ StepUpAction = Literal[
     "delete_account",
     "create_agent_token",
     "change_team",
+    "make_recovery_codes",
 ]
 StepUpMethod = Literal["phone_code", "authenticator", "passkey"]
 # The request header a risky change carries its code in.
@@ -92,6 +93,7 @@ ACTION_ROLES: dict[str, tuple[str, ...]] = {
     "create_agent_token": ("brand", "creator"),
     # Only brands have teams (D-148).
     "change_team": ("brand",),
+    "make_recovery_codes": ("brand", "creator"),
 }
 
 EXPORTED_TABLES = frozenset({"step_up_challenge"})
@@ -257,8 +259,10 @@ def consume(
     value: str,
     code: str | None,
     now: datetime,
-) -> None:
+) -> str:
     """Spend the code that allows exactly this change. The caller commits.
+
+    Returns how it was proved: the code's own `method`, or "authenticator".
 
     Call it before any other write: a refusal rolls back, or commits the
     attempt it used, before raising.
@@ -272,7 +276,7 @@ def consume(
         if not second_factor_service.check_authenticator_code(db, account, code, now):
             db.commit()
             raise StepUpCodeInvalid()
-        return
+        return "authenticator"
 
     login.lock_phone(db, login.phone_of(account))
     retry_after = login.seconds_until_verify_allowed(db, login.phone_of(account), now)
@@ -302,6 +306,7 @@ def consume(
         raise StepUpCodeInvalid()
     challenge.consumed_at = now
     challenge.updated_at = now
+    return challenge.method
 
 
 def _latest(

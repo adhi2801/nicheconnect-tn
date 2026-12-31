@@ -27,13 +27,13 @@ APPLICANT_STATUSES = ("submitted", "shortlisted", "accepted", "rejected")
 
 
 def read_for_brand(
-    db: Session, applications: list[Application], now: datetime
+    db: Session, applications: list[Application], now: datetime, *, limited: bool = False
 ) -> list[BrandApplicationRead]:
     """Applications with their creators, in a fixed number of queries whatever the page.
 
     The offers (one), the creators (one), their delivery records (two or three).
     """
-    reads = offers.read_applications(db, applications)
+    reads = offers.read_applications(db, applications, limited=limited)
     ids = list({application.creator_id for application in applications})
     if not ids:
         return []

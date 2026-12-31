@@ -6,7 +6,8 @@ each exactly as before: its own role, profile, sessions, passkeys and data
 account is answered here, so every module agrees on it:
 
 - which accounts are on a number (`on_number`): login codes and their caps
-  are the number's, and a phone change or a lost-number cancel covers all;
+  are the number's, though a phone change moves only the account that asks,
+  and the other only when both proofs say it is the same person's (D-258);
 - whether two accounts are one person (`same_person`), so the two sides
   never deal with each other, which is how a record would be pumped;
 - the owner's other side, if any (`other_side`).

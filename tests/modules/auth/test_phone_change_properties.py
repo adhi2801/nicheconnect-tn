@@ -21,6 +21,8 @@ phones = st.from_regex(r"\A\+91[6-9][0-9]{9}\Z")
 
 def change_at(moment: datetime) -> AccountPhoneChange:
     return AccountPhoneChange(
+        role="creator",
+        proved_by="code",
         new_phone="+919812300001",
         requested_at=moment,
         takes_effect_at=moment + PHONE_CHANGE_WAIT,

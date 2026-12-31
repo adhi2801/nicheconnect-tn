@@ -12,7 +12,13 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import DomainError
 from app.db.session import get_db
-from app.modules.auth import agent_scopes, agent_tokens, brand_access, sessions
+from app.modules.auth import (
+    agent_scopes,
+    agent_tokens,
+    brand_access,
+    return_service,
+    sessions,
+)
 from app.modules.auth.exceptions import (
     AccountSuspended,
     AdminNotFound,
@@ -89,7 +95,7 @@ def _authenticate(
         return _authenticate_agent(request, credentials.credentials, db, now)
 
     claims = decode_access_token(credentials.credentials, now)
-    account, session_live = sessions.account_for_token(
+    account, session_live, limited_by = sessions.account_for_token(
         db, claims.account_id, claims.session_id
     )
     if account is None or account.role != claims.role or account.deleted_at is not None:
@@ -105,12 +111,24 @@ def _authenticate(
         # from another device, a phone number moved. Checked on every
         # request, so the token stops at once, not when it expires (D-114).
         raise InvalidToken(headers=UNAUTHENTICATED_HEADERS)
+    if limited_by is not None:
+        # Perhaps a new holder of the number, not the owner (AU1).
+        route = request.scope.get("route")
+        return_service.ensure_route_open(
+            db,
+            limited_by,
+            "GET" if request.method == "HEAD" else request.method,
+            route.path if isinstance(route, APIRoute) else "",
+            now,
+        )
     # For logging and later ownership checks.
     request.state.account_id = account.id
     # For the checks that need the login to be old enough (D-109).
     request.state.authenticated_at = claims.authenticated_at
     # For telling this device's session from the others (D-114).
     request.state.session_id = claims.session_id
+    # For the few answers a limited session gets with the owner's past left out.
+    request.state.limited_by = limited_by
     return account, claims
 
 
@@ -147,6 +165,8 @@ def _authenticate_agent(
     # check that wants an established login can pass with it.
     request.state.authenticated_at = now
     request.state.session_id = None
+    # Never made by a limited session (AU1), so it is the owner's own.
+    request.state.limited_by = None
     # Last of all, so only a request that passed every check is a use.
     agent_tokens.mark_used(db, agent_token, now)
     return account, claims
@@ -179,6 +199,33 @@ def get_session_id(request: Request, account: CurrentAccount) -> uuid.UUID | Non
 
 
 CurrentSessionId = Annotated[uuid.UUID | None, Depends(get_session_id)]
+
+
+def get_limited_by(request: Request, account: CurrentAccount) -> uuid.UUID | None:
+    """The return that limits this session, or None: trusted (AU1).
+
+    For the routes a limited session may use on its own things only. Depends
+    on CurrentAccount, which works it out.
+    """
+    limited_by: uuid.UUID | None = request.state.limited_by
+    return limited_by
+
+
+LimitedBy = Annotated[uuid.UUID | None, Depends(get_limited_by)]
+
+
+def get_limited_since(
+    limited_by: LimitedBy, db: Annotated[Session, Depends(get_db)]
+) -> datetime | None:
+    """When the return that limits this session opened, or None: trusted (AU1).
+
+    A limited session is shown only what began after it: everything before
+    is the owner's, whatever happened to it since. No query when trusted.
+    """
+    return None if limited_by is None else return_service.get(db, limited_by).opened_at
+
+
+LimitedSince = Annotated[datetime | None, Depends(get_limited_since)]
 
 
 def require_role(role: str) -> Callable[[Account], Account]:

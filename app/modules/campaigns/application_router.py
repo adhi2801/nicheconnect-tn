@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 from app.core.clock import india_date
 from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
-from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page, Slice
+from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page
 from app.core.rate_limit import named_as, rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_now
+from app.modules.auth.dependencies import LimitedBy, LimitedSince, get_now
 from app.modules.campaigns import applicant_service, feedback, service
 from app.modules.campaigns import offer_service as offers
 from app.modules.campaigns.applicant_schemas import BrandApplicationRead
@@ -29,7 +29,6 @@ from app.modules.campaigns.dependencies import (
     OwnedCampaign,
     VisibleApplication,
 )
-from app.modules.campaigns.models import Application
 from app.modules.campaigns.schemas import (
     ApplicationCreate,
     ApplicationFeedbackRead,
@@ -60,14 +59,6 @@ _COMMON_ERRORS: ResponseDocs = {
     403: problem_doc("This account type cannot use this endpoint"),
     429: problem_doc("Too many requests; see the Retry-After header"),
 }
-
-
-def _page(db: Session, result: Slice[Application]) -> Page[ApplicationRead]:
-    # Every row's offers in one query, never one per row.
-    return Page[ApplicationRead](
-        items=offers.read_applications(db, result.rows),
-        next_cursor=result.next_cursor,
-    )
 
 
 @router.post(
@@ -131,6 +122,7 @@ def apply_to_campaign(
 def list_campaign_applications(
     request: Request,
     campaign: OwnedCampaign,
+    limited_by: LimitedBy,
     application_status: StatusFilter = None,
     limit: Limit = DEFAULT_LIMIT,
     cursor: Cursor = None,
@@ -141,7 +133,9 @@ def list_campaign_applications(
         db, campaign, limit=limit, cursor=cursor, status=application_status
     )
     return Page[BrandApplicationRead](
-        items=applicant_service.read_for_brand(db, list(result.rows), now),
+        items=applicant_service.read_for_brand(
+            db, list(result.rows), now, limited=limited_by is not None
+        ),
         next_cursor=result.next_cursor,
     )
 
@@ -161,16 +155,26 @@ def list_campaign_applications(
 def list_my_applications(
     request: Request,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     application_status: StatusFilter = None,
     limit: Limit = DEFAULT_LIMIT,
     cursor: Cursor = None,
     db: Session = Depends(get_db),
 ) -> Page[ApplicationRead]:
-    return _page(
+    result = service.list_creator_applications(
         db,
-        service.list_creator_applications(
-            db, creator, limit=limit, cursor=cursor, status=application_status
+        creator,
+        limit=limit,
+        cursor=cursor,
+        status=application_status,
+        limited_since=limited_since,
+    )
+    # Every row's offers in one query, never one per row.
+    return Page[ApplicationRead](
+        items=offers.read_applications(
+            db, result.rows, limited=limited_since is not None
         ),
+        next_cursor=result.next_cursor,
     )
 
 
@@ -213,9 +217,12 @@ def read_my_application_feedback(
 )
 @rate_limit(READ_LIMIT)
 def read_application(
-    request: Request, application: VisibleApplication, db: Session = Depends(get_db)
+    request: Request,
+    application: VisibleApplication,
+    limited_by: LimitedBy,
+    db: Session = Depends(get_db),
 ) -> ApplicationRead:
-    return offers.read_application(db, application)
+    return offers.read_application(db, application, limited=limited_by is not None)
 
 
 def _brand_decision(

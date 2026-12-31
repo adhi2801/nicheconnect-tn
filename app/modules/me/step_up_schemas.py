@@ -49,11 +49,13 @@ class StepUpForExport(BaseModel):
 
 
 class StepUpForAccount(BaseModel):
-    """A code to log out of every device, to add a passkey (D-113), or to delete the account (D-122)."""
+    """A code to log out of every device, to add a passkey (D-113), to delete the account (D-122), or to make recovery codes."""
 
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["log_out_everywhere", "add_passkey", "delete_account"]
+    action: Literal[
+        "log_out_everywhere", "add_passkey", "delete_account", "make_recovery_codes"
+    ]
 
 
 class StepUpForPasskeyRemoval(BaseModel):

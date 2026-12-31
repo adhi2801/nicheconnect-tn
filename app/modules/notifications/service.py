@@ -17,9 +17,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, func, insert, select, update
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    and_,
+    exists,
+    func,
+    insert,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy import delete as sa_delete
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.export import (
     MAX_ROWS_PER_SECTION,
@@ -48,10 +59,13 @@ ACTING_MEMBER = "acting_member_id"
 # Where a hand-over notice keeps the brand's new owner (D-151): the
 # membership they held until that moment.
 NEW_OWNER_MEMBER = "new_owner_member_id"
+# The member whose sign-in is in question (AU1).
+UNUSUAL_MEMBER = "unusual_member_id"
 # Each kept membership, and the key its first name is shown under.
 _NAMED: dict[str, str] = {
     ACTING_MEMBER: "acting_first_name",
     NEW_OWNER_MEMBER: "new_owner_first_name",
+    UNUSUAL_MEMBER: "unusual_first_name",
 }
 
 EXPORT_FIELDS = allow(
@@ -328,6 +342,41 @@ def _add(
     return notification
 
 
+def _shown_since(limited_since: datetime | None) -> ColumnElement[bool]:
+    """The notices a caller may see and mark: all, or, for a session limited
+    since a moment, only those about work begun then or since (AU1).
+
+    By when the campaign and the application began, never by the notice's own
+    date: a new notice about an old deal is still about the owner's deal. One
+    about neither is about the account itself (its passkeys, its number, its
+    other sign-ins), so it is the owner's alone.
+    """
+    if limited_since is None:
+        return true()
+    links = (Notification.campaign_id, Notification.application_id)
+    return and_(
+        or_(*(link.is_not(None) for link in links)),
+        # A copy to someone on a brand's team is the brand's business, and a
+        # limited sign-in is on nobody's team.
+        ~Notification.details.has_key("for_brand_id"),
+        *(or_(link.is_(None), _began_at_or_after(link, limited_since)) for link in links),
+    )
+
+
+def _began_at_or_after(
+    link: InstrumentedAttribute[uuid.UUID | None], moment: datetime
+) -> ColumnElement[bool]:
+    """Whether what a notice links to was made at or after `moment`, as
+    `return_seal.began_since` says of every other row.
+
+    The table is reached by the notice's own foreign key: campaigns sit in a
+    layer above this one, which must not import them (D-099).
+    """
+    [key] = link.property.columns[0].foreign_keys
+    linked = key.column.table
+    return exists().where(key.column == link, linked.c.created_at >= moment)
+
+
 def list_for_account(
     db: Session,
     account_id: uuid.UUID,
@@ -335,9 +384,12 @@ def list_for_account(
     limit: int,
     cursor: str | None = None,
     unread_only: bool = False,
+    limited_since: datetime | None = None,
 ) -> Slice[Notification]:
     """One account's notifications, newest first."""
-    query = select(Notification).where(Notification.account_id == account_id)
+    query = select(Notification).where(
+        Notification.account_id == account_id, _shown_since(limited_since)
+    )
     if unread_only:
         query = query.where(Notification.read_at.is_(None))
     if cursor is not None:
@@ -355,17 +407,21 @@ def list_for_account(
 
 
 def get_own(
-    db: Session, notification_id: uuid.UUID, account_id: uuid.UUID
+    db: Session,
+    notification_id: uuid.UUID,
+    account_id: uuid.UUID,
+    limited_since: datetime | None = None,
 ) -> Notification:
     """A notification belonging to this account.
 
-    Raises NotificationNotFound for an unknown id or someone else's, never
-    403, so its existence is not confirmed.
+    Raises NotificationNotFound for an unknown id, someone else's, or one a
+    limited session may not see, never 403, so its existence is not confirmed.
     """
     notification = db.scalars(
         select(Notification).where(
             Notification.id == notification_id,
             Notification.account_id == account_id,
+            _shown_since(limited_since),
         )
     ).first()
     if notification is None:
@@ -373,12 +429,18 @@ def get_own(
     return notification
 
 
-def unread_count(db: Session, account_id: uuid.UUID) -> int:
+def unread_count(
+    db: Session, account_id: uuid.UUID, limited_since: datetime | None = None
+) -> int:
     # COUNT always returns a row; `or 0` only settles the Optional type.
     count = db.scalar(
         select(func.count())
         .select_from(Notification)
-        .where(Notification.account_id == account_id, Notification.read_at.is_(None))
+        .where(
+            Notification.account_id == account_id,
+            Notification.read_at.is_(None),
+            _shown_since(limited_since),
+        )
     )
     return count or 0
 
@@ -395,8 +457,17 @@ def mark_read(db: Session, notification: Notification, now: datetime) -> Notific
     return notification
 
 
-def mark_all_read(db: Session, account_id: uuid.UUID, now: datetime) -> int:
-    """Mark every unread notification read. Returns how many changed."""
+def mark_all_read(
+    db: Session,
+    account_id: uuid.UUID,
+    now: datetime,
+    limited_since: datetime | None = None,
+) -> int:
+    """Mark every unread notification read. Returns how many changed.
+
+    A limited session's own only: the alert that it signed in must stay
+    unread for the owner.
+    """
     # SQLAlchemy types Session.execute() as Result[Any], which has no rowcount.
     # An UPDATE returns a CursorResult at runtime, and that is where rowcount
     # lives; the cast is type-checker-only and emits no runtime code.
@@ -404,7 +475,11 @@ def mark_all_read(db: Session, account_id: uuid.UUID, now: datetime) -> int:
         "CursorResult[Any]",
         db.execute(
             update(Notification)
-            .where(Notification.account_id == account_id, Notification.read_at.is_(None))
+            .where(
+                Notification.account_id == account_id,
+                Notification.read_at.is_(None),
+                _shown_since(limited_since),
+            )
             .values(read_at=now, updated_at=now)
         ),
     )

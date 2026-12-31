@@ -51,6 +51,9 @@ ALLOWED_REQUEST_HEADERS = (
     # A direct offer's link token (D-189): deal_memo.direct_offer_router's
     # header, read from the link's fragment by the website's link page.
     "Offer-Token",
+    # The account pass (AU1), sent at sign-in and to lock from an alert:
+    # auth.account_pass, written here for the same reason.
+    "Account-Device",
     # The pass a phone that signed in before carries when it asks for a
     # login code (D-227): auth.known_device's header, so the website can
     # send it past a spent code budget.

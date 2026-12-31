@@ -47,6 +47,7 @@ from app.core.export import ExportedSection, allow, build_section
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
+from app.modules.auth.return_seal import began_since
 from app.modules.auth.suspension import account_is_active, brand_is_active
 from app.modules.campaigns import applying
 from app.modules.campaigns.alert_models import (
@@ -95,12 +96,18 @@ class AlertRun:
 # --- the creator's alerts ---------------------------------------------------
 
 
-def alerts_of(db: Session, creator: Creator) -> list[CampaignAlert]:
-    """The creator's alerts, newest first. Whole: at most MAX_ALERTS_PER_CREATOR."""
+def alerts_of(
+    db: Session, creator: Creator, limited_since: datetime | None = None
+) -> list[CampaignAlert]:
+    """The creator's alerts, newest first; for a limited session (AU1), those
+    saved since. Whole: at most MAX_ALERTS_PER_CREATOR."""
     return list(
         db.scalars(
             select(CampaignAlert)
-            .where(CampaignAlert.creator_id == creator.id)
+            .where(
+                CampaignAlert.creator_id == creator.id,
+                began_since(CampaignAlert.created_at, limited_since),
+            )
             .order_by(CampaignAlert.created_at.desc(), CampaignAlert.id.desc())
         ).all()
     )

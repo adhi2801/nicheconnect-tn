@@ -132,8 +132,12 @@ class CheckOutcome:
 
 
 def classify(answers: list[ResolverAnswer], token: str) -> CheckOutcome:
-    """What a set of answers means for this token. Every resolver must answer."""
-    wanted = record_value(token)
+    """What a set of answers means for this token."""
+    return classify_value(answers, record_value(token))
+
+
+def classify_value(answers: list[ResolverAnswer], wanted: str) -> CheckOutcome:
+    """Whether every resolver saw this record. Every resolver must answer."""
     if not answers or any(answer.values is None for answer in answers):
         return CheckOutcome(result="unknown", dnssec_validated=False)
     seen = [wanted in (answer.values or ()) for answer in answers]

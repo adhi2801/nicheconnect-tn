@@ -40,6 +40,7 @@ from app.core.job_runs import within_budget
 from app.modules.auth.brand_access import BrandAccess
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
+from app.modules.auth.return_seal import began_since
 from app.modules.campaigns.brief_drafter import BriefDrafter, Drafted
 from app.modules.campaigns.brief_models import BRIEF_KEPT_DAYS, CampaignBriefDraft
 from app.modules.campaigns.exceptions import BriefDraftNotFound, BriefDraftsWaiting
@@ -112,14 +113,20 @@ def ask(
 
 
 def get(
-    db: Session, access: BrandAccess, draft_id: uuid.UUID, now: datetime
+    db: Session,
+    access: BrandAccess,
+    draft_id: uuid.UUID,
+    now: datetime,
+    limited_since: datetime | None = None,
 ) -> CampaignBriefDraft:
-    """One of the brand's drafts, still within its week. Raises BriefDraftNotFound."""
+    """One of the brand's drafts, still within its week; for a limited session
+    (AU1), one asked for since. Raises BriefDraftNotFound."""
     found = db.scalars(
         select(CampaignBriefDraft).where(
             CampaignBriefDraft.id == draft_id,
             CampaignBriefDraft.brand_id == access.brand.id,
             CampaignBriefDraft.created_at > now - timedelta(days=BRIEF_KEPT_DAYS),
+            began_since(CampaignBriefDraft.created_at, limited_since),
         )
     ).first()
     if found is None:

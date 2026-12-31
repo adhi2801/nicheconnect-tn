@@ -1,7 +1,7 @@
 """Every downgrade that would destroy unrecoverable data refuses while it exists.
 
 database.md section 6: losing such data must be a deliberate act, never a
-side effect of a rollback. Thirty-nine migrations refuse. Until 14 October 2026 each
+side effect of a rollback. Forty-four migrations refuse. Until 14 October 2026 each
 refusal had been proven only by hand, in the session that wrote it
 (database.md gap 6, item 98); a later edit to one could have let a rollback
 drop a deal's record or a person's block without anyone noticing.
@@ -68,6 +68,9 @@ REFUSING = {
     "3734d5492968": "connected accounts, and the deletions Meta asked for",
     "a2a642dc46be": "feedback on finished deals, and their sealed record entries",
     "2de4ccbd813c": "assistants' tokens, working or not",
+    "ca39bd0286c5": "sign-ins limited as possibly a new holder of the number",
+    "e5b1c7d3a940": "recovery codes that still work",
+    "b7e40c92d1f6": "phone changes waiting, and how each was proved",
     "bbddb2e7bb0d": "memos sealed with terms version 3, drafts, and their sealed entries",
     "2d1e67a96a45": "images on drafts, and their sealed cleanings",
     "6de6ca38de81": "brand team memberships and invites, live or ended",
@@ -370,8 +373,8 @@ def test_new_phone_numbers_waiting(db):
     db.execute(
         text(
             "INSERT INTO account_phone_change "
-            "(account_id, new_phone, requested_at, takes_effect_at) "
-            "VALUES (:a, :p, now(), now() + interval '72 hours')"
+            "(account_id, role, proved_by, new_phone, requested_at, takes_effect_at) "
+            "VALUES (:a, 'brand', 'code', :p, now(), now() + interval '72 hours')"
         ),
         {"a": account.id, "p": unique_test_phone()},
     )
@@ -388,9 +391,9 @@ def test_new_phone_numbers_waiting_without_the_current_number(db):
     account = create_account(db, "creator")
     db.execute(
         text(
-            "INSERT INTO account_phone_change (account_id, new_phone, requested_at, "
-            "takes_effect_at, without_current_number) "
-            "VALUES (:a, :p, now(), now() + interval '7 days', true)"
+            "INSERT INTO account_phone_change (account_id, role, proved_by, "
+            "new_phone, requested_at, takes_effect_at, without_current_number) "
+            "VALUES (:a, 'creator', 'login', :p, now(), now() + interval '7 days', true)"
         ),
         {"a": account.id, "p": unique_test_phone()},
     )
@@ -1012,3 +1015,69 @@ def test_an_answer_about_less_arriving(client, db, clock, held):
     refused = refusal(db, "5e9c1a7d30b4")
     assert f"{answers + 1} payments with an answer about less" in refused
     assert f"{sealed + 1} sealed" in refused
+
+
+def test_sign_ins_that_may_be_a_strangers(db):
+    account = create_account(db, "creator")
+    db.flush()
+    before = count(db, "SELECT count(*) FROM account_return WHERE closed_at IS NULL")
+    db.execute(
+        text(
+            "INSERT INTO account_return (account_id, trigger, band, opened_at, "
+            "last_code_login_before) VALUES (:account_id, "
+            "'code_gap', 'stranger_possible', now(), now() - interval '100 days')"
+        ),
+        {"account_id": account.id},
+    )
+
+    assert f"{before + 1} open account return(s) or limited session(s) exist" in refusal(
+        db, "ca39bd0286c5"
+    )
+
+
+def test_passkeys_a_reset_switched_off(db):
+    """Without the column each would sign in again."""
+    account = create_account(db, "creator")
+    db.flush()
+    before = count(db, "SELECT count(*) FROM passkey WHERE disabled_at IS NOT NULL")
+    db.execute(
+        text(
+            "INSERT INTO passkey (account_id, credential_id, public_key, sign_count, "
+            "aaguid, backup_eligible, backup_state, name, disabled_at) VALUES "
+            "(:account_id, :key, 'k', 0, gen_random_uuid(), false, false, 'Phone', now())"
+        ),
+        {"account_id": account.id, "key": account.id.bytes},
+    )
+
+    assert f"{before + 1} passkey(s) a reset switched off" in refusal(db, "ca39bd0286c5")
+
+
+def test_recovery_codes_that_still_work(db):
+    """Without them their owner could be locked out."""
+    account = create_account(db, "creator")
+    db.flush()
+    before = count(db, "SELECT count(*) FROM recovery_code WHERE used_at IS NULL")
+    db.execute(
+        text(
+            "INSERT INTO recovery_code (account_id, code_hash) VALUES (:account_id, :code)"
+        ),
+        {"account_id": account.id, "code": "0f" * 32},
+    )
+
+    assert f"{before + 1} recovery code(s) still work" in refusal(db, "e5b1c7d3a940")
+
+
+def test_phone_changes_still_waiting(db):
+    """Without how each was proved, one could take the wrong account along."""
+    account = create_account(db, "creator")
+    before = count(db, "SELECT count(*) FROM account_phone_change")
+    db.execute(
+        text(
+            "INSERT INTO account_phone_change (account_id, role, proved_by, new_phone, "
+            "requested_at, takes_effect_at) VALUES (:account_id, 'creator', 'code', "
+            "'+919812345670', now(), now() + interval '72 hours')"
+        ),
+        {"account_id": account.id},
+    )
+
+    assert f"{before + 1} phone change(s) still waiting" in refusal(db, "b7e40c92d1f6")

@@ -62,9 +62,15 @@ def find_brand_access(
 
     None when the account has no brand at all. 404 for a brand named but not
     theirs; 422 when it is in several and named none; 403 when their role
-    does not hold this route's act. The owner passes every act check.
+    does not hold this route's act. The owner passes every act check. A
+    limited session (AU1) has no brand but one its account owns.
     """
-    access = brand_access.resolve(db, account, brand_access.parse_brand_header(brand_id))
+    access = brand_access.resolve(
+        db,
+        account,
+        brand_access.parse_brand_header(brand_id),
+        own_only=request.state.limited_by is not None,
+    )
     if access is not None:
         _allow(db, request, account, access)
     return access
@@ -101,7 +107,12 @@ def acts_for_brand_of(
     that brand. False when it is not theirs, for the caller's own 404, so
     membership is never revealed; 403 when their role does not hold the act.
     """
-    access = brand_access.access_in(db, account, brand_id) if brand_id else None
+    limited = request.state.limited_by is not None
+    access = (
+        brand_access.access_in(db, account, brand_id, own_only=limited)
+        if brand_id
+        else None
+    )
     if access is None:
         return False
     _allow(db, request, account, access)

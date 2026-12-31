@@ -30,6 +30,7 @@ from app.modules.auth.erasure import (
 )
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_phone_change import AccountPhoneChange
+from app.modules.auth.models.account_return import AccountReturn, AccountReturnAlert
 from app.modules.auth.models.agent_token import AgentToken
 from app.modules.auth.models.attribution import AccountAttribution, InviteCode
 from app.modules.auth.models.auth_session import AuthSession
@@ -45,6 +46,7 @@ from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.models.passkey import Passkey, PasskeyChallenge, PasskeyReset
 from app.modules.auth.models.push_subscription import PushSubscription
+from app.modules.auth.models.recovery_code import RecoveryCode
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.auth.models.totp_factor import TotpFactor
 from app.modules.auth.sender import FakeOtpSender, get_otp_sender
@@ -175,6 +177,8 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
                 phone=who.phone, code_hash=hex64(), expires_at=now + timedelta(minutes=5)
             ),
             AccountPhoneChange(
+                role=who.user.role,
+                proved_by="code",
                 account_id=account_id,
                 new_phone=f"+9188{uuid.uuid4().int % 10**8:08d}",
                 requested_at=now,
@@ -239,6 +243,22 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
             send_at=now,
         )
     )
+    db.add(RecoveryCode(account_id=account_id, code_hash=hex64()))
+    # A sign-in that may not be theirs, and who was told of it (AU1).
+    returned = AccountReturn(
+        account_id=account_id,
+        trigger="code_gap",
+        band="stranger_possible",
+        opened_at=now,
+        last_code_login_before=now - timedelta(days=200),
+    )
+    db.add(returned)
+    db.flush()
+    db.add(
+        AccountReturnAlert(
+            return_id=returned.id, channel="email", kind="opened", due_at=now
+        )
+    )
     db.add(
         AccountBlock(blocker_account_id=other.account_id, blocked_account_id=account_id)
     )
@@ -250,6 +270,9 @@ def fill(db: Session, who: Person, other: Person, clock: Clock) -> set[str]:
         "passkey",
         "passkey_challenge",
         "passkey_reset",
+        "recovery_code",
+        "account_return",
+        "account_return_alert",
         "step_up_challenge",
         "otp_challenge",
         "account_phone_change",
@@ -446,6 +469,13 @@ def rows_of(db: Session, table: str, who: Person) -> int:
             select(func.count(NotificationDelivery.id))
             .join(Notification, Notification.id == NotificationDelivery.notification_id)
             .where(Notification.account_id == who.account_id)
+        )
+    if table == "account_return_alert":
+        # Owned through its return (AU1).
+        return db.scalar(
+            select(func.count(AccountReturnAlert.id))
+            .join(AccountReturn, AccountReturn.id == AccountReturnAlert.return_id)
+            .where(AccountReturn.account_id == who.account_id)
         )
     columns = Base.metadata.tables[table].columns
     values = {

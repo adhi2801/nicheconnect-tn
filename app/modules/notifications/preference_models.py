@@ -100,6 +100,15 @@ URGENT_TYPES: tuple[str, ...] = (
     "brand_offer_declined",
     # Asked for this minute, to see whether it comes (D-254).
     "alert_test",
+    # Someone new may be holding a member's, or the owner's, number (AU1).
+    "team_sign_in_unusual",
+    # And to the owner of the account itself, where a limited sign-in cannot see it.
+    "sign_in_limited",
+    "sign_in_limits_ending",
+    "sign_in_proved",
+    # If it was not them, somebody holds their account or their codes.
+    "recovery_codes_made",
+    "recovery_code_used",
 )
 MUTABLE_TYPES: tuple[str, ...] = tuple(
     kind for kind in NOTIFICATION_TYPES if kind not in URGENT_TYPES

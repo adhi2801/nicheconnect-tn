@@ -208,7 +208,7 @@ def test_a_wrong_code_for_the_new_number_changes_nothing(client, db, sender, cre
 
 def test_a_number_with_an_account_is_refused(client, db, sender, creator):
     taken = unique_test_phone()
-    create_account(db, "brand", phone=taken)
+    create_account(db, "creator", phone=taken)
     db.commit()
 
     assert_problem(lost(client, sender, creator.headers, taken), 409, "phone_in_use")

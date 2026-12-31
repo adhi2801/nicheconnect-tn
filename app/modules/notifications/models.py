@@ -153,6 +153,13 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "payment_confirmation_withdrawn",
     "payment_less_answered",
     "payment_claims_disputed",
+    "team_sign_in_unusual",
+    # And to the owner of the account itself, where a limited sign-in cannot see it.
+    "sign_in_limited",
+    "sign_in_limits_ending",
+    "sign_in_proved",
+    "recovery_codes_made",
+    "recovery_code_used",
 )
 MAX_DETAILS_LENGTH = 2000
 

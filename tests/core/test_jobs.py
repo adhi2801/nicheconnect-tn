@@ -43,6 +43,7 @@ from app.modules.me import (
     data_export_jobs,
     passkey_jobs,
     phone_change_jobs,
+    return_team_alert_jobs,
 )
 from app.modules.notifications import delivery_jobs
 from app.modules.profiles import brand_domain_jobs
@@ -273,6 +274,25 @@ def test_the_domain_checking_workflow_runs_through_dbos(launched, monkeypatch):
     brand_domain_jobs.check_brand_domains(SCHEDULED, None)
 
     assert runs == [SCHEDULED]
+
+
+def test_the_same_run_looks_for_limited_sign_ins_proofs_first(launched, monkeypatch):
+    """AU1: and a fault there must not stop the brands' own checks."""
+    runs = []
+
+    def proofs(scheduled_at, budget=None):
+        runs.append("proofs")
+        raise RuntimeError("the resolver answered nonsense")
+
+    monkeypatch.setattr(brand_domain_jobs, "run_proofs", proofs)
+    monkeypatch.setattr(
+        brand_domain_jobs, "run_checks", lambda *_, **__: runs.append("claims")
+    )
+
+    with pytest.raises(RuntimeError, match="nonsense"):
+        brand_domain_jobs._run_both(SCHEDULED)
+
+    assert runs == ["proofs", "claims"]
 
 
 def test_a_domain_run_with_nothing_due_asks_nobody(launched, monkeypatch):
@@ -586,6 +606,7 @@ JOBS = [
     (alert_jobs, "run_sending", "send_campaign_alerts", None),
     (passkey_jobs, "run_resets", "settle_passkey_resets", None),
     (phone_change_jobs, "run_changes", "make_phone_changes", None),
+    (return_team_alert_jobs, "run_alerts", "tell_teams", LONG_BUDGET_SECONDS),
 ]
 JOB_IDS = [module.SCHEDULE_NAME for module, *_ in JOBS]
 
@@ -612,7 +633,7 @@ def test_every_schedule_is_bounded_here():
         for schedule in module.schedules()
     }
 
-    assert len(scheduled) == 16
+    assert len(scheduled) == 17
     assert scheduled == set(JOB_IDS)
 
 

@@ -20,6 +20,7 @@ from app.modules.me.passkey_schemas import (
     PasskeyRename,
     PasskeyResetRead,
     PasskeysRead,
+    SwitchedOffPasskeyRead,
 )
 
 READ_LIMIT = "60 per minute"
@@ -51,6 +52,9 @@ _UNAVAILABLE: ResponseDocs = {
 def _read(state: service.PasskeyState) -> PasskeysRead:
     return PasskeysRead(
         items=[PasskeyRead.model_validate(key) for key in state.passkeys],
+        switched_off=[
+            SwitchedOffPasskeyRead.model_validate(key) for key in state.switched_off
+        ],
         passkey_only=state.passkey_only,
         reset=(
             PasskeyResetRead.model_validate(state.reset)
@@ -65,8 +69,8 @@ def _read(state: service.PasskeyState) -> PasskeysRead:
     response_model=PasskeysRead,
     summary="My passkeys",
     description=(
-        "Every passkey on your account, whether only they sign you in, and a "
-        "reset waiting, if one was asked for with your number."
+        "Every passkey on your account, those a reset switched off, whether only "
+        "passkeys sign you in, and a reset waiting, if one was asked for with your number."
     ),
     responses=_COMMON,
 )
@@ -124,7 +128,9 @@ def start_adding_a_passkey(
             "Admins cannot add passkeys yet; or `login_too_recent` for a first "
             "passkey from a login under 7 days old"
         ),
-        409: problem_doc("`too_many_passkeys`: you have 10 already"),
+        409: problem_doc(
+            "`too_many_passkeys`: you have 10 already, or 20 with those switched off"
+        ),
         422: problem_doc("The name or the answer is malformed"),
         **_UNAVAILABLE,
     },
@@ -178,7 +184,9 @@ def rename_a_passkey(
     summary="Remove a passkey",
     description=(
         "**Needs your passkey's approval** for `remove_passkey` and this "
-        "passkey's id. Removing the last one also turns passkey-only sign-in "
+        "passkey's id. One a reset switched off is deleted here too, with a "
+        "phone code when no working passkey is left. "
+        "Removing the last working one also turns passkey-only sign-in "
         "off. You are told on every device. Lost every passkey? Start a reset "
         "with your number at `POST /api/v1/auth/passkey-reset`."
     ),

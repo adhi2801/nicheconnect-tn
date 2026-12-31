@@ -325,6 +325,11 @@ class Settings(BaseSettings):
     # either is still a placeholder (`deal_memo.direct_offer_notices`), the
     # feature stays off even with this on.
     direct_offers_enabled: bool = False
+    # Limits a sign-in that may be a new holder of the number (AU1). Off until
+    # push and email can tell the owner; see auth/return_service.py.
+    account_returns_enforce: bool = False
+    # Making and using recovery codes (AU1). Off, a set already made is kept.
+    recovery_codes_open: bool = True
     # The quarterly city rate report's agreed-fee section (item 84, D-200):
     # built from accepted memos with one deliverable. Off until the lawyer
     # answers legal.md section 3.1's Confirm items and a founder amends D-078,

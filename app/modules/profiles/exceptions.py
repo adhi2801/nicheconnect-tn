@@ -180,3 +180,16 @@ class DeletionRequestNotFound(DomainError):
     status_code = HTTPStatus.NOT_FOUND
     code = "deletion_request_not_found"
     title = "No deletion request has that confirmation code"
+
+
+class DomainProofUnavailable(DomainError):
+    # AU1: only a domain verified before the return opened can prove anything.
+    status_code = HTTPStatus.NOT_FOUND
+    code = "domain_proof_unavailable"
+    title = "This account had no verified website domain to prove it with"
+
+
+class DomainProofNotNeeded(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "domain_proof_not_needed"
+    title = "This sign-in is not limited, so there is nothing to prove"

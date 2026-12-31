@@ -36,12 +36,15 @@ ERASED: frozenset[str] = frozenset(
     {
         # auth (auth.erasure)
         "auth_session",
+        "account_return",
+        "account_return_alert",
         "agent_token",
         "device_token",
         "push_subscription",
         "passkey",
         "passkey_challenge",
         "passkey_reset",
+        "recovery_code",
         "step_up_challenge",
         "otp_challenge",
         "account_phone_change",

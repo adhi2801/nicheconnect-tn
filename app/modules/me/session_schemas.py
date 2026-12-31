@@ -49,3 +49,10 @@ class SessionRead(BaseModel):
             "it; it then leaves the attention list. Null until then"
         ),
     )
+    limited: bool = Field(
+        description=(
+            "True while this sign-in is limited, because the number may have "
+            "changed hands. If it is yours, say so from a device signed in before "
+            "it, at POST /api/v1/me/returns/vouch/{id}; if not, end it"
+        )
+    )

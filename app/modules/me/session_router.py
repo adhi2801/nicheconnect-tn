@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 from app.core.errors import problem_doc
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, StepUpCode, get_now
+from app.modules.auth.dependencies import (
+    CurrentAccount,
+    LimitedBy,
+    StepUpCode,
+    get_now,
+)
 from app.modules.auth.schemas import LoggedOutAll
 from app.modules.me import session_service
 
@@ -51,10 +56,13 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 def logout_all(
     request: Request,
     account: CurrentAccount,
+    limited_by: LimitedBy,
     step_up_code: StepUpCode = None,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> LoggedOutAll:
     return LoggedOutAll(
-        sessions_ended=session_service.log_out_everywhere(db, account, step_up_code, now)
+        sessions_ended=session_service.log_out_everywhere(
+            db, account, step_up_code, now, limited_by=limited_by
+        )
     )

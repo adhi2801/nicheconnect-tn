@@ -147,6 +147,7 @@ BODIES: dict[str, dict[str, Any]] = {
     },
     "TeamRoleChange": {"role": "finance"},
     "TeamInviteAccept": {},
+    "VouchIn": {"number": "47"},
     "BrandOfferAccept": {"seen": "0" * 64, "keep_former_owner_as_admin": True},
     "PackageUpdate": {"price_paise": 900_000},
     "SuspendIn": {"reason": "fraud", "note": "Checking a report."},

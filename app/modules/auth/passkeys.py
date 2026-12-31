@@ -48,6 +48,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.modules.auth import return_service as returns
 from app.modules.auth import service as login
 from app.modules.auth.exceptions import (
     AccountSuspended,
@@ -59,6 +60,7 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.passkey import (
     CHALLENGE_BYTES,
     MAX_PASSKEYS,
+    MAX_PASSKEYS_KEPT,
     PASSKEY_CHALLENGE_TTL,
     Passkey,
     PasskeyChallenge,
@@ -102,12 +104,25 @@ def _server() -> Fido2Server:
 
 
 def has_any(db: Session, account_id: uuid.UUID) -> bool:
-    """Whether the account has a passkey: then only a passkey proves a change."""
-    return bool(db.scalar(select(exists().where(Passkey.account_id == account_id))))
+    """Whether the account has a working passkey: then only one proves a change."""
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    Passkey.account_id == account_id, Passkey.disabled_at.is_(None)
+                )
+            )
+        )
+    )
 
 
 def for_account(db: Session, account_id: uuid.UUID) -> list[Passkey]:
-    """The account's passkeys, oldest first; at most MAX_PASSKEYS."""
+    """The account's working passkeys, oldest first; at most MAX_PASSKEYS."""
+    return [key for key in every_one(db, account_id) if key.disabled_at is None]
+
+
+def every_one(db: Session, account_id: uuid.UUID) -> list[Passkey]:
+    """Its passkeys, those a reset switched off included, oldest first."""
     return list(
         db.scalars(
             select(Passkey)
@@ -134,7 +149,9 @@ def registration_options(db: Session, account: Account, now: datetime) -> dict[s
             id=account.id.bytes,
             display_name=login.phone_of(account),
         ),
-        credentials=[_descriptor(passkey) for passkey in for_account(db, account.id)],
+        # One switched off too: made again, the phone would write over the key
+        # that can still prove the account is theirs (AU1).
+        credentials=[_descriptor(passkey) for passkey in every_one(db, account.id)],
         resident_key_requirement=ResidentKeyRequirement.REQUIRED,
         user_verification=UserVerificationRequirement.REQUIRED,
         challenge=challenge,
@@ -179,10 +196,17 @@ def add(
     db.execute(
         select(Account.id).where(Account.id == account.id).with_for_update(key_share=True)
     )
-    held = db.scalar(select(func.count()).where(Passkey.account_id == account.id))
-    if held is not None and held >= MAX_PASSKEYS:
+    working, kept = db.execute(
+        select(func.count().filter(Passkey.disabled_at.is_(None)), func.count()).where(
+            Passkey.account_id == account.id
+        )
+    ).one()
+    if working >= MAX_PASSKEYS or kept >= MAX_PASSKEYS_KEPT:
         db.rollback()
         raise TooManyPasskeys()
+    waiting = returns.open_return(db, account.id)
+    if waiting is not None and not returns.limits_someone(db, waiting, now):
+        waiting = None
     passkey = Passkey(
         account_id=account.id,
         credential_id=attested.credential_id,
@@ -192,6 +216,9 @@ def add(
         backup_eligible=auth_data.is_backup_eligible(),
         backup_state=auth_data.is_backed_up(),
         name=name,
+        # Added while the account may be in a stranger's hands: it never settles
+        # that return, whoever added it (AU1).
+        created_in_return_id=waiting.id if waiting is not None else None,
         created_at=now,
         updated_at=now,
     )
@@ -240,7 +267,13 @@ def log_in(
         db.rollback()
         raise AccountSuspended.because(account.suspension_reason)
     result = login.issue_session(
-        db, account, uuid.uuid4(), now, passkey_at=now, device=device
+        db,
+        account,
+        uuid.uuid4(),
+        now,
+        passkey_at=now,
+        device=device,
+        untrusted_return_id=returns.on_passkey_sign_in(db, account, passkey, now),
     )
     db.commit()
     return result
@@ -305,13 +338,32 @@ def verify(
     ):
         db.rollback()
         raise PasskeyInvalid()
+    # The account before its keys, the one order everything takes them in: a
+    # proof that settles a return clears keys while it holds the account (AU1).
+    # The kind of lock a new session never waits on.
+    db.execute(
+        select(Account.id)
+        .where(
+            Account.id
+            == select(Passkey.account_id)
+            .where(Passkey.credential_id == answer.raw_id)
+            .scalar_subquery()
+        )
+        .with_for_update(key_share=True)
+    )
     passkey = db.scalars(
         select(Passkey)
         .where(Passkey.credential_id == answer.raw_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     ).first()
-    if passkey is None or (account_id is not None and passkey.account_id != account_id):
+    if (
+        passkey is None
+        or (account_id is not None and passkey.account_id != account_id)
+        # Switched off by a reset: it may only sign in, and then only to settle
+        # a return (`return_service.on_passkey_sign_in`).
+        or (passkey.disabled_at is not None and purpose != "login")
+    ):
         db.rollback()
         raise PasskeyInvalid()
     try:

@@ -102,6 +102,7 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.otp_challenge import DIRECT_OFFER_PURPOSE
+from app.modules.auth.return_seal import began_since
 from app.modules.campaigns.models import (
     DIRECT_CAMPAIGN_TYPE,
     DIRECT_ORIGIN,
@@ -430,10 +431,19 @@ def _codes_today_for_creator(db: Session, creator_id: uuid.UUID, now: datetime) 
 
 
 def list_mine(
-    db: Session, creator: Creator, *, limit: int, cursor: str | None = None
+    db: Session,
+    creator: Creator,
+    *,
+    limit: int,
+    cursor: str | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[DirectOffer]:
-    """The creator's offers, newest first, a page at a time. One query."""
-    query = select(DirectOffer).where(DirectOffer.creator_id == creator.id)
+    """The creator's offers, newest first, a page at a time; for a limited
+    session (AU1), those sent since. One query."""
+    query = select(DirectOffer).where(
+        DirectOffer.creator_id == creator.id,
+        began_since(DirectOffer.created_at, limited_since),
+    )
     if cursor is not None:
         query = query.where(
             older_than_cursor(DirectOffer.created_at, DirectOffer.id, cursor)
@@ -448,11 +458,19 @@ def list_mine(
     return build_slice(rows, limit, key=lambda row: (row.created_at, row.id))
 
 
-def get_mine(db: Session, creator: Creator, offer_id: uuid.UUID) -> DirectOffer:
-    """One of the creator's own offers. Anyone else's is DirectOfferNotFound."""
+def get_mine(
+    db: Session,
+    creator: Creator,
+    offer_id: uuid.UUID,
+    limited_since: datetime | None = None,
+) -> DirectOffer:
+    """One of the creator's own offers. Anyone else's is DirectOfferNotFound;
+    so is one a limited session may not see (AU1), read or write."""
     offer = db.scalars(
         select(DirectOffer).where(
-            DirectOffer.id == offer_id, DirectOffer.creator_id == creator.id
+            DirectOffer.id == offer_id,
+            DirectOffer.creator_id == creator.id,
+            began_since(DirectOffer.created_at, limited_since),
         )
     ).first()
     if offer is None:
@@ -883,6 +901,8 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
         details={"campaign_title": DIRECT_CAMPAIGN_TITLE},
     )
     login.spend_code(challenge, now)
+    # A code proved the number just now, for a new account: trusted (AU1).
+    account.last_code_login_at = now
     result = login.issue_session(db, account, uuid.uuid4(), now)
     db.commit()
     db.refresh(memo)
@@ -895,7 +915,7 @@ def _ensure_number_may_hold_a_brand(db: Session, phone: str, creator: Creator) -
     A number with a brand account already makes none (D-189 makes a new
     brand, never joins one); the creator's own number never deals with
     itself (D-126); a number an account waits to move onto, an admin's, a
-    suspended side's or a moving side's makes none, as at login.
+    suspended side's makes none, as at login.
     """
     on_number = sides.on_number(db, phone)
     if any(found.id == creator.account_id for found in on_number):
@@ -904,7 +924,7 @@ def _ensure_number_may_hold_a_brand(db: Session, phone: str, creator: Creator) -
     if any(found.role == "brand" for found in on_number):
         db.rollback()
         raise BrandAccountExists()
-    if not on_number and phone_changes.is_waiting_to_move(db, phone):
+    if phone_changes.is_waiting_to_move(db, phone):
         db.rollback()
         raise PhoneChangeWaiting()
     if on_number:

@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from app.core.export import ExportedSection, allow, build_section
@@ -58,6 +58,9 @@ PASSKEY_EXPORT_FIELDS = allow(
     "aaguid",
     "backup_eligible",
     "backup_state",
+    "created_in_return_id",
+    "disabled_at",
+    "was_passkey_only",
     "last_used_at",
     "created_at",
     "updated_at",
@@ -68,9 +71,11 @@ PASSKEY_ROLES = ("brand", "creator")
 
 @dataclass(frozen=True)
 class PasskeyState:
-    """An account's passkeys, whether only they sign in, and a reset waiting."""
+    """An account's passkeys, those a reset switched off, whether only passkeys
+    sign in, and a reset waiting."""
 
     passkeys: list[Passkey]
+    switched_off: list[Passkey]
     passkey_only: bool
     reset: PasskeyReset | None
 
@@ -93,6 +98,9 @@ def ensure_may_have_passkeys(account: Account) -> None:
 def state_of(db: Session, account: Account) -> PasskeyState:
     """The account's passkeys, its passkey-only setting and any reset waiting.
 
+    Those a reset switched off are apart: their owner deletes one on a phone
+    they lost, or before making a new key on a phone that still holds one.
+
     A reset that a passkey sign-in has cancelled is not shown; the job
     removes it and tells the owner.
     """
@@ -101,8 +109,10 @@ def state_of(db: Session, account: Account) -> PasskeyState:
     ).first()
     if reset is not None and _cancelled_by_a_sign_in(db, reset):
         reset = None
+    keys = passkeys.every_one(db, account.id)
     return PasskeyState(
-        passkeys=passkeys.for_account(db, account.id),
+        passkeys=[key for key in keys if key.disabled_at is None],
+        switched_off=[key for key in keys if key.disabled_at is not None],
         passkey_only=account.passkey_only,
         reset=reset,
     )
@@ -169,17 +179,19 @@ def remove(
 ) -> None:
     """Remove one passkey, proven by a passkey's grant for that one. Commits.
 
-    Removing the last also turns passkey-only sign-in off, since nothing
-    could sign in then. The owner is told. Raises PasskeyNotFound and what
+    One a reset switched off too, proven as any change is: by a working passkey,
+    or by a phone code when none is left. It then proves nothing any more.
+    Removing the last working one also turns passkey-only sign-in off, since
+    nothing could sign in then. The owner is told. Raises PasskeyNotFound and what
     step_up_service.consume raises.
     """
     _own(db, account, passkey_id)
     step_ups.consume(db, account, "remove_passkey", str(passkey_id), step_up_code, now)
-    # The key, then the account (see _settle for why this order and kind).
-    db.execute(select(Passkey.id).where(Passkey.id == passkey_id).with_for_update())
+    # The account, then the key (see _settle for why this order and kind).
     db.execute(
         select(Account.id).where(Account.id == account.id).with_for_update(key_share=True)
     )
+    db.execute(select(Passkey.id).where(Passkey.id == passkey_id).with_for_update())
     db.execute(delete(Passkey).where(Passkey.id == passkey_id))
     if not passkeys.has_any(db, account.id) and account.passkey_only:
         account.passkey_only = False
@@ -290,7 +302,7 @@ def run_resets(
     """One run of the job: make or cancel every reset that is due or cancelled.
 
     A reset a passkey sign-in has cancelled is removed and the owner told;
-    one whose wait is over removes every passkey, turns passkey-only off,
+    one whose wait is over switches every passkey off, turns passkey-only off,
     and tells the owner. Each in its own transaction. Old challenges are
     tidied too.
     """
@@ -315,28 +327,33 @@ def run_resets(
 
 
 def _settle(db: Session, reset_id: uuid.UUID, now: datetime) -> str | None:
+    # The account, then its reset, then its keys: the one order everything
+    # takes them in, so no two can wait on each other (AU1). A sign-in under
+    # way holds the account, so it finishes, and is counted, first. The
+    # account's lock is the kind a sign-in's new session does not wait on (it
+    # changes no key column).
+    account = db.scalars(
+        select(Account)
+        .where(
+            Account.id
+            == select(PasskeyReset.account_id)
+            .where(PasskeyReset.id == reset_id)
+            .scalar_subquery()
+        )
+        .with_for_update(key_share=True)
+    ).first()
     reset = db.scalars(
         select(PasskeyReset)
         .where(PasskeyReset.id == reset_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     ).first()
-    if reset is None:
+    if reset is None or account is None:
         db.commit()
         return None
-    # Every key locked before asking whether one signed in: a sign-in under
-    # way holds its key's lock, so it finishes, and is counted, first. Keys
-    # before the account, the order a sign-in takes them in, and the
-    # account's lock the kind a sign-in's new session does not wait on (it
-    # changes no key column), so the two can never wait on each other.
     db.execute(
-        select(Passkey.id).where(Passkey.account_id == reset.account_id).with_for_update()
+        select(Passkey.id).where(Passkey.account_id == account.id).with_for_update()
     )
-    account = db.scalars(
-        select(Account)
-        .where(Account.id == reset.account_id)
-        .with_for_update(key_share=True)
-    ).one()
     if _cancelled_by_a_sign_in(db, reset):
         db.delete(reset)
         notifications.record(
@@ -350,7 +367,13 @@ def _settle(db: Session, reset_id: uuid.UUID, now: datetime) -> str | None:
     if now < reset.takes_effect_at:
         db.commit()
         return None
-    removed = db.execute(delete(Passkey).where(Passkey.account_id == account.id))
+    # Off, not gone: whoever holds the number can ask for this, and a key from
+    # before is how the owner proves the account is theirs (AU1).
+    removed = db.execute(
+        update(Passkey)
+        .where(Passkey.account_id == account.id, Passkey.disabled_at.is_(None))
+        .values(disabled_at=now, was_passkey_only=account.passkey_only, updated_at=now)
+    )
     count = int(getattr(removed, "rowcount", 0) or 0)
     account.passkey_only = False
     account.updated_at = now
@@ -399,7 +422,7 @@ def _own(db: Session, account: Account, passkey_id: uuid.UUID) -> Passkey:
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:
     """The account's passkeys, as it can recognise them, and any reset waiting."""
-    keys = passkeys.for_account(db, account_id)
+    keys = passkeys.every_one(db, account_id)
     reset = db.scalars(
         select(PasskeyReset).where(PasskeyReset.account_id == account_id)
     ).first()

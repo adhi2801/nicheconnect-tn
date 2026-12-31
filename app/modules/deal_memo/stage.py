@@ -26,7 +26,7 @@ started, and the other two ended without finishing.
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from sqlalchemy import select
@@ -98,6 +98,9 @@ class DealStage:
     # the brand's to settle, so it does not hold the creator's own deletion.
     # Left out of equality, as `work_due_on` is.
     not_received: bool = field(default=False, compare=False)
+    # The agreed date of a payment not yet confirmed as arrived; None before
+    # its record opens, and once it is confirmed.
+    payment_due_on: date | None = field(default=None, compare=False)
 
 
 def _latest(proofs: list[DeliverableProof]) -> DeliverableProof | None:
@@ -125,9 +128,19 @@ def stage_of(
     )
     # An answer to "less came" puts the next move back with the creator.
     brands_move = denied and payment is not None and not payment.brand_has_answered
+    pay_by = None
+    if payment is not None and payment.confirmed_at is None:
+        pay_by = payment.due_on
 
     def at(stage: str, waiting_on: str | None) -> DealStage:
-        return DealStage(stage, waiting_on, has_open_dispute, due_on, not_received=denied)
+        return DealStage(
+            stage,
+            waiting_on,
+            has_open_dispute,
+            due_on,
+            not_received=denied,
+            payment_due_on=pay_by,
+        )
 
     if memo.status == "draft":
         return at(DRAFT, BRAND)
@@ -143,14 +156,7 @@ def stage_of(
             and any(is_approved(memo, proof, proofs, now) for proof in proofs)
             and (payment is None or payment.confirmed_at is None)
         )
-        return DealStage(
-            CANCELLED,
-            None,
-            has_open_dispute,
-            due_on,
-            money_owed=owed,
-            not_received=denied,
-        )
+        return replace(at(CANCELLED, None), money_owed=owed)
 
     # Accepted from here on.
     if any(is_approved(memo, proof, proofs, now) for proof in proofs):

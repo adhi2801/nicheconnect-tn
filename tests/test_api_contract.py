@@ -58,6 +58,10 @@ PUBLIC = {
     ): "how a passkey login starts: nobody is known yet (D-113)",
     (
         "POST",
+        "/api/v1/auth/returns/lock",
+    ): "the link in an alert, with this app's account pass, is the credential (AU1)",
+    (
+        "POST",
         "/api/v1/auth/passkey/login",
     ): "how a passkey login finishes: the passkey's answer is the credential (D-113)",
     (

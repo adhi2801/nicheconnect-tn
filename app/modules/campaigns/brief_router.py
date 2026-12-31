@@ -12,7 +12,7 @@ from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentBrand, get_now
+from app.modules.auth.dependencies import CurrentBrand, LimitedSince, get_now
 from app.modules.campaigns import brief_service as service
 from app.modules.campaigns.brief_drafter import get_drafter
 from app.modules.campaigns.brief_models import CampaignBriefDraft
@@ -121,7 +121,8 @@ def read(
     request: Request,
     brief_draft_id: Annotated[uuid.UUID, Path(description="The draft's id")],
     access: CurrentBrandAccess,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> BriefDraftRead:
-    return _read(service.get(db, access, brief_draft_id, now))
+    return _read(service.get(db, access, brief_draft_id, now, limited_since))

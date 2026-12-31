@@ -28,6 +28,7 @@ from app.modules.deal_memo import (
 from app.modules.deal_memo.dependencies import (
     BrandMemo,
     CreatorMemo,
+    DeliveryMemo,
     party_memo,
 )
 from app.modules.deal_memo.models import DealMemo
@@ -411,7 +412,7 @@ def _read(
 def start_proof_upload(
     request: Request,
     body: ProofUploadCreate,
-    memo: CreatorMemo,
+    memo: DeliveryMemo,
     creator: CurrentCreatorProfile,
     store: Annotated[FileStore, Depends(get_file_store)],
     db: Session = Depends(get_db),
@@ -465,7 +466,7 @@ def submit_proof(
     request: Request,
     response: Response,
     body: ProofCreate,
-    memo: CreatorMemo,
+    memo: DeliveryMemo,
     creator: CurrentCreatorProfile,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),

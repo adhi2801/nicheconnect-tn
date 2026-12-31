@@ -34,6 +34,7 @@ from app.modules.me import (
     data_export_jobs,
     passkey_jobs,
     phone_change_jobs,
+    return_team_alert_jobs,
 )
 from app.modules.notifications import delivery_jobs
 from app.modules.profiles import brand_domain_jobs
@@ -67,6 +68,7 @@ def start(*, schema: str = DBOS_SCHEMA) -> None:
         + alert_jobs.schedules()
         + brief_jobs.schedules()
         + connection_jobs.schedules()
+        + return_team_alert_jobs.schedules()
         + direct_offer_jobs.schedules()
         + review_clock_jobs.schedules()
         + rate_report_jobs.schedules()

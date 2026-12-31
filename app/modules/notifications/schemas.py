@@ -88,6 +88,12 @@ NotificationType = Literal[
     "payment_confirmation_withdrawn",
     "payment_less_answered",
     "payment_claims_disputed",
+    "team_sign_in_unusual",
+    "sign_in_limited",
+    "sign_in_limits_ending",
+    "sign_in_proved",
+    "recovery_codes_made",
+    "recovery_code_used",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)
@@ -118,7 +124,16 @@ class NotificationRead(BaseModel):
             "(D-251): `brand_name`; who offers it is on the offer; on "
             "`brand_offer_declined`: `brand_name` and `member_id`. On "
             "`payment_claims_disputed`, to an admin (D-257): `creator_id` and "
-            "`brands`, how many deny that creator's claims. Unknown keys may appear: "
+            "`brands`, how many deny that creator's claims. On "
+            "`team_sign_in_unusual` (someone new may hold their number, so that "
+            "sign-in is limited): `for_brand_id`, `for_brand_name`, `whose` (`owner` or "
+            "`member`) and, for a member, `unusual_first_name`; on "
+            "`sign_in_limits_ending`: `ends_on`, the day that sign-in may do more unless "
+            "you say it was not you, or a device signed in before is still signed in; on "
+            "`sign_in_proved`, somebody proved a limited sign-in is yours: `how` "
+            "(`passkey`, `pass`, `domain` or `vouch`) and `was_locked`, whether that "
+            "lifted your lock; on "
+            "`recovery_code_used`: `left`, how many still work. Unknown keys may appear: "
             "ignore them"
         )
     )

@@ -13,7 +13,7 @@ from app.core.idempotent_route import IdempotentRoute
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page, Slice
 from app.core.rate_limit import named_as, rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.campaigns.dependencies import (
     ActingBrand,
     BrandApplication,
@@ -21,6 +21,7 @@ from app.modules.campaigns.dependencies import (
 )
 from app.modules.campaigns.service import get_creator_for_account
 from app.modules.deal_memo import service
+from app.modules.deal_memo.deal_badge import unconfirmed_other_side
 from app.modules.deal_memo.dependencies import (
     BrandMemo,
     CreatorMemo,
@@ -75,9 +76,16 @@ def _page(
     stages = stages_for(db, result.rows, now)
     agreed = service.agreed_amounts(db, result.rows)
     names = service.names_for(db, result.rows, reader)
+    unconfirmed = unconfirmed_other_side(db, stages, reader, now)
     return Page[MemoWithStageRead](
         items=[
-            with_stage(row, stages[row.id], agreed[row.id], names[row.id])
+            with_stage(
+                row,
+                stages[row.id],
+                agreed[row.id],
+                names[row.id],
+                other_side_unconfirmed=row.id in unconfirmed,
+            )
             for row in result.rows
         ],
         next_cursor=result.next_cursor,
@@ -141,6 +149,7 @@ def list_my_memos(
     request: Request,
     account: CurrentAccount,
     brand: ActingBrand,
+    limited_since: LimitedSince,
     memo_status: StatusFilter = None,
     campaign_id: CampaignFilter = None,
     limit: Limit = DEFAULT_LIMIT,
@@ -156,6 +165,7 @@ def list_my_memos(
             cursor=cursor,
             status=memo_status,
             campaign_id=campaign_id,
+            limited_since=limited_since,
         )
     else:
         creator = get_creator_for_account(db, account.id)
@@ -166,6 +176,7 @@ def list_my_memos(
             cursor=cursor,
             status=memo_status,
             campaign_id=campaign_id,
+            limited_since=limited_since,
         )
     return _page(db, result, now, "brand" if brand is not None else "creator")
 
@@ -191,11 +202,13 @@ def read_memo(
 ) -> MemoWithStageRead:
     memo = party_memo(db, request, memo_id, account)
     reader = "brand" if account.role == "brand" else "creator"
+    stages = stages_for(db, [memo], now)
     return with_stage(
         memo,
-        stages_for(db, [memo], now)[memo.id],
+        stages[memo.id],
         service.agreed_amount(db, memo),
         service.names_for(db, [memo], reader)[memo.id],
+        other_side_unconfirmed=memo.id in unconfirmed_other_side(db, stages, reader, now),
     )
 
 

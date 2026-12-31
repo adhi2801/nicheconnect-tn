@@ -70,7 +70,7 @@ REDACTIONS = (
 # top of Sentry's own list (authorization, cookie, token, password, ...).
 # Sentry matches whole names, never parts, so a header such as a direct
 # offer's `Offer-Token` (D-189), the extra confirmation's `Step-Up-Code` or a
-# phone's `Known-Device` pass (D-227) is named here in each spelling it
+# phone's `Known-Device` pass (D-227) or `Account-Device` pass (AU1) is named here in each spelling it
 # arrives in. The website's signed address and its signature (D-231) carry a
 # person's IP address and a live signature, so they are named too.
 EXTRA_DENYLIST = [
@@ -88,6 +88,9 @@ EXTRA_DENYLIST = [
     "known-device",
     "known_device",
     "device_pass",
+    "account-device",
+    "account_device",
+    "account_pass",
     "x-colyv-client-ip",
     "x-colyv-client-signature",
 ]

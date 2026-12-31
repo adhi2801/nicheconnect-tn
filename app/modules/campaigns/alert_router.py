@@ -11,7 +11,7 @@ from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentCreator, get_now
+from app.modules.auth.dependencies import CurrentCreator, LimitedSince, get_now
 from app.modules.campaigns import alert_service as service
 from app.modules.campaigns.alert_models import CampaignAlert
 from app.modules.campaigns.schemas import CampaignAlertIn, CampaignAlertRead
@@ -59,10 +59,13 @@ def _read(alert: CampaignAlert) -> CampaignAlertRead:
 )
 @rate_limit(READ_LIMIT)
 def list_my_alerts(
-    request: Request, account: CurrentCreator, db: Session = Depends(get_db)
+    request: Request,
+    account: CurrentCreator,
+    limited_since: LimitedSince,
+    db: Session = Depends(get_db),
 ) -> list[CampaignAlertRead]:
     creator = get_creator_for_account(db, account.id)
-    return [_read(alert) for alert in service.alerts_of(db, creator)]
+    return [_read(alert) for alert in service.alerts_of(db, creator, limited_since)]
 
 
 @router.post(

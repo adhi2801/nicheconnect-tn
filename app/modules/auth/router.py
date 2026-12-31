@@ -11,12 +11,20 @@ from app.core.errors import problem_doc
 from app.core.openapi import retry_later_doc
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth import known_device, service, sides
+from app.modules.auth import (
+    account_pass,
+    known_device,
+    return_service,
+    return_vouch,
+    service,
+    sides,
+)
 from app.modules.auth.attribution_service import Arrival
 from app.modules.auth.dependencies import CurrentAccount, get_now
 from app.modules.auth.schemas import (
     AccountRead,
     AccountSummary,
+    LimitedRead,
     LoginTokens,
     LogoutIn,
     OtpRequestAccepted,
@@ -49,6 +57,21 @@ KnownDevicePass = Annotated[
             "The `device_pass` from this phone's last sign-in, if any. A code "
             "to its own number is then not held back by the budget across "
             "every number (503 `codes_resting`); the number's own caps apply"
+        ),
+    ),
+]
+
+
+# This app's proof that it signed in to the same account before (AU1). Error
+# reports drop it too. CORS lists it, so a client that holds its own can send it;
+# the website's own server holds it in a cookie scripts cannot read.
+AccountDevicePass = Annotated[
+    str | None,
+    Header(
+        alias="Account-Device",
+        description=(
+            "The `account_pass` from an earlier sign-in to this account on this "
+            "device, if any. A sign-in after a long gap is then not limited"
         ),
     ),
 ]
@@ -121,10 +144,10 @@ def request_code(
         ),
         409: problem_doc(
             "`role_mismatch`: the number is an admin's, which holds no other "
-            "account; `phone_change_waiting`: it has no account, but an account "
-            "is waiting to move onto it (log in with that account's current "
-            "number until the change is made), or its other account is waiting "
-            "to move off it. The code stays usable"
+            "account; `phone_change_waiting`: it has no account of this role, "
+            "but an account is waiting to move onto it (log in with that "
+            "account's current number until the change is made). The code stays "
+            "usable"
         ),
         422: problem_doc("A field is missing or invalid"),
         429: problem_doc("Too many attempts; see the Retry-After header"),
@@ -135,6 +158,7 @@ def verify_code(
     request: Request,
     response: Response,
     body: OtpVerifyIn,
+    account_device_pass: AccountDevicePass = None,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> LoginTokens:
@@ -145,7 +169,14 @@ def verify_code(
         else None
     )
     result = service.verify_otp(
-        db, body.phone, body.code, body.role, now, arrival=arrival, device=device
+        db,
+        body.phone,
+        body.code,
+        body.role,
+        now,
+        arrival=arrival,
+        device=device,
+        account_pass=account_device_pass,
     )
     # Tokens must never be cached by browsers or proxies.
     response.headers["Cache-Control"] = "no-store"
@@ -158,6 +189,11 @@ def verify_code(
             id=result.account_id, role=result.role, is_new=result.is_new_account
         ),
         device_pass=known_device.pass_for(body.phone, now),
+        # Never to a limited one: it would carry a stranger past the next check.
+        account_pass=(
+            None if result.limited else account_pass.pass_for(result.account_id, now)
+        ),
+        limited=result.limited,
     )
 
 
@@ -198,6 +234,12 @@ def refresh(
         account=AccountSummary(
             id=result.account_id, role=result.role, is_new=result.is_new_account
         ),
+        account_pass=(
+            account_pass.pass_for(result.account_id, now)
+            if result.newly_trusted
+            else None
+        ),
+        limited=result.limited,
     )
 
 
@@ -243,6 +285,22 @@ def logout(
 def me(
     request: Request, account: CurrentAccount, db: Session = Depends(get_db)
 ) -> AccountRead:
+    limited_by = request.state.limited_by
+    if limited_by is not None:
+        # Perhaps not the owner (AU1): nothing about the account's past.
+        found = return_service.get(db, limited_by)
+        return AccountRead(
+            id=account.id,
+            role=account.role,
+            phone=service.phone_of(account),
+            created_at=None,
+            other_side=None,
+            limited=LimitedRead(
+                since=found.opened_at,
+                some_opens_at=found.holds_lift_at,
+                vouch_number=return_vouch.number_for(request.state.session_id),
+            ),
+        )
     return AccountRead(
         id=account.id,
         role=account.role,

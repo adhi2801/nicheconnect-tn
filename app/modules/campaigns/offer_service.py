@@ -477,11 +477,15 @@ def _tell(
 
 
 def read_applications(
-    db: Session, applications: list[Application]
+    db: Session, applications: list[Application], *, limited: bool = False
 ) -> list[ApplicationRead]:
-    """Applications as the API returns them, their offers in one query for all."""
+    """Applications as the API returns them, their offers in one query for all.
+
+    A limited session (AU1) is never told that one repeats an earlier deal:
+    that names the owner's past on a campaign begun since.
+    """
     summaries = summaries_for(db, [application.id for application in applications])
-    return [
+    reads = [
         to_application_read(
             application,
             summaries[application.id].open_offer,
@@ -489,8 +493,13 @@ def read_applications(
         )
         for application in applications
     ]
+    if limited:
+        return [r.model_copy(update={"repeat_of_application_id": None}) for r in reads]
+    return reads
 
 
-def read_application(db: Session, application: Application) -> ApplicationRead:
-    [read] = read_applications(db, [application])
+def read_application(
+    db: Session, application: Application, *, limited: bool = False
+) -> ApplicationRead:
+    [read] = read_applications(db, [application], limited=limited)
     return read

@@ -16,14 +16,23 @@ with the current number meanwhile cancels it.
 
 One row per account, at most: a second change replaces the first and starts
 its wait again. The row is deleted when the change is made or
-cancelled, so a past number is never kept. While it waits, no other account
-may wait on the same number, and login refuses to make a new account on it.
+cancelled, so a past number is never kept. While it waits, only one other
+account may wait on the same number, of the other role (a brand and a creator
+account of one person, D-258), and login refuses to make a new account on it.
 """
 
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -39,6 +48,11 @@ PHONE_CHANGE_WAIT = timedelta(hours=72)
 # LOST_NUMBER_LOGIN old, and longer, since the owner, if it was not them,
 # still holds the number and has only to log in once to cancel it.
 PHONE_CHANGE_WAIT_WITHOUT_CURRENT = timedelta(days=7)
+
+
+# How the move was proved, written down when it is asked for (D-258): a code
+# from the current number, the account's passkey, or an old login alone.
+PROOFS = ("code", "passkey", "login")
 
 
 def wait_for(without_current_number: bool) -> timedelta:
@@ -57,6 +71,17 @@ class AccountPhoneChange(Base):
             "THEN interval '7 days' ELSE interval '72 hours' END",
             name="takes_effect_after_its_wait",
         ),
+        CheckConstraint("role IN ('brand', 'creator')", name="role_allowed"),
+        # A code comes from the current number; an old login is taken only
+        # without one. A passkey proves either kind.
+        CheckConstraint(
+            "proved_by = 'passkey' OR (proved_by = 'code' AND NOT without_current_number) "
+            "OR (proved_by = 'login' AND without_current_number)",
+            name="proved_by_fits",
+        ),
+        # A person with a brand and a creator account may move both to one
+        # number at once; two of a role never fit on it.
+        UniqueConstraint("new_phone", "role"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -69,8 +94,9 @@ class AccountPhoneChange(Base):
         nullable=False,
         unique=True,
     )
-    # Unique: two accounts cannot wait to move onto the same number.
-    new_phone: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
+    # The account's role, which never changes.
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    new_phone: Mapped[str] = mapped_column(String(16), nullable=False)
     # When both codes were given; a replacement starts again from its own.
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
@@ -84,6 +110,9 @@ class AccountPhoneChange(Base):
     without_current_number: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    # Read from here and never worked out later from what the account still
+    # has: it says whether the move may take the number's other account.
+    proved_by: Mapped[str] = mapped_column(String(16), nullable=False)
     # The login (its session family) that asked, which is never kept alive
     # past its 30 days while the change waits (D-176): asking again from it,
     # to restart the wait, keeps nothing alive. NULL when the token that

@@ -55,9 +55,9 @@ def slow_trim(monkeypatch) -> None:
     """Hold the moment between a registration's insert and its trim."""
     trim = device_service._keep_most_recent
 
-    def held(db, account_id):
+    def held(db, account_id, limited_by=None):
         time.sleep(0.3)
-        trim(db, account_id)
+        trim(db, account_id, limited_by)
 
     monkeypatch.setattr(device_service, "_keep_most_recent", held)
 

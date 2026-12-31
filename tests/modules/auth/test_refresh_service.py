@@ -192,6 +192,8 @@ def test_a_waiting_phone_change_keeps_the_login_until_it_takes_effect(
     wait = timedelta(days=7) if without_current_number else timedelta(hours=72)
     db.add(
         AccountPhoneChange(
+            role=db.get_one(Account, login.account_id).role,
+            proved_by="login" if without_current_number else "code",
             account_id=login.account_id,
             new_phone=fake_phone(),
             requested_at=requested,
@@ -279,6 +281,8 @@ def test_asking_again_to_restart_the_wait_keeps_the_asker_nothing(db):
         )
         db.add(
             AccountPhoneChange(
+                role=db.get_one(Account, owner.account_id).role,
+                proved_by="login",
                 account_id=owner.account_id,
                 new_phone=fake_phone(),
                 requested_at=requested,
@@ -317,6 +321,8 @@ def test_a_phone_change_cancelled_by_a_login_with_the_number_holds_nothing(db):
     requested = FIXED_NOW + timedelta(days=25)
     db.add(
         AccountPhoneChange(
+            role=db.get_one(Account, owner.account_id).role,
+            proved_by="login",
             account_id=owner.account_id,
             new_phone=fake_phone(),
             requested_at=requested,

@@ -12,7 +12,7 @@ from app.core.idempotent_route import IdempotentRoute
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.notifications import service
 from app.modules.notifications.models import Notification
 from app.modules.notifications.schemas import MarkedRead, NotificationRead, UnreadCount
@@ -35,10 +35,11 @@ _COMMON_ERRORS: ResponseDocs = {
 def _own_notification(
     notification_id: Annotated[uuid.UUID, Path(description="The notification's id")],
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
 ) -> Notification:
     """A notification belonging to the signed-in account, else 404."""
-    return service.get_own(db, notification_id, account.id)
+    return service.get_own(db, notification_id, account.id, limited_since)
 
 
 OwnNotification = Annotated[Notification, Depends(_own_notification)]
@@ -61,13 +62,19 @@ OwnNotification = Annotated[Notification, Depends(_own_notification)]
 def list_notifications(
     request: Request,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     unread_only: Annotated[bool, Query(description="Only unread ones")] = False,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(description="From a previous page")] = None,
     db: Session = Depends(get_db),
 ) -> Page[NotificationRead]:
     result = service.list_for_account(
-        db, account.id, limit=limit, cursor=cursor, unread_only=unread_only
+        db,
+        account.id,
+        limit=limit,
+        cursor=cursor,
+        unread_only=unread_only,
+        limited_since=limited_since,
     )
     return Page[NotificationRead](
         items=[
@@ -91,9 +98,10 @@ def list_notifications(
 def count_unread(
     request: Request,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
 ) -> UnreadCount:
-    return UnreadCount(unread=service.unread_count(db, account.id))
+    return UnreadCount(unread=service.unread_count(db, account.id, limited_since))
 
 
 @router.post(
@@ -126,7 +134,10 @@ def mark_read(
 def mark_all_read(
     request: Request,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> MarkedRead:
-    return MarkedRead(marked_read=service.mark_all_read(db, account.id, now))
+    return MarkedRead(
+        marked_read=service.mark_all_read(db, account.id, now, limited_since)
+    )

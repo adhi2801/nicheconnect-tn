@@ -30,6 +30,7 @@ from app.modules.campaigns.deliverable_models import CampaignDeliverable
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo import proof_rules
 from app.modules.deal_memo import record_service as record
+from app.modules.deal_memo.deal_seal import deal_began_since
 from app.modules.deal_memo.deliverable_models import MemoDeliverable
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.exceptions import (
@@ -731,13 +732,15 @@ def list_for_brand(
     cursor: str | None = None,
     status: str | None = None,
     campaign_id: uuid.UUID | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[DealMemo]:
-    """Memos on the brand's own campaigns, or on one of them."""
+    """Memos on the brand's own campaigns, or on one of them; for a limited
+    session (AU1), those begun since."""
     query = (
         select(DealMemo)
         .join(Application, Application.id == DealMemo.application_id)
         .join(Campaign, Campaign.id == Application.campaign_id)
-        .where(Campaign.brand_id == brand.id)
+        .where(Campaign.brand_id == brand.id, deal_began_since(limited_since))
     )
     if status is not None:
         query = query.where(DealMemo.status == status)
@@ -754,12 +757,18 @@ def list_for_creator(
     cursor: str | None = None,
     status: str | None = None,
     campaign_id: uuid.UUID | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[DealMemo]:
-    """Memos sent to this creator. Drafts are not theirs to see yet."""
+    """Memos sent to this creator; for a limited session (AU1), those begun
+    since. Drafts are not theirs to see yet."""
     query = (
         select(DealMemo)
         .join(Application, Application.id == DealMemo.application_id)
-        .where(Application.creator_id == creator.id, DealMemo.status != "draft")
+        .where(
+            Application.creator_id == creator.id,
+            DealMemo.status != "draft",
+            deal_began_since(limited_since),
+        )
     )
     if status is not None:
         query = query.where(DealMemo.status == status)

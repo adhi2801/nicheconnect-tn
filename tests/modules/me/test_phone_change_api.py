@@ -176,6 +176,7 @@ def test_with_a_code_from_each_number_the_change_waits_72_hours(
     takes_effect_at = clock.now + PHONE_CHANGE_WAIT
     assert response.json() == {
         "phone": old_phone,
+        "stays_behind": None,
         "waiting": {
             "new_phone": new_phone,
             "requested_at": clock.now.isoformat().replace("+00:00", "Z"),
@@ -353,7 +354,7 @@ def test_a_number_with_an_account_is_refused_only_to_its_holder(
     client, db, sender, creator
 ):
     taken = unique_test_phone()
-    create_account(db, "brand", phone=taken)
+    create_account(db, "creator", phone=taken)
     db.commit()
     current_code = step_up_code(client, db, sender, creator, taken)
     new_code = login_code(client, sender, taken)
@@ -370,11 +371,12 @@ def test_a_number_with_an_account_is_refused_only_to_its_holder(
     assert post_change(client, creator, taken, new_code, current_code).status_code == 409
 
 
-def test_a_number_another_account_waits_on_is_refused(
-    client, db, sender, clock, creator, brand
-):
+def test_a_number_another_account_waits_on_is_refused(client, db, sender, clock, creator):
+    """One of the same role; the other side may wait there too (D-258)."""
+    first = creator_user(db, clock)
+    db.commit()
     new_phone = unique_test_phone()
-    assert change(client, db, sender, brand, new_phone).status_code == 202
+    assert change(client, db, sender, first, new_phone).status_code == 202
     clock.advance(timedelta(minutes=1))
 
     response = change(client, db, sender, creator, new_phone)
@@ -466,6 +468,7 @@ def test_cancelling_needs_no_code_and_keeps_the_number(
     assert client.get(URL, headers=creator.headers).json() == {
         "phone": old_phone,
         "waiting": None,
+        "stays_behind": None,
     }
     assert len(told(db, creator.account_id, "phone_change_cancelled")) == 1
 
@@ -566,6 +569,7 @@ def test_at_72_hours_the_account_moves_and_every_session_ends(
     assert client.get(URL, headers=creator.headers).json() == {
         "phone": new_phone,
         "waiting": None,
+        "stays_behind": None,
     }
 
 
@@ -677,6 +681,7 @@ def test_the_export_holds_a_waiting_change(client, db, sender, clock, creator):
         "requested_at",
         "takes_effect_at",
         "without_current_number",
+        "proved_by",
         "created_at",
         "updated_at",
     }

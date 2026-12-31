@@ -21,14 +21,17 @@ def _insert(db, account_id, **overrides: object) -> None:
         "requested_at": FIXED_NOW,
         "takes_effect_at": FIXED_NOW + PHONE_CHANGE_WAIT,
         "without_current_number": False,
+        "role": "creator",
+        "proved_by": "login" if overrides.get("without_current_number") else "code",
         **overrides,
     }
     db.execute(
         text(
             "INSERT INTO account_phone_change "
             "(account_id, new_phone, requested_at, takes_effect_at, "
-            "without_current_number) VALUES (:account_id, :new_phone, "
-            ":requested_at, :takes_effect_at, :without_current_number)"
+            "without_current_number, role, proved_by) VALUES (:account_id, "
+            ":new_phone, :requested_at, :takes_effect_at, :without_current_number, "
+            ":role, :proved_by)"
         ),
         values,
     )
@@ -76,6 +79,19 @@ def test_a_good_row_is_kept(db):
             },
             "takes_effect_after_its_wait",
         ),
+        ({"role": "admin"}, "role_allowed"),
+        ({"proved_by": "vouch"}, "proved_by_fits"),
+        # An old login alone is taken only for a lost number, and a lost
+        # number sends no code.
+        ({"proved_by": "login"}, "proved_by_fits"),
+        (
+            {
+                "proved_by": "code",
+                "without_current_number": True,
+                "takes_effect_at": FIXED_NOW + PHONE_CHANGE_WAIT_WITHOUT_CURRENT,
+            },
+            "proved_by_fits",
+        ),
     ],
 )
 def test_the_database_refuses_a_bad_row(db, overrides, constraint):
@@ -110,9 +126,10 @@ def test_an_account_waits_on_one_number_at_most(db):
         _insert(db, account.id)
 
 
-def test_two_accounts_cannot_wait_on_the_same_number(db):
+def test_one_brand_and_one_creator_may_wait_on_the_same_number(db):
     phone = unique_test_phone()
-    _insert(db, create_account(db, "brand").id, new_phone=phone)
+    _insert(db, create_account(db, "brand").id, new_phone=phone, role="brand")
+    _insert(db, create_account(db, "creator").id, new_phone=phone)
 
     with pytest.raises(IntegrityError, match="uq_account_phone_change_new_phone"):
         _insert(db, create_account(db, "creator").id, new_phone=phone)

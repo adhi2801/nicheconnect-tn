@@ -1,13 +1,22 @@
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.core.config import settings
 from app.db.base import Base
+from app.modules.auth.models.account_return import AccountReturn
 
 # Refresh-token sessions (D-008, D-011). Each refresh rotates the token: the
 # old row gets used_at, and a new row joins the same family. Presenting a
@@ -68,6 +77,8 @@ TOKEN_HASH_PATTERN = r"^[0-9a-f]{64}$"  # noqa: S105 - a format check, not a sec
 # choose.
 CLIENT_PLATFORMS: tuple[str, ...] = ("android", "ios", "web")
 CLIENT_LABEL_MAX_LENGTH = 60
+# Wrong numbers typed when vouching for a limited sign-in (AU1): the last ends it.
+MAX_VOUCH_FAILURES = 3
 
 
 class AuthSession(Base):
@@ -88,6 +99,15 @@ class AuthSession(Base):
         CheckConstraint(
             "(client_platform IS NULL) = (client_label IS NULL)",
             name="client_platform_and_label_together",
+        ),
+        CheckConstraint(
+            f"vouch_failures BETWEEN 0 AND {MAX_VOUCH_FAILURES}",
+            name="vouch_failures_range",
+        ),
+        Index(
+            "ix_auth_session_untrusted_return_id",
+            "untrusted_return_id",
+            postgresql_where=text("untrusted_return_id IS NOT NULL"),
         ),
     )
 
@@ -136,6 +156,24 @@ class AuthSession(Base):
     client_platform: Mapped[str | None] = mapped_column(String(10), nullable=True)
     client_label: Mapped[str | None] = mapped_column(
         String(CLIENT_LABEL_MAX_LENGTH), nullable=True
+    )
+    # The return that limits this session (AU1), carried through every
+    # rotation. NULL means trusted, so CASCADE, never SET NULL: were a return
+    # ever deleted, its sessions end; they never become trusted.
+    untrusted_return_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(AccountReturn.id, ondelete="CASCADE"),
+        nullable=True,
+    )
+    # Wrong numbers typed when vouching for this sign-in (AU1), carried through
+    # every rotation, so a refresh gives no new tries.
+    vouch_failures: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("0")
+    )
+    # When this limited sign-in asked for the brand's website domain to be
+    # checked (AU1), carried through every rotation. NULL: no check waits.
+    domain_check_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     # Nullable on purpose: empty until this token is rotated.
     used_at: Mapped[datetime | None] = mapped_column(

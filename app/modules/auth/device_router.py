@@ -11,7 +11,12 @@ from app.core.errors import ResponseDocs, problem_doc
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.modules.auth import device_service
-from app.modules.auth.dependencies import CurrentAccount, CurrentSessionId, get_now
+from app.modules.auth.dependencies import (
+    CurrentAccount,
+    CurrentSessionId,
+    LimitedBy,
+    get_now,
+)
 from app.modules.auth.device_schemas import DeviceRead, DeviceRegister
 
 # Apps register on every start and when a token changes: a handful a day.
@@ -40,9 +45,15 @@ _ERRORS: ResponseDocs = {
         "The phone belongs to the session registering it: when that session "
         "ends, by a logout, from another device or everywhere, the phone is "
         "unregistered with it. A session already ended is refused (401). "
-        "The token is never returned; keep the `id` to unregister."
+        "The token is never returned; keep the `id` to unregister. "
+        "A limited sign-in may register a phone of its own, but one that a "
+        "sign-in that is not limited registered stays as it was (403 "
+        "`continuity_required`): nothing for the app to retry."
     ),
-    responses=_ERRORS,
+    responses={
+        **_ERRORS,
+        403: problem_doc("A limited sign-in, and this phone is not its to register"),
+    },
 )
 @rate_limit(WRITE_LIMIT)
 def register_device(
@@ -50,6 +61,7 @@ def register_device(
     body: DeviceRegister,
     account: CurrentAccount,
     session_id: CurrentSessionId,
+    limited_by: LimitedBy,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> DeviceRead:
@@ -61,6 +73,7 @@ def register_device(
         app_version=body.app_version,
         now=now,
         session_id=session_id,
+        limited_by=limited_by,
     )
     return DeviceRead(
         id=device.id,
@@ -77,7 +90,9 @@ def register_device(
     summary="Stop push notifications to a phone",
     description=(
         "Unregisters one of your phones, by the `id` registering it returned. "
-        "Ending the session that registered it does this too."
+        "Ending the session that registered it does this too. A limited sign-in "
+        "may unregister only phones that limited sign-ins registered; any other "
+        "reads as not found."
     ),
     responses={
         **_ERRORS,
@@ -90,7 +105,8 @@ def remove_device(
     request: Request,
     device_id: Annotated[uuid.UUID, Path(description="The id registering returned")],
     account: CurrentAccount,
+    limited_by: LimitedBy,
     db: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    device_service.remove(db, account.id, device_id)
+    device_service.remove(db, account.id, device_id, limited_by=limited_by)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

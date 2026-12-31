@@ -242,9 +242,9 @@ def test_a_phone_registering_as_its_session_ends_is_never_left_behind(
     keep = device_service._keep_most_recent
     end_sessions = login.end_sessions
 
-    def held_register(db, account_id):
+    def held_register(db, account_id, limited_by=None):
         time.sleep(0.3)
-        keep(db, account_id)
+        keep(db, account_id, limited_by)
 
     def held_end(db, account_id, now, **kwargs):
         login.lock_sessions_of(db, account_id)

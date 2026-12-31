@@ -77,14 +77,33 @@
         "description": "The signed-in account, returned to its owner only.",
         "properties": {
           "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the account was made. Null while this sign-in is limited",
+            "title": "Created At"
           },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "limited": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitedRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while this sign-in is limited, because the number may have changed hands. Null for every other sign-in"
           },
           "other_side": {
             "anyOf": [
@@ -99,7 +118,7 @@
                 "type": "null"
               }
             ],
-            "description": "The other account on this number, if you have one (D-126): sign in as it with a code for this number and that role. Null when you have none; a brand or creator may start one by signing in as it. Added on 25 October 2026",
+            "description": "The other account on this number, if you have one (D-126): sign in as it with a code for this number and that role. Null when you have none; a brand or creator may start one by signing in as it. Always null while this sign-in is limited. Added on 25 October 2026",
             "title": "Other Side"
           },
           "phone": {
@@ -6385,6 +6404,86 @@
         "title": "DataExportRead",
         "type": "object"
       },
+      "DealCardRead": {
+        "description": "An older open deal, and nothing else about it: every other part of it\nis answered as not found until the sign-in is confirmed.",
+        "properties": {
+          "campaign_title": {
+            "examples": [
+              "Pongal sweets launch"
+            ],
+            "title": "Campaign Title",
+            "type": "string"
+          },
+          "counterparty_name": {
+            "description": "The other side's public name: the brand's, or the creator's",
+            "examples": [
+              "Thendral Sweets"
+            ],
+            "title": "Counterparty Name",
+            "type": "string"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "due_next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealDueRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is due next, and when; null when nothing has a date yet"
+          },
+          "fee_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In whole paise; null when the deal carries no fee",
+            "title": "Fee Amount Paise"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "stage": {
+            "description": "Where the deal stands. `cancelled` only while its approved work is still owed its payment; never `finished` or `declined`",
+            "enum": [
+              "draft",
+              "memo_sent",
+              "agreed",
+              "draft_review",
+              "in_progress",
+              "payment",
+              "finished",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_title",
+          "stage",
+          "counterparty_name",
+          "fee_amount_paise",
+          "due_next"
+        ],
+        "title": "DealCardRead",
+        "type": "object"
+      },
       "DealCheckRead": {
         "description": "Facts about the other side of a deal, from our records, as of a Tamil Nadu date.\n\nExactly one of `about_brand` (for the creator) and `about_creator` (for\nthe brand) is set. Every share and median is null below its floor,\nmeaning **not enough to say**, and must never be shown as 0. Nothing here\nis a score, and nothing stops either side agreeing.",
         "properties": {
@@ -6433,6 +6532,31 @@
           "between_you"
         ],
         "title": "DealCheckRead",
+        "type": "object"
+      },
+      "DealDueRead": {
+        "description": "The next dated thing on a deal.",
+        "properties": {
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`work`: the content, until it is approved. `payment`: the brand's payment to the creator, until the creator confirms it arrived. Clients tolerate values they do not know",
+            "enum": [
+              "work",
+              "payment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "due_on"
+        ],
+        "title": "DealDueRead",
         "type": "object"
       },
       "DealFeedbackRead": {
@@ -7172,6 +7296,18 @@
           "account": {
             "$ref": "#/components/schemas/AccountSummary"
           },
+          "account_pass": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Given by a sign-in that is not limited: keep it in the device's secure storage and send it as the `Account-Device` header at `/auth/otp/verify`, so signing in to this account again after a long gap is not limited. Good for 90 days. Null in every other answer",
+            "title": "Account Pass"
+          },
           "deal_memo_id": {
             "format": "uuid",
             "title": "Deal Memo Id",
@@ -7196,6 +7332,12 @@
             ],
             "title": "Expires In",
             "type": "integer"
+          },
+          "limited": {
+            "default": false,
+            "description": "True when the number may have changed hands since this account last signed in with a code. Until it is confirmed, most routes answer 403 `continuity_required`",
+            "title": "Limited",
+            "type": "boolean"
           },
           "refresh_expires_in": {
             "description": "Refresh token lifetime in seconds",
@@ -8318,6 +8460,41 @@
         "title": "DisputeRead",
         "type": "object"
       },
+      "DomainProofRead": {
+        "description": "The TXT record that proves this sign-in, and whether a check waits.",
+        "properties": {
+          "check_waiting": {
+            "description": "A check was asked for and has not run yet; it does within a minute. False, and this sign-in still limited: the record was not seen, which can take a few hours after adding it. Ask again",
+            "title": "Check Waiting",
+            "type": "boolean"
+          },
+          "domain": {
+            "examples": [
+              "ammasweets.in"
+            ],
+            "title": "Domain",
+            "type": "string"
+          },
+          "record_name": {
+            "description": "Where to add the TXT record",
+            "title": "Record Name",
+            "type": "string"
+          },
+          "record_value": {
+            "description": "What the record says. For this sign-in only: another one, on another phone, has a value of its own",
+            "title": "Record Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "record_name",
+          "record_value",
+          "check_waiting"
+        ],
+        "title": "DomainProofRead",
+        "type": "object"
+      },
       "DraftCreate": {
         "additionalProperties": false,
         "description": "What the creator shows the brand before posting.",
@@ -8517,7 +8694,7 @@
                 "type": "null"
               }
             ],
-            "description": "While it waits: the last day the brand has to answer, in Tamil Nadu; after it, the draft approves itself. Null once answered, once the deal has ended, and while its images are being cleaned (the brand's time starts once it can open them)",
+            "description": "While it waits: the last day the brand has to answer, in Tamil Nadu; after it, the draft approves itself. Null once answered, once the deal has ended, and while its images are being cleaned (the brand's time starts once it can open them), and where `round` is",
             "title": "Answer By"
           },
           "answered_at": {
@@ -8625,9 +8802,16 @@
             "title": "Note"
           },
           "round": {
-            "description": "Which attempt this is, from 1",
-            "title": "Round",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which attempt this is, from 1. Null only in the answer to showing a draft on an older deal from a limited sign-in, which is told nothing of the ones before it",
+            "title": "Round"
           },
           "status": {
             "enum": [
@@ -9466,6 +9650,45 @@
         "title": "LiftTakedownIn",
         "type": "object"
       },
+      "LimitedRead": {
+        "description": "Why this sign-in is limited, and until when. Nothing about the owner.",
+        "properties": {
+          "since": {
+            "description": "When the first limited sign-in was made",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "some_opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When waiting alone opens the routes that are only held, unless the account's owner is signed in elsewhere or locks it. Null when waiting opens nothing: only proof does",
+            "title": "Some Opens At"
+          },
+          "vouch_number": {
+            "description": "Two digits to show here, and only here. Typed on a device that was signed in before, they say this sign-in is yours",
+            "examples": [
+              "47"
+            ],
+            "title": "Vouch Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "some_opens_at",
+          "vouch_number"
+        ],
+        "title": "LimitedRead",
+        "type": "object"
+      },
       "ListedCreatorRead": {
         "description": "A creator on a list: search's facts, how they deliver, and when you saved them.",
         "properties": {
@@ -9575,6 +9798,23 @@
         "title": "ListedCreatorRead",
         "type": "object"
       },
+      "LockIn": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "description": "What the alert carried, unchanged",
+            "maxLength": 97,
+            "pattern": "^[0-9a-f]{32}\\.[0-9a-f]{64}$",
+            "title": "Link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link"
+        ],
+        "title": "LockIn",
+        "type": "object"
+      },
       "LoggedOutAll": {
         "properties": {
           "sessions_ended": {
@@ -9601,6 +9841,18 @@
           "account": {
             "$ref": "#/components/schemas/AccountSummary"
           },
+          "account_pass": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Given by a sign-in that is not limited: keep it in the device's secure storage and send it as the `Account-Device` header at `/auth/otp/verify`, so signing in to this account again after a long gap is not limited. Good for 90 days. Null in every other answer",
+            "title": "Account Pass"
+          },
           "device_pass": {
             "anyOf": [
               {
@@ -9620,6 +9872,12 @@
             ],
             "title": "Expires In",
             "type": "integer"
+          },
+          "limited": {
+            "default": false,
+            "description": "True when the number may have changed hands since this account last signed in with a code. Until it is confirmed, most routes answer 403 `continuity_required`",
+            "title": "Limited",
+            "type": "boolean"
           },
           "refresh_expires_in": {
             "description": "Refresh token lifetime in seconds",
@@ -10645,6 +10903,11 @@
             "title": "Counterparty Name",
             "type": "string"
           },
+          "counterparty_sign_in_unconfirmed": {
+            "description": "True while the other side's account is signed in somewhere we have not confirmed is its owner: a phone number can pass to someone new. A fact about that sign-in, not a verdict on the person. False once it ends or is confirmed, and always on a deal that has ended",
+            "title": "Counterparty Sign In Unconfirmed",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10868,6 +11131,7 @@
           "counterparty_name",
           "has_open_dispute",
           "work_due_on",
+          "counterparty_sign_in_unconfirmed",
           "text_flags"
         ],
         "title": "MemoWithStageRead",
@@ -11385,11 +11649,17 @@
                 "payment_received_less",
                 "payment_confirmation_withdrawn",
                 "payment_less_answered",
-                "payment_claims_disputed"
+                "payment_claims_disputed",
+                "team_sign_in_unusual",
+                "sign_in_limited",
+                "sign_in_limits_ending",
+                "sign_in_proved",
+                "recovery_codes_made",
+                "recovery_code_used"
               ],
               "type": "string"
             },
-            "maxItems": 76,
+            "maxItems": 82,
             "title": "Muted Types",
             "type": "array"
           },
@@ -11517,7 +11787,13 @@
                 "payment_received_less",
                 "payment_confirmation_withdrawn",
                 "payment_less_answered",
-                "payment_claims_disputed"
+                "payment_claims_disputed",
+                "team_sign_in_unusual",
+                "sign_in_limited",
+                "sign_in_limits_ending",
+                "sign_in_proved",
+                "recovery_codes_made",
+                "recovery_code_used"
               ],
               "type": "string"
             },
@@ -11619,7 +11895,13 @@
                 "payment_received_less",
                 "payment_confirmation_withdrawn",
                 "payment_less_answered",
-                "payment_claims_disputed"
+                "payment_claims_disputed",
+                "team_sign_in_unusual",
+                "sign_in_limited",
+                "sign_in_limits_ending",
+                "sign_in_proved",
+                "recovery_codes_made",
+                "recovery_code_used"
               ],
               "type": "string"
             },
@@ -11710,7 +11992,7 @@
           },
           "details": {
             "additionalProperties": true,
-            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. On `payment_claims_disputed`, to an admin (D-257): `creator_id` and `brands`, how many deny that creator's claims. Unknown keys may appear: ignore them",
+            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. On `payment_claims_disputed`, to an admin (D-257): `creator_id` and `brands`, how many deny that creator's claims. On `team_sign_in_unusual` (someone new may hold their number, so that sign-in is limited): `for_brand_id`, `for_brand_name`, `whose` (`owner` or `member`) and, for a member, `unusual_first_name`; on `sign_in_limits_ending`: `ends_on`, the day that sign-in may do more unless you say it was not you, or a device signed in before is still signed in; on `sign_in_proved`, somebody proved a limited sign-in is yours: `how` (`passkey`, `pass`, `domain` or `vouch`) and `was_locked`, whether that lifted your lock; on `recovery_code_used`: `left`, how many still work. Unknown keys may appear: ignore them",
             "title": "Details",
             "type": "object"
           },
@@ -11796,7 +12078,13 @@
               "payment_received_less",
               "payment_confirmation_withdrawn",
               "payment_less_answered",
-              "payment_claims_disputed"
+              "payment_claims_disputed",
+              "team_sign_in_unusual",
+              "sign_in_limited",
+              "sign_in_limits_ending",
+              "sign_in_proved",
+              "recovery_codes_made",
+              "recovery_code_used"
             ],
             "title": "Notification Type",
             "type": "string"
@@ -12660,6 +12948,34 @@
         "title": "Page[CreatorSearchResultRead]",
         "type": "object"
       },
+      "Page_DealCardRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DealCardRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as ?cursor= to get the next page",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[DealCardRead]",
+        "type": "object"
+      },
       "Page_DirectOfferRead_": {
         "properties": {
           "items": {
@@ -13201,7 +13517,7 @@
         "description": "Your passkeys, whether only they sign you in, and a reset waiting.",
         "properties": {
           "items": {
-            "description": "Every passkey, oldest first: at most 10, a bound by rule",
+            "description": "Every working passkey, oldest first: at most 10, a bound by rule",
             "items": {
               "$ref": "#/components/schemas/PasskeyRead"
             },
@@ -13222,10 +13538,19 @@
                 "type": "null"
               }
             ]
+          },
+          "switched_off": {
+            "description": "Those a reset switched off, oldest first: at most 20 with the working ones, a bound by rule. Delete one that is on a phone you lost, or before adding a new passkey on a phone that still holds it",
+            "items": {
+              "$ref": "#/components/schemas/SwitchedOffPasskeyRead"
+            },
+            "title": "Switched Off",
+            "type": "array"
           }
         },
         "required": [
           "items",
+          "switched_off",
           "passkey_only",
           "reset"
         ],
@@ -13238,6 +13563,11 @@
           "amount_paise": {
             "title": "Amount Paise",
             "type": "integer"
+          },
+          "counterparty_sign_in_unconfirmed": {
+            "description": "True while the creator's account is signed in somewhere we have not confirmed is its owner, as on the deal itself. The UPI ID here is the one already in effect, which such a sign-in cannot change: pay only to it, never to details sent another way",
+            "title": "Counterparty Sign In Unconfirmed",
+            "type": "boolean"
           },
           "currency": {
             "const": "INR",
@@ -13314,7 +13644,8 @@
           "pay_link",
           "unavailable_reason",
           "upi_id_set_at",
-          "upi_id_changed_recently"
+          "upi_id_changed_recently",
+          "counterparty_sign_in_unconfirmed"
         ],
         "title": "PayDetailsRead",
         "type": "object"
@@ -14134,6 +14465,22 @@
             "title": "Phone",
             "type": "string"
           },
+          "stays_behind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "brand",
+                  "creator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The other account on this number, when it would keep the old number. It moves too only if a code proves the current number and it was signed in to by code, and trusted, in the last 30 days. Say so before the move is asked for and while it waits: 'Your brand account will stay on your old number. You can move it to the same new number separately.' Null when both move, or there is no other.",
+            "title": "Stays Behind"
+          },
           "waiting": {
             "anyOf": [
               {
@@ -14147,7 +14494,8 @@
         },
         "required": [
           "phone",
-          "waiting"
+          "waiting",
+          "stays_behind"
         ],
         "title": "PhoneChangeRead",
         "type": "object"
@@ -14174,7 +14522,7 @@
             "type": "string"
           },
           "without_current_number": {
-            "description": "Asked for without a code from your current number, which you said is lost: it waits 7 days, and any login with your current number before then cancels it.",
+            "description": "Asked for without a code from your current number, which you said is lost: it waits 7 days, and any login with your current number before then cancels it. If a passkey proved it, only a login to this account that is not limited does.",
             "title": "Without Current Number",
             "type": "boolean"
           }
@@ -15744,6 +16092,76 @@
         "title": "ReceivedLessRequest",
         "type": "object"
       },
+      "RecoveryCodeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "One code, with or without its dashes, in capitals or not",
+            "examples": [
+              "7K3M-9QXA-0VTR-H2BD"
+            ],
+            "maxLength": 40,
+            "minLength": 16,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "RecoveryCodeIn",
+        "type": "object"
+      },
+      "RecoveryCodesMade": {
+        "properties": {
+          "codes": {
+            "description": "Eight codes, each good once. In this answer only: we keep no copy we could show again. Show them with a way to print and download, and say to keep them somewhere that is not this phone",
+            "examples": [
+              [
+                "7K3M-9QXA-0VTR-H2BD"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "title": "RecoveryCodesMade",
+        "type": "object"
+      },
+      "RecoveryCodesRead": {
+        "properties": {
+          "left": {
+            "description": "How many still work",
+            "title": "Left",
+            "type": "integer"
+          },
+          "made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: you have never made a set",
+            "title": "Made At"
+          }
+        },
+        "required": [
+          "left",
+          "made_at"
+        ],
+        "title": "RecoveryCodesRead",
+        "type": "object"
+      },
       "RefreshIn": {
         "additionalProperties": false,
         "properties": {
@@ -17193,6 +17611,11 @@
             "title": "Last Active At",
             "type": "string"
           },
+          "limited": {
+            "description": "True while this sign-in is limited, because the number may have changed hands. If it is yours, say so from a device signed in before it, at POST /api/v1/me/returns/vouch/{id}; if not, end it",
+            "title": "Limited",
+            "type": "boolean"
+          },
           "platform": {
             "anyOf": [
               {
@@ -17248,7 +17671,8 @@
           "last_active_at",
           "expires_at",
           "signed_in_with",
-          "is_current"
+          "is_current",
+          "limited"
         ],
         "title": "SessionRead",
         "type": "object"
@@ -17571,7 +17995,8 @@
               "end_session",
               "delete_account",
               "create_agent_token",
-              "change_team"
+              "change_team",
+              "make_recovery_codes"
             ],
             "title": "Action",
             "type": "string"
@@ -17625,13 +18050,14 @@
       },
       "StepUpForAccount": {
         "additionalProperties": false,
-        "description": "A code to log out of every device, to add a passkey (D-113), or to delete the account (D-122).",
+        "description": "A code to log out of every device, to add a passkey (D-113), to delete the account (D-122), or to make recovery codes.",
         "properties": {
           "action": {
             "enum": [
               "log_out_everywhere",
               "add_passkey",
-              "delete_account"
+              "delete_account",
+              "make_recovery_codes"
             ],
             "title": "Action",
             "type": "string"
@@ -17863,7 +18289,8 @@
               "end_session",
               "delete_account",
               "create_agent_token",
-              "change_team"
+              "change_team",
+              "make_recovery_codes"
             ],
             "title": "Action",
             "type": "string"
@@ -17907,6 +18334,7 @@
                 "download_export": "#/components/schemas/StepUpForExport",
                 "end_session": "#/components/schemas/StepUpForSession",
                 "log_out_everywhere": "#/components/schemas/StepUpForAccount",
+                "make_recovery_codes": "#/components/schemas/StepUpForAccount",
                 "passkey_only": "#/components/schemas/StepUpForPasskeyOnly",
                 "remove_passkey": "#/components/schemas/StepUpForPasskeyRemoval",
                 "set_upi_id": "#/components/schemas/StepUpForUpiId"
@@ -17988,6 +18416,71 @@
           "note"
         ],
         "title": "SuspendIn",
+        "type": "object"
+      },
+      "SwitchedOffPasskeyRead": {
+        "description": "A passkey a reset switched off.",
+        "properties": {
+          "aaguid": {
+            "description": "Which kind of authenticator made it (a password manager, a security key), as it says; never who you are",
+            "format": "uuid",
+            "title": "Aaguid",
+            "type": "string"
+          },
+          "backup_eligible": {
+            "description": "Whether it may sync to your other devices",
+            "title": "Backup Eligible",
+            "type": "boolean"
+          },
+          "backup_state": {
+            "description": "Whether it is synced now",
+            "title": "Backup State",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "disabled_at": {
+            "description": "When the reset took effect. It no longer signs you in or approves a change; it only proves an account is yours while a sign-in to it is in question",
+            "format": "date-time",
+            "title": "Disabled At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "aaguid",
+          "backup_eligible",
+          "backup_state",
+          "last_used_at",
+          "created_at",
+          "disabled_at"
+        ],
+        "title": "SwitchedOffPasskeyRead",
         "type": "object"
       },
       "TakedownCreate": {
@@ -18820,6 +19313,25 @@
           "dnssec_validated"
         ],
         "title": "VerifiedDomainRead",
+        "type": "object"
+      },
+      "VouchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "description": "The two digits the new phone shows, typed by the person",
+            "examples": [
+              "47"
+            ],
+            "pattern": "^[0-9]{2}$",
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "VouchIn",
         "type": "object"
       },
       "WithdrawRateReportIn": {
@@ -24529,6 +25041,26 @@
       "post": {
         "description": "Checks the latest code sent to the phone, and signs in to the number's account for the given role. A number may hold a brand and a creator account of one person (D-126): signing in as a role the number has no account for yet makes that account, and `arrival` (optional) records how it found us; a returning login ignores `arrival`. Returns a 15-minute access token and a 30-day refresh token. Limit: 10 requests per 10 minutes per IP address; each code allows 5 attempts.",
         "operationId": "verify_code_api_v1_auth_otp_verify_post",
+        "parameters": [
+          {
+            "description": "The `account_pass` from an earlier sign-in to this account on this device, if any. A sign-in after a long gap is then not limited",
+            "in": "header",
+            "name": "Account-Device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `account_pass` from an earlier sign-in to this account on this device, if any. A sign-in after a long gap is then not limited",
+              "title": "Account-Device"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -24591,7 +25123,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "`role_mismatch`: the number is an admin's, which holds no other account; `phone_change_waiting`: it has no account, but an account is waiting to move onto it (log in with that account's current number until the change is made), or its other account is waiting to move off it. The code stays usable"
+            "description": "`role_mismatch`: the number is an admin's, which holds no other account; `phone_change_waiting`: it has no account of this role, but an account is waiting to move onto it (log in with that account's current number until the change is made). The code stays usable"
           },
           "422": {
             "content": {
@@ -24995,6 +25527,122 @@
           }
         },
         "summary": "Get a new access token with a refresh token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/returns/lock": {
+      "post": {
+        "description": "For the \"That wasn't me\" button in an alert, with no sign-in needed. Send the `account_pass` this app holds too: without it the link does nothing. It ends the sign-in in question, and until it is lifted every sign-in by code is limited. The owner's own sign-ins stay. Safe to send twice. Limit: 10 requests per minute.",
+        "operationId": "lock_from_alert_api_v1_auth_returns_lock_post",
+        "parameters": [
+          {
+            "description": "The `account_pass` from an earlier sign-in to this account on this device, if any. A sign-in after a long gap is then not limited",
+            "in": "header",
+            "name": "Account-Device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `account_pass` from an earlier sign-in to this account on this device, if any. A sign-in after a long gap is then not limited",
+              "title": "Account-Device"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Locked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`lock_link_invalid`: not a link we sent, already settled, or this app does not hold the account's pass"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is malformed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Lock my account from an alert",
         "tags": [
           "auth"
         ]
@@ -47515,7 +48163,7 @@
     },
     "/api/v1/me/devices": {
       "put": {
-        "description": "Records the push token Firebase or Apple gave this install, or refreshes it; send it on every app start and whenever the token changes. Safe to repeat. A token already registered to another account moves to this one, so a phone handed on stops showing the last person's notifications. Each account keeps its 10 most recently seen phones. The phone belongs to the session registering it: when that session ends, by a logout, from another device or everywhere, the phone is unregistered with it. A session already ended is refused (401). The token is never returned; keep the `id` to unregister.",
+        "description": "Records the push token Firebase or Apple gave this install, or refreshes it; send it on every app start and whenever the token changes. Safe to repeat. A token already registered to another account moves to this one, so a phone handed on stops showing the last person's notifications. Each account keeps its 10 most recently seen phones. The phone belongs to the session registering it: when that session ends, by a logout, from another device or everywhere, the phone is unregistered with it. A session already ended is refused (401). The token is never returned; keep the `id` to unregister. A limited sign-in may register a phone of its own, but one that a sign-in that is not limited registered stays as it was (403 `continuity_required`): nothing for the app to retry.",
         "operationId": "register_device_api_v1_me_devices_put",
         "requestBody": {
           "content": {
@@ -47558,6 +48206,17 @@
               "application/problem+json": {}
             },
             "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "A limited sign-in, and this phone is not its to register"
           },
           "408": {
             "content": {
@@ -47623,7 +48282,7 @@
     },
     "/api/v1/me/devices/{device_id}": {
       "delete": {
-        "description": "Unregisters one of your phones, by the `id` registering it returned. Ending the session that registered it does this too.",
+        "description": "Unregisters one of your phones, by the `id` registering it returned. Ending the session that registered it does this too. A limited sign-in may unregister only phones that limited sign-ins registered; any other reads as not found.",
         "operationId": "remove_device_api_v1_me_devices__device_id__delete",
         "parameters": [
           {
@@ -48636,9 +49295,160 @@
         ]
       }
     },
+    "/api/v1/me/older-deals": {
+      "get": {
+        "description": "For a sign-in that has not yet shown it is the account's owner: the deals begun before it was limited that are still open, newest first, one short card each. Everything else about them is answered as not found until the sign-in is confirmed. Any other sign-in gets an empty list, because `GET /api/v1/deal-memos/mine` already shows it every deal. A brand's own deals only, never those of a team the account belongs to. A page may hold fewer than `limit`, even none, while more follow: go on until `next_cursor` is null.",
+        "operationId": "list_my_older_deals_api_v1_me_older_deals_get",
+        "parameters": [
+          {
+            "description": "Rows per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Rows per page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "From a previous page's next_cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From a previous page's next_cursor",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+            "in": "header",
+            "name": "Brand-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+              "title": "Brand-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DealCardRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The profile has not been created yet"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "A query parameter or the cursor is invalid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My open deals from before this sign-in was limited",
+        "tags": [
+          "deal memos"
+        ]
+      }
+    },
     "/api/v1/me/passkeys": {
       "get": {
-        "description": "Every passkey on your account, whether only they sign you in, and a reset waiting, if one was asked for with your number.",
+        "description": "Every passkey on your account, those a reset switched off, whether only passkeys sign you in, and a reset waiting, if one was asked for with your number.",
         "operationId": "list_my_passkeys_api_v1_me_passkeys_get",
         "responses": {
           "200": {
@@ -48821,7 +49631,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "`too_many_passkeys`: you have 10 already. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+            "description": "`too_many_passkeys`: you have 10 already, or 20 with those switched off. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
           },
           "422": {
             "content": {
@@ -49141,7 +49951,7 @@
     },
     "/api/v1/me/passkeys/{passkey_id}": {
       "delete": {
-        "description": "**Needs your passkey's approval** for `remove_passkey` and this passkey's id. Removing the last one also turns passkey-only sign-in off. You are told on every device. Lost every passkey? Start a reset with your number at `POST /api/v1/auth/passkey-reset`.",
+        "description": "**Needs your passkey's approval** for `remove_passkey` and this passkey's id. One a reset switched off is deleted here too, with a phone code when no working passkey is left. Removing the last working one also turns passkey-only sign-in off. You are told on every device. Lost every passkey? Start a reset with your number at `POST /api/v1/auth/passkey-reset`.",
         "operationId": "remove_a_passkey_api_v1_me_passkeys__passkey_id__delete",
         "parameters": [
           {
@@ -49498,7 +50308,7 @@
         ]
       },
       "get": {
-        "description": "The number you log in with, and under `waiting` a new number you asked to move to, with when it takes over; null when there is none. Show a waiting change at the top of every screen, with a one-tap cancel: if it was not you, someone may have your number.",
+        "description": "The number you log in with, and under `waiting` a new number you asked to move to, with when it takes over; null when there is none. Show a waiting change at the top of every screen, with a one-tap cancel: if it was not you, someone may have your number. Read this before offering a move: `stays_behind` names your other account on the number when it would not move too.",
         "operationId": "read_my_phone_change_api_v1_me_phone_change_get",
         "responses": {
           "200": {
@@ -49573,7 +50383,7 @@
         ]
       },
       "post": {
-        "description": "Needs **a login at least 7 days old**, which a SIM swapper never has: from a newer one, 403 `login_too_recent`, with `Retry-After` saying when. And **a code from each number**: from your current number, ask at `POST /api/v1/me/step-up` with `change_phone` and this exact new number, and send it in the `Step-Up-Code` header; from the new number, ask at `POST /api/v1/auth/otp/request`, and send it as `new_phone_code`. **The new number takes over 72 hours later**: until then you log in with your current number, are told in the app, and can cancel with no code. Then every session ends, and you log in with the new number; the old one no longer reaches this account. If the number also holds your other account (a brand and a creator, D-126), both move together and both are logged out. Asking again replaces a change still waiting and starts its 72 hours again. Brands and creators only: an admin's number is changed by the founders. Limits: 5 per 10 minutes and 10 a day, beside each number's own limits on codes.",
+        "description": "Needs **a login at least 7 days old**, which a SIM swapper never has: from a newer one, 403 `login_too_recent`, with `Retry-After` saying when. And **a code from each number**: from your current number, ask at `POST /api/v1/me/step-up` with `change_phone` and this exact new number, and send it in the `Step-Up-Code` header; from the new number, ask at `POST /api/v1/auth/otp/request`, and send it as `new_phone_code`. **The new number takes over 72 hours later**: until then you log in with your current number, are told in the app, and can cancel with no code. Then every session ends, and you log in with the new number; the old one no longer reaches this account. If the number also holds another account (a brand and a creator, D-126), `stays_behind` names it when it keeps the old number and its logins; otherwise it moves too and is logged out (D-258). The new number may already hold your other side. Asking again replaces a change still waiting and starts its 72 hours again. Brands and creators only: an admin's number is changed by the founders. Limits: 5 per 10 minutes and 10 a day, beside each number's own limits on codes.",
         "operationId": "change_my_phone_api_v1_me_phone_change_post",
         "parameters": [
           {
@@ -49681,7 +50491,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "`phone_unchanged`: it is already your number; `phone_in_use`: the new number is on an account, or waiting to move onto one; `phone_change_taking_effect`: the change waiting is past its 72 hours and being made; `phone_change_on_other_side`: your other account on this number is already moving it (D-126: a change moves both); `deletion_waiting`: an account on the number is waiting to be deleted. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+            "description": "`phone_unchanged`: it is already your number; `phone_in_use`: the new number has an account of your role, a suspended one or an admin's, or one of your role is waiting to move onto it; `phone_change_taking_effect`: the change waiting is past its 72 hours and being made; `deletion_waiting`: this account is waiting to be deleted. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
           },
           "422": {
             "content": {
@@ -49730,7 +50540,7 @@
     },
     "/api/v1/me/phone-change/without-current-number": {
       "post": {
-        "description": "For when your current number is already gone, so no code can reach it. Needs **a login at least 14 days old** (403 `login_too_recent`, with `Retry-After`, from a newer one), or, once you have a passkey, the passkey's grant in `Step-Up-Code` instead; and a code from the new number, asked for at `POST /api/v1/auth/otp/request`, as `new_phone_code`. **The new number takes over 7 days later**, and **any login with your current number before then cancels it**, since that number was not lost after all; you are told either way. Asking again replaces a change still waiting. Brands and creators only. There is no other way: we never move a number on someone's word, so a lost number with no login this old cannot be recovered. Limits as for a change with both numbers.",
+        "description": "For when your current number is already gone, so no code can reach it. Needs **a login at least 14 days old** (403 `login_too_recent`, with `Retry-After`, from a newer one), or, once you have a passkey, the passkey's grant in `Step-Up-Code` instead; and a code from the new number, asked for at `POST /api/v1/auth/otp/request`, as `new_phone_code`. **The new number takes over 7 days later**, and **any login with your current number before then cancels it**, since that number was not lost after all. If a passkey proved it, only a login to this account that is not limited does. You are told either way. Asking again replaces a change still waiting. Brands and creators only. There is no other way: we never move a number on someone's word, so a lost number with no login this old cannot be recovered. Limits as for a change with both numbers.",
         "operationId": "change_my_lost_phone_api_v1_me_phone_change_without_current_number_post",
         "parameters": [
           {
@@ -49838,7 +50648,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "`phone_unchanged`, `phone_in_use`, `phone_change_taking_effect`, `phone_change_on_other_side` or `deletion_waiting`, as for a change with both numbers. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+            "description": "`phone_unchanged`, `phone_in_use`, `phone_change_taking_effect`, or `deletion_waiting`, as for a change with both numbers. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
           },
           "422": {
             "content": {
@@ -49880,6 +50690,941 @@
           }
         ],
         "summary": "Move my account to a new number when my current number is lost",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/recovery-codes": {
+      "get": {
+        "description": "How many still work and when they were made. Never the codes.",
+        "operationId": "read_recovery_codes_api_v1_me_recovery_codes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My recovery codes",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Eight codes that prove the account is yours if you lose your phone. Any older set stops working, so if this answer never reaches you, make a set again: we cannot show it twice. **Needs a code** for `make_recovery_codes` from `POST /api/v1/me/step-up`, and a login at least 7 days old, your account's first login, or a passkey. You are told on every device. Brands and creators only. We never ask anyone for one of these codes, except on the screen where you sign in. Limits: 5 a minute, 10 a day.",
+        "operationId": "make_recovery_codes_api_v1_me_recovery_codes_post",
+        "parameters": [
+          {
+            "description": "The 6-digit code from `POST /api/v1/me/step-up` for exactly this change, or an admin's authenticator code. Without it the answer is 401 `step_up_required`.",
+            "in": "header",
+            "name": "Step-Up-Code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{6}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The 6-digit code from `POST /api/v1/me/step-up` for exactly this change, or an admin's authenticator code. Without it the answer is 401 `step_up_required`.",
+              "title": "Step-Up-Code"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesMade"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The second check's code is wrong, expired or used"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired; or `step_up_required`: no code was sent"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`login_too_recent`; `role_not_allowed`: an admin has none; or `continuity_required`: this sign-in is limited itself"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`recovery_codes_not_open`: switched off for now"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request is not valid; `errors` names each field and why"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Make recovery codes",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/returns/confirm/code": {
+      "post": {
+        "description": "For a sign-in limited after a long time away. One code, made before that, makes it an ordinary sign-in at once and ends every other sign-in limited with it. The code is then used up; the answer says how many are left. You are told on every device. Limit: 5 an hour for each sign-in.",
+        "operationId": "use_recovery_code_api_v1_me_returns_confirm_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`recovery_code_invalid`: wrong, used, replaced by a newer set, or made after this sign-in was limited"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`recovery_code_not_needed`: this sign-in is not limited; or `recovery_codes_not_open`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not the shape of a code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Prove a limited sign-in with a recovery code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/returns/confirm/domain": {
+      "get": {
+        "description": "For a brand whose sign-in is limited after a long time away, and whose website domain was verified before: add this TXT record at your DNS host, then ask for a check. The record you added when you first verified the domain does not count.",
+        "operationId": "read_domain_proof_api_v1_me_returns_confirm_domain_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainProofRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`domain_proof_unavailable`: the account had no verified website domain before this sign-in was limited"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`domain_proof_not_needed`: this sign-in is not limited"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The website record that proves this sign-in is yours",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Accepted at once, and checked within a minute: Cloudflare's and Google's resolvers must both see the record. Once they do, this sign-in is an ordinary one, and every other sign-in limited with it has ended. Read `GET /api/v1/auth/me` for the result. Limit: 10 a day for each sign-in.",
+        "operationId": "check_domain_proof_api_v1_me_returns_confirm_domain_post",
+        "parameters": [
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainProofRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`domain_proof_unavailable`: the account had no verified website domain before this sign-in was limited"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`domain_proof_not_needed`: this sign-in is not limited. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check the website record now",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/returns/lock": {
+      "delete": {
+        "description": "From a device that was signed in before. A sign-in that comes next is judged as any other. Limit: 10 requests per minute.",
+        "operationId": "unlock_my_account_api_v1_me_returns_lock_delete",
+        "responses": {
+          "204": {
+            "description": "Not locked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`continuity_required`: this sign-in is limited itself"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`nothing_to_lock`: no sign-in to your account is in question"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`acknowledge_from_an_earlier_session`: this device was not signed in before"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is malformed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lift the lock",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "The same lock, from a device that was signed in before the sign-in in question. Safe to send twice. Limit: 10 requests per minute.",
+        "operationId": "lock_my_account_api_v1_me_returns_lock_post",
+        "parameters": [
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Locked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`continuity_required`: this sign-in is limited itself"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`nothing_to_lock`: no sign-in to your account is in question"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`acknowledge_from_an_earlier_session`: this device was not signed in before. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is malformed. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lock my account from a device I already use",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/returns/vouch/{session_id}": {
+      "post": {
+        "description": "A sign-in after a long time away is limited, because a phone number can pass to someone new. A device that was signed in **before** that can say it is yours: type the two digits the new phone shows (`limited.vouch_number` at `GET /api/v1/auth/me` there). It is then an ordinary sign-in at once. Show the sign-in's name and time beside the box, and never the number itself. Three wrong numbers end that sign-in. If it was not you, end it instead. Limit: 10 requests per minute.",
+        "operationId": "vouch_for_sign_in_api_v1_me_returns_vouch__session_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VouchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The sign-in is no longer limited"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`vouch_number_wrong`: not the number on the new phone"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`continuity_required`: this sign-in is limited itself"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`session_not_found`: no live session of yours has this id"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "`acknowledge_from_an_earlier_session`: this device was not signed in before; `vouch_not_needed`: that sign-in is not limited; or `vouch_refused`: the third wrong number, so that sign-in has ended. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The id is malformed, or the number is not two digits. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say a limited sign-in is yours",
         "tags": [
           "auth"
         ]
@@ -50291,6 +52036,7 @@
                     "download_export": "#/components/schemas/StepUpForExport",
                     "end_session": "#/components/schemas/StepUpForSession",
                     "log_out_everywhere": "#/components/schemas/StepUpForAccount",
+                    "make_recovery_codes": "#/components/schemas/StepUpForAccount",
                     "passkey_only": "#/components/schemas/StepUpForPasskeyOnly",
                     "remove_passkey": "#/components/schemas/StepUpForPasskeyRemoval",
                     "set_upi_id": "#/components/schemas/StepUpForUpiId"

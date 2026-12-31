@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.main import app
 from app.modules.auth.models.account import Account
+from app.modules.auth.models.account_phone_change import AccountPhoneChange
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.models.passkey import Passkey, PasskeyReset
@@ -74,7 +75,9 @@ def both(db, clock) -> tuple[User, User]:
     """A brand and a creator account on one number, with their profiles."""
     brand = brand_user(db, clock)
     phone = phone_of(db, brand)
-    creator_account = Account(phone=phone, role="creator")
+    # Both made by the test's clock, not the database's: long before any move.
+    db.get_one(Account, brand.account_id).created_at = clock.now
+    creator_account = Account(phone=phone, role="creator", created_at=clock.now)
     db.add(creator_account)
     db.flush()
     db.add(
@@ -167,25 +170,95 @@ def test_a_suspended_side_cannot_be_stepped_round(client, db, clock, sender):
     assert len(accounts_on(db, phone_of(db, brand))) == 1
 
 
-def test_a_side_waiting_to_move_takes_no_second_side(client, db, clock, sender):
-    """Else the change would carry the new account to the owner's new number."""
+def test_a_side_waiting_to_move_stops_nobody_opening_the_other(client, db, clock, sender):
+    """The number may have passed to someone new, and a move never takes an
+    account made since it was asked for (D-258)."""
     brand = brand_user(db, clock)
-    db.commit()
     phone = phone_of(db, brand)
-    asked = client.post(
-        LOST_URL,
-        json={
-            "new_phone": (new := unique_test_phone()),
-            "new_phone_code": code_for(client, sender, new),
-        },
-        headers=brand.headers,
+    # By the test's clock, so only being made since keeps the new account out.
+    db.get_one(Account, brand.account_id).created_at = clock.now - timedelta(days=9)
+    db.add(
+        AccountPhoneChange(
+            account_id=brand.account_id,
+            role="brand",
+            proved_by="code",
+            new_phone=(new := unique_test_phone()),
+            requested_at=clock.now - timedelta(days=2),
+            takes_effect_at=clock.now + timedelta(days=1),
+        )
     )
-    assert asked.status_code == 202, asked.text
+    db.commit()
 
-    response = sign_in(client, sender, phone, "creator")
+    opened = sign_in(client, sender, phone, "creator")
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "phone_change_waiting"
+    assert opened.status_code == 200, opened.text
+    creator_id = opened.json()["account"]["id"]
+    db.get_one(Account, creator_id).created_at = clock.now
+    db.commit()
+    clock.advance(timedelta(days=1))
+    assert phone_changes.run_changes(lambda: nullcontext(db), clock.now).made == 1
+    assert phone_of(db, brand) == new
+    db.expire_all()
+    assert db.get_one(Account, creator_id).phone == phone
+
+
+def test_both_sides_of_a_lost_number_wait_for_the_same_new_one(
+    client, db, clock, sender, both
+):
+    """A second wait of 7 days could outlast the second login (D-258)."""
+    old, new = phone_of(db, both[0]), unique_test_phone()
+    for user in both:
+        asked = client.post(
+            LOST_URL,
+            json={"new_phone": new, "new_phone_code": code_for(client, sender, new)},
+            headers=user.headers,
+        )
+        assert asked.status_code == 202, asked.text
+        clock.advance(timedelta(minutes=2))
+    clock.advance(timedelta(days=8))
+
+    assert phone_changes.run_changes(lambda: nullcontext(db), clock.now).made == 2
+
+    assert [phone_of(db, user) for user in both] == [new, new]
+    assert accounts_on(db, old) == []
+
+
+def test_opening_an_account_on_a_lost_number_cancels_no_move(client, db, clock, sender):
+    """It says somebody new holds the number, not that its owner found it."""
+    brand = brand_user(db, clock)
+    phone = phone_of(db, brand)
+    db.get_one(Account, brand.account_id).created_at = clock.now
+    db.commit()
+    assert lose_the_number(client, sender, brand).status_code == 202
+    clock.advance(timedelta(days=2))
+    opened = sign_in(client, sender, phone, "creator")
+    assert opened.status_code == 200, opened.text
+    db.get_one(Account, opened.json()["account"]["id"]).created_at = clock.now
+    db.commit()
+    clock.advance(timedelta(days=5))
+
+    run = phone_changes.run_changes(lambda: nullcontext(db), clock.now)
+
+    assert (run.made, run.voided) == (1, 0)
+
+
+def test_two_of_one_role_never_wait_for_one_number(client, db, clock, sender, both):
+    new = unique_test_phone()
+    first, second = both[0], brand_user(db, clock)
+    db.commit()
+    answers = []
+    for user in (first, second):
+        answers.append(
+            client.post(
+                LOST_URL,
+                json={"new_phone": new, "new_phone_code": code_for(client, sender, new)},
+                headers=user.headers,
+            )
+        )
+        clock.advance(timedelta(minutes=2))
+
+    assert answers[0].status_code == 202
+    assert (answers[1].status_code, answers[1].json()["code"]) == (409, "phone_in_use")
 
 
 # --- the two sides never deal ------------------------------------------------------------
@@ -280,49 +353,40 @@ def test_a_phone_change_moves_both_sides_and_ends_both_sides_sessions(
         assert len(told) == 1
 
 
-def test_one_number_waits_for_one_change(client, db, sender, both):
-    brand, creator = both
-    first = client.post(
+def lose_the_number(client, sender, user: User):
+    new = unique_test_phone()
+    return client.post(
         LOST_URL,
-        json={
-            "new_phone": (new := unique_test_phone()),
-            "new_phone_code": code_for(client, sender, new),
-        },
-        headers=brand.headers,
-    )
-    assert first.status_code == 202, first.text
-
-    second = client.post(
-        LOST_URL,
-        json={
-            "new_phone": (other := unique_test_phone()),
-            "new_phone_code": code_for(client, sender, other),
-        },
-        headers=creator.headers,
+        json={"new_phone": new, "new_phone_code": code_for(client, sender, new)},
+        headers=user.headers,
     )
 
-    assert second.status_code == 409
-    assert second.json()["code"] == "phone_change_on_other_side"
+
+def test_each_side_may_wait_for_a_number_of_its_own(client, db, clock, sender, both):
+    """Neither can keep the other on a number that may have passed on (D-258)."""
+    asked = [lose_the_number(client, sender, user) for user in both]
+    assert [response.status_code for response in asked] == [202, 202]
+    clock.advance(timedelta(days=8))
+
+    assert phone_changes.run_changes(lambda: nullcontext(db), clock.now).made == 2
+
+    assert [phone_of(db, user) for user in both] == [
+        response.json()["waiting"]["new_phone"] for response in asked
+    ]
 
 
-def test_no_change_while_a_deletion_waits_on_the_number(client, db, clock, sender, both):
+def test_a_waiting_deletion_holds_its_own_account_only(client, db, clock, sender, both):
     brand, creator = both
     account = db.get_one(Account, creator.account_id)
     account.deletion_requested_at = clock.now
     account.deletion_takes_effect_at = clock.now + timedelta(days=30)
     db.commit()
 
-    response = client.post(
-        LOST_URL,
-        json={
-            "new_phone": (new := unique_test_phone()),
-            "new_phone_code": code_for(client, sender, new),
-        },
-        headers=brand.headers,
-    )
+    held = lose_the_number(client, sender, creator)
+    free = lose_the_number(client, sender, brand)
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "deletion_waiting"
+    assert (held.status_code, held.json()["code"]) == (409, "deletion_waiting")
+    assert (free.status_code, free.json()["stays_behind"]) == (202, "creator")
 
 
 def test_signing_in_to_either_side_cancels_a_lost_number_change(

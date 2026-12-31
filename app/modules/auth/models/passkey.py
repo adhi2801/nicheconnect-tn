@@ -32,10 +32,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.base import Base
+from app.modules.auth.models.account_return import AccountReturn
 from app.modules.auth.models.step_up_challenge import STEP_UP_ACTIONS, VALUE_HASH_PATTERN
 
 # Enough for a phone, a laptop, a tablet and spares, with every one listed.
 MAX_PASSKEYS = 10
+# Those a reset switched off count too, here: they stay until their owner
+# deletes them, and each reset could leave ten more.
+MAX_PASSKEYS_KEPT = 2 * MAX_PASSKEYS
 PASSKEY_NAME_MAX_LENGTH = 60
 # WebAuthn allows a credential id of up to 1023 bytes; ours are random.
 CREDENTIAL_ID_MAX_BYTES = 1023
@@ -71,6 +75,11 @@ class Passkey(Base):
             name="used_after_added",
         ),
         Index("ix_passkey_account_id", "account_id"),
+        Index(
+            "ix_passkey_created_in_return_id",
+            "created_in_return_id",
+            postgresql_where=text("created_in_return_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -92,6 +101,24 @@ class Passkey(Base):
     backup_eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
     backup_state: Mapped[bool] = mapped_column(Boolean, nullable=False)
     name: Mapped[str] = mapped_column(String(PASSKEY_NAME_MAX_LENGTH), nullable=False)
+    # The return open when it was added (AU1): it never settles that return,
+    # whoever added it. NULL means added while none was open.
+    created_in_return_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(AccountReturn.id, ondelete="SET NULL"),
+        nullable=True,
+    )
+    # When a reset switched it off (AU1). It proves no change and starts no
+    # sign-in of its own, but still settles whose account an open return is:
+    # anyone holding the number can ask for a reset. NULL: it works.
+    disabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Whether only passkeys signed this account in when that reset switched it
+    # off, so undoing the reset with this key can put that back too.
+    was_passkey_only: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     # NULL until it is first used to sign in or approve a change.
     last_used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

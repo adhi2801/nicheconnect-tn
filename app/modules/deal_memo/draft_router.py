@@ -16,13 +16,14 @@ from app.core.rate_limit import per_account, rate_limit, shared_rate_limit
 from app.core.storage import FileStore, get_file_store
 from app.core.text_flags import FieldFlag, field_flags
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.campaigns.dependencies import CurrentCreatorProfile
 from app.modules.deal_memo import draft_service as service
 from app.modules.deal_memo import proof_file_service
+from app.modules.deal_memo.deal_seal import deal_is_sealed
 from app.modules.deal_memo.dependencies import (
     BrandMemo,
-    CreatorMemo,
+    DeliveryMemo,
     party_memo,
 )
 from app.modules.deal_memo.draft_models import (
@@ -201,7 +202,13 @@ class DraftRead(BaseModel):
 
     id: uuid.UUID
     deal_memo_id: uuid.UUID
-    round: int = Field(description="Which attempt this is, from 1")
+    round: int | None = Field(
+        description=(
+            "Which attempt this is, from 1. Null only in the answer to showing a "
+            "draft on an older deal from a limited sign-in, which is told "
+            "nothing of the ones before it"
+        )
+    )
     body: str
     content_url: str | None
     note: str | None
@@ -224,7 +231,7 @@ class DraftRead(BaseModel):
             "While it waits: the last day the brand has to answer, in Tamil "
             "Nadu; after it, the draft approves itself. Null once answered, "
             "once the deal has ended, and while its images are being cleaned "
-            "(the brand's time starts once it can open them)"
+            "(the brand's time starts once it can open them), and where `round` is"
         ),
     )
     images_ready_at: datetime | None = Field(
@@ -310,7 +317,7 @@ def _read_one(db: Session, memo: DealMemo, draft: ContentDraft) -> DraftRead:
 def start_draft_upload(
     request: Request,
     body: DraftUploadCreate,
-    memo: CreatorMemo,
+    memo: DeliveryMemo,
     creator: CurrentCreatorProfile,
     store: Annotated[FileStore, Depends(get_file_store)],
     db: Session = Depends(get_db),
@@ -375,8 +382,9 @@ def submit_draft(
     request: Request,
     response: Response,
     body: DraftCreate,
-    memo: CreatorMemo,
+    memo: DeliveryMemo,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> DraftRead:
@@ -396,7 +404,12 @@ def submit_draft(
     else:
         draft = service.submit_draft(db, memo, fields, now)
     response.headers["Location"] = f"/api/v1/deal-memos/{memo.id}/drafts/{draft.id}"
-    return _read_one(db, memo, draft)
+    shown = _read_one(db, memo, draft)
+    if deal_is_sealed(memo, limited_since):
+        # Its number counts the owner's earlier drafts, and the last day to
+        # answer says a term of the memo (AU1).
+        return shown.model_copy(update={"round": None, "answer_by": None})
+    return shown
 
 
 @router.get(

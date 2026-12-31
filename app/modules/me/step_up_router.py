@@ -17,7 +17,7 @@ from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.modules.auth import service as login
 from app.modules.auth import step_up_service
-from app.modules.auth.dependencies import CurrentAccount, LoginTime, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedBy, LoginTime, get_now
 from app.modules.auth.sender import OtpSender, get_otp_sender
 from app.modules.me import step_up_changes
 from app.modules.me.step_up_schemas import (
@@ -86,13 +86,16 @@ def ask_for_step_up(
     body: StepUpIn,
     account: CurrentAccount,
     login_time: LoginTime,
+    limited_by: LimitedBy,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     sender: OtpSender = Depends(get_otp_sender),
     now: datetime = Depends(get_now),
 ) -> StepUpAccepted:
     # Before a message is sent for a change that would be refused.
-    value = step_up_changes.value_of(db, account, body, login_time, now)
+    value = step_up_changes.value_of(
+        db, account, body, login_time, now, limited_by=limited_by
+    )
     code = step_up_service.request_code(db, account, body.action, value, now)
     if code.pending is not None:
         background_tasks.add_task(login.deliver_otp, sender, code.pending)
@@ -136,10 +139,13 @@ def approve_with_passkey(
     body: StepUpPasskeyIn,
     account: CurrentAccount,
     login_time: LoginTime,
+    limited_by: LimitedBy,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> StepUpGranted:
-    value = step_up_changes.value_of(db, account, body.change, login_time, now)
+    value = step_up_changes.value_of(
+        db, account, body.change, login_time, now, limited_by=limited_by
+    )
     grant = step_up_service.grant_for_passkey(
         db, account, body.change.action, value, body.credential, now
     )

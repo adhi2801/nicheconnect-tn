@@ -10,7 +10,9 @@ The one place brand access is decided (docs/decided/PROPOSAL_TEAM_SEATS.md 4.3):
 - a brand the account neither owns nor belongs to is 404, never 403, so
   membership is never revealed;
 - a brand whose owner is suspended or has left is closed to its members
-  too: a member cannot keep a suspended business running.
+  too: a member cannot keep a suspended business running;
+- a limited session (AU1, `own_only`) acts only for a brand its account owns.
+  Perhaps not the member at all, it is answered as someone in no team.
 
 What each role may then do is `auth.brand_acts`.
 """
@@ -82,7 +84,7 @@ def _owner_is_open(db: Session, brand: Brand) -> bool:
 
 
 def resolve(
-    db: Session, account: Account, wanted: uuid.UUID | None
+    db: Session, account: Account, wanted: uuid.UUID | None, *, own_only: bool = False
 ) -> BrandAccess | None:
     """The brand `account` acts for, or None when it has none at all.
 
@@ -95,6 +97,10 @@ def resolve(
         return BrandAccess(own, "owner")
     if own is not None and own.id == wanted:
         return BrandAccess(own, "owner")
+    if own_only:
+        if wanted is not None:
+            raise BrandNotFound()
+        return None
     rows = db.execute(
         select(Brand, BrandMember.role, BrandMember.id)
         .join(BrandMember, BrandMember.brand_id == Brand.id)
@@ -126,7 +132,9 @@ def parse_brand_header(value: str | None) -> uuid.UUID | None:
         raise BrandNotFound() from exc
 
 
-def access_in(db: Session, account: Account, brand_id: uuid.UUID) -> BrandAccess | None:
+def access_in(
+    db: Session, account: Account, brand_id: uuid.UUID, *, own_only: bool = False
+) -> BrandAccess | None:
     """The account's access to a brand named by an object (a deal, an
     application), or None when it is not theirs, or its owner is suspended or
     has left.
@@ -139,6 +147,8 @@ def access_in(db: Session, account: Account, brand_id: uuid.UUID) -> BrandAccess
         return None
     if brand.account_id == account.id:
         return BrandAccess(brand, "owner")
+    if own_only:
+        return None
     row = db.execute(
         select(BrandMember.role, BrandMember.id).where(
             BrandMember.brand_id == brand_id,
@@ -151,7 +161,9 @@ def access_in(db: Session, account: Account, brand_id: uuid.UUID) -> BrandAccess
     return BrandAccess(brand, row[0], row[1])
 
 
-def role_in(db: Session, account: Account, brand_id: uuid.UUID) -> str | None:
+def role_in(
+    db: Session, account: Account, brand_id: uuid.UUID, *, own_only: bool = False
+) -> str | None:
     """The account's role in a brand named by an object, or None (`access_in`)."""
-    found = access_in(db, account, brand_id)
+    found = access_in(db, account, brand_id, own_only=own_only)
     return found.role if found is not None else None

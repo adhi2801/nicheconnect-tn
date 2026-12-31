@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import problem_doc
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
-from app.modules.auth import passkeys
+from app.modules.auth import account_pass, passkeys
 from app.modules.auth.dependencies import get_now
 from app.modules.auth.passkey_schemas import PasskeyLoginIn
 from app.modules.auth.schemas import AccountSummary, LoginTokens
@@ -80,4 +80,8 @@ def passkey_login(
         refresh_token=result.refresh_token,
         refresh_expires_in=int((result.refresh_token_expires_at - now).total_seconds()),
         account=AccountSummary(id=result.account_id, role=result.role, is_new=False),
+        account_pass=(
+            None if result.limited else account_pass.pass_for(result.account_id, now)
+        ),
+        limited=result.limited,
     )

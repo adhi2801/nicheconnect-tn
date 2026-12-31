@@ -50,6 +50,8 @@ STEP_UP_ACTIONS: tuple[str, ...] = (
     # and the new role, or the member to remove), so a code for one change
     # cannot make another.
     "change_team",
+    # Making a set of recovery codes, which ends the old set (AU1).
+    "make_recovery_codes",
 )
 # How a step-up was proven (D-113): a code sent to the phone, or a passkey
 # answering a challenge for exactly this change. Once an account has a

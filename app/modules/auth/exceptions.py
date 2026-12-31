@@ -256,6 +256,31 @@ class AcknowledgeNotAllowed(DomainError):
     title = "Confirm a sign-in from a device that was signed in before it"
 
 
+class VouchNotNeeded(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "vouch_not_needed"
+    title = "That sign-in is not limited"
+
+
+class VouchNumberWrong(DomainError):
+    # AU1: the owner's earlier phone typed a number the new one does not show.
+    status_code = HTTPStatus.BAD_REQUEST
+    code = "vouch_number_wrong"
+    title = "That is not the number on the new phone"
+
+    def __init__(self, left: int) -> None:
+        super().__init__(
+            f"{left} more {'try' if left == 1 else 'tries'}. After that, the new "
+            "sign-in ends and has to be made again."
+        )
+
+
+class VouchRefused(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "vouch_refused"
+    title = "Three wrong numbers, so that sign-in has ended"
+
+
 class TooManyPasskeys(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "too_many_passkeys"
@@ -283,32 +308,37 @@ class NoPasskeyToReset(DomainError):
     title = "This number's account has no passkey to reset"
 
 
+class RecoveryCodeInvalid(DomainError):
+    # AU1: never says which: wrong, used, replaced, or made too late.
+    status_code = HTTPStatus.BAD_REQUEST
+    code = "recovery_code_invalid"
+    title = "That code does not work. Try another from your newest list"
+
+
+class RecoveryCodeNotNeeded(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "recovery_code_not_needed"
+    title = "This sign-in is not limited, so your code was not used"
+
+
+class RecoveryCodesNotOpen(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "recovery_codes_not_open"
+    title = "Recovery codes are switched off for now"
+
+
 class PasskeyNeededFirst(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "passkey_needed_first"
     title = "Add a passkey before turning on passkey-only sign-in"
 
 
-class PhoneChangeOnOtherSide(DomainError):
-    # One number, both sides (D-126): a change moves every account on the
-    # number, so only one change waits for a number at a time.
-    status_code = HTTPStatus.CONFLICT
-    code = "phone_change_on_other_side"
-    title = "Your other account on this number is already moving it"
-
-    def __init__(self) -> None:
-        super().__init__(
-            "Cancel that change, from your other account, or wait for it: it "
-            "moves both accounts."
-        )
-
-
 class DeletionWaitingOnNumber(DomainError):
-    # A deletion takes the number away from one account (D-122); moving the
-    # number while one waits would move it under the deletion.
+    # Only the account asking: moving one that waits to be deleted would move
+    # it out from under its deletion (D-122).
     status_code = HTTPStatus.CONFLICT
     code = "deletion_waiting"
-    title = "An account on this number is waiting to be deleted"
+    title = "This account is waiting to be deleted"
 
     def __init__(self) -> None:
         super().__init__(
@@ -321,6 +351,29 @@ class AgentTokenNotFound(DomainError):
     status_code = HTTPStatus.NOT_FOUND
     code = "agent_token_not_found"
     title = "That assistant token is not one of yours, or it no longer works"
+
+
+class LockLinkInvalid(DomainError):
+    # One answer for every refusal: which part was wrong helps only a guesser.
+    status_code = HTTPStatus.NOT_FOUND
+    code = "lock_link_invalid"
+    title = "This link no longer works. Open the app to check who is signed in"
+
+
+class NothingToLock(DomainError):
+    status_code = HTTPStatus.NOT_FOUND
+    code = "nothing_to_lock"
+    title = "No sign-in to your account is in question"
+
+
+class ContinuityRequired(DomainError):
+    # AU1: signed in with a code to a number that may have changed hands, and
+    # this needs proof of being the person who had the account before.
+    status_code = HTTPStatus.FORBIDDEN
+    code = "continuity_required"
+    title = (
+        "Confirm this is your account first. It hasn't been used with a code for a while"
+    )
 
 
 class AgentScopeMissing(DomainError):

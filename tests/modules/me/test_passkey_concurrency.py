@@ -7,7 +7,9 @@ Real committed connections, threads started together on a barrier
 - a reset falling due as the owner signs in with a passkey: the sign-in
   lands first and cancels it, never the reset first and the keys gone;
 - two passkeys added at once to an account one short of the cap: one is
-  kept, the other refused.
+  kept, the other refused;
+- the owner settling a return as a key from it signs in, and as a reset
+  falls due: neither waits on the other for ever (AU1).
 """
 
 import threading
@@ -21,10 +23,11 @@ from sqlalchemy import delete, select, text
 
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.modules.auth import passkeys
+from app.modules.auth import passkeys, return_service, return_trust
 from app.modules.auth import service as login
 from app.modules.auth.exceptions import PasskeyInvalid, TooManyPasskeys
 from app.modules.auth.models.account import Account
+from app.modules.auth.models.account_return import HOLDS_LIFT_AFTER, AccountReturn
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.passkey import (
     MAX_PASSKEYS,
@@ -63,6 +66,9 @@ def account_id(monkeypatch) -> Iterator[uuid.UUID]:
                     | PasskeyChallenge.account_id.is_(None)
                     & (PasskeyChallenge.created_at >= CONCURRENCY_NOW - timedelta(days=8))
                 )
+            )
+            session.execute(
+                delete(AccountReturn).where(AccountReturn.account_id == created)
             )
             session.execute(delete(Account).where(Account.id == created))
             session.commit()
@@ -164,6 +170,95 @@ def test_a_sign_in_as_a_reset_falls_due_cancels_it_and_keeps_the_keys(
             select(Passkey).where(Passkey.account_id == account_id)
         ).all()
     assert len(kept) == 1
+
+
+def limited_sign_in(account_id: uuid.UUID) -> uuid.UUID:
+    """An open return and the sign-in it limits; the session's id."""
+    with SessionLocal() as session:
+        found = AccountReturn(
+            account_id=account_id,
+            trigger="code_gap",
+            band="stranger_unlawful",
+            opened_at=CONCURRENCY_NOW - timedelta(hours=1),
+            last_code_login_before=CONCURRENCY_NOW - timedelta(days=40),
+            holds_lift_at=CONCURRENCY_NOW - timedelta(hours=1) + HOLDS_LIFT_AFTER,
+        )
+        session.add(found)
+        session.flush()
+        login.issue_session(
+            session,
+            session.get_one(Account, account_id),
+            uuid.uuid4(),
+            CONCURRENCY_NOW,
+            untrusted_return_id=found.id,
+        )
+        session.commit()
+        return session.scalars(
+            select(AuthSession.id).where(AuthSession.untrusted_return_id == found.id)
+        ).one()
+
+
+def settled_slowly(account_id: uuid.UUID, session_id: uuid.UUID) -> str:
+    """The owner proves the sign-in theirs, holding the account a moment first."""
+    with SessionLocal() as session:
+        return_service._lock(session, session.get_one(Account, account_id))
+        time.sleep(0.4)
+        found = return_service.open_return(session, account_id)
+        assert found is not None
+        return_trust.settle(
+            session,
+            session.get_one(AuthSession, session_id),
+            found,
+            CONCURRENCY_NOW,
+            by="vouch",
+        )
+        session.commit()
+    return "settled"
+
+
+def test_settling_a_return_as_a_key_from_it_signs_in_never_deadlocks(account_id):
+    session_id = limited_sign_in(account_id)
+    key = SoftAuthenticator()
+    added(account_id, key)  # while the return is open, so settling removes it
+    with SessionLocal() as session:
+        answer = key.get(passkeys.login_options(session, CONCURRENCY_NOW))
+
+    def sign_in() -> str:
+        time.sleep(0.1)
+        with SessionLocal() as session:
+            try:
+                passkeys.log_in(session, answer, CONCURRENCY_NOW)
+            except PasskeyInvalid as refused:
+                return refused.code
+        return "in"
+
+    outcomes, errors = at_once(lambda: settled_slowly(account_id, session_id), sign_in)
+
+    assert errors == []
+    assert sorted(map(str, outcomes)) == ["passkey_invalid", "settled"]
+
+
+def test_settling_a_return_as_a_reset_falls_due_never_deadlocks(account_id):
+    session_id = limited_sign_in(account_id)
+    with SessionLocal() as session:
+        session.add(
+            PasskeyReset(
+                account_id=account_id,
+                requested_at=CONCURRENCY_NOW - PASSKEY_RESET_WAIT,
+                takes_effect_at=CONCURRENCY_NOW,
+            )
+        )
+        session.commit()
+
+    def settle() -> service.ResetRun:
+        time.sleep(0.1)
+        return service.run_resets(SessionLocal, CONCURRENCY_NOW)
+
+    outcomes, errors = at_once(lambda: settled_slowly(account_id, session_id), settle)
+
+    assert errors == []
+    [run] = [outcome for outcome in outcomes if isinstance(outcome, service.ResetRun)]
+    assert (run.reset, run.cancelled) == (0, 0)  # the owner's proof removed it first
 
 
 def test_two_added_at_once_at_the_cap_keep_one(account_id, slow_writes):

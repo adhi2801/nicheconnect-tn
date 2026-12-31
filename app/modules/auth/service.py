@@ -35,6 +35,7 @@ from app.modules.auth import (
 )
 from app.modules.auth import attribution_service as attribution
 from app.modules.auth import device_service as devices
+from app.modules.auth import return_service as returns
 from app.modules.auth.attribution_service import Arrival
 from app.modules.auth.exceptions import (
     AccountSuspended,
@@ -136,6 +137,11 @@ class LoginResult:
     access_token_expires_at: datetime
     refresh_token: str
     refresh_token_expires_at: datetime
+    # This sign-in may be a new holder of the number, and is limited (AU1).
+    limited: bool = False
+    # The first renewal since this sign-in was proven: it could be given no
+    # account pass when it was made, so it is given one now (AU1).
+    newly_trusted: bool = False
 
 
 @dataclass(frozen=True)
@@ -424,16 +430,18 @@ def verify_otp(
     now: datetime,
     arrival: Arrival | None = None,
     device: ClientDevice | None = None,
+    account_pass: str | None = None,
 ) -> LoginResult:
     """Check a code and log the phone in, creating the account if it is new.
 
     Only the latest code for the phone counts. A wrong code uses up one of
     MAX_OTP_ATTEMPTS attempts. `device` is what the app said it is (D-114).
+    `account_pass` is this app's proof that it signed in to the account
+    before; without it, a code long after the last one is limited (AU1).
     Raises OtpInvalid (wrong, expired, used, exhausted or no code),
     RoleMismatch (the number is an admin's; a brand and a creator account
     may share a number, D-126), AccountSuspended, and PhoneChangeWaiting
-    (no account has the number but one is waiting to move onto it, item 80,
-    or the other side on it is waiting to move off); for those the code
+    (no account has the number but one is waiting to move onto it, item 80); for those the code
     stays usable.
     """
     challenge = check_phone_code(db, phone, code, now, purpose=LOGIN_PURPOSE)
@@ -473,7 +481,22 @@ def verify_otp(
 
     spend_code(challenge, now)
     # A fresh login starts its own rotation family.
-    result = issue_session(db, account, uuid.uuid4(), now, device=device)
+    # A new account's first code is trusted: there is no owner before it.
+    untrusted_return_id = None
+    if is_new_account:
+        account.last_code_login_at = now
+    else:
+        untrusted_return_id = returns.on_code_sign_in(
+            db, account, now, pass_shown=account_pass
+        )
+    result = issue_session(
+        db,
+        account,
+        uuid.uuid4(),
+        now,
+        device=device,
+        untrusted_return_id=untrusted_return_id,
+    )
     db.commit()
     return replace(result, is_new_account=is_new_account)
 
@@ -483,11 +506,12 @@ def ensure_second_side_allowed(db: Session, on_number: list[Account]) -> None:
 
     An admin's number holds the admin alone, refused as a role mismatch was
     before, so nothing reveals who is an admin. A suspended side cannot be
-    stepped round by starting the other. And a side waiting to move to a
-    new number would carry the new account with it to the owner's number.
+    stepped round by starting the other. A side waiting to move away stops
+    nothing: the number may have passed to someone new, and the move never
+    takes an account made after it was asked for (D-258).
     Public for the one other place that makes an account on a proven
-    number: accepting a direct offer (D-189). Raises RoleMismatch,
-    AccountSuspended and PhoneChangeWaiting.
+    number: accepting a direct offer (D-189). Raises RoleMismatch
+    and AccountSuspended.
     """
     if any(found.role not in sides.SIDES for found in on_number):
         db.rollback()
@@ -498,9 +522,6 @@ def ensure_second_side_allowed(db: Session, on_number: list[Account]) -> None:
     if suspended is not None:
         db.rollback()
         raise AccountSuspended.because(suspended.suspension_reason)
-    if phone_changes.any_waiting(db, [found.id for found in on_number]):
-        db.rollback()
-        raise PhoneChangeWaiting()
 
 
 def check_phone_code(
@@ -675,6 +696,9 @@ def issue_session(
     device: ClientDevice | None = None,
     sign_in_acknowledged_at: datetime | None = None,
     holds_until: datetime | None = None,
+    untrusted_return_id: uuid.UUID | None = None,
+    vouch_failures: int = 0,
+    domain_check_requested_at: datetime | None = None,
 ) -> LoginResult:
     """Create one session in `family_id` and return its tokens. The caller commits.
 
@@ -690,6 +714,10 @@ def issue_session(
     `sign_in_acknowledged_at` is carried the same way (D-120).
     `holds_until` keeps a brand's or creator's login past its 30 days while
     a change waits that its owner must be able to cancel (D-176).
+    `untrusted_return_id` is the return that limits the login, kept on every
+    session of the family (AU1); None means trusted. `vouch_failures`, the
+    wrong numbers typed when vouching for it, and `domain_check_requested_at`,
+    a check of the brand's website still waiting, are carried the same way.
     """
     refresh_token = new_refresh_token()
     if authenticated_at is None:
@@ -706,6 +734,9 @@ def issue_session(
             second_factor_at=second_factor_at,
             passkey_at=passkey_at,
             sign_in_acknowledged_at=sign_in_acknowledged_at,
+            untrusted_return_id=untrusted_return_id,
+            vouch_failures=vouch_failures,
+            domain_check_requested_at=domain_check_requested_at,
             client_platform=None if device is None else device.platform,
             client_label=None if device is None else device.label,
             created_at=now,
@@ -736,6 +767,7 @@ def issue_session(
         access_token_expires_at=access_expires_at,
         refresh_token=refresh_token,
         refresh_token_expires_at=refresh_expires_at,
+        limited=untrusted_return_id is not None,
     )
 
 
@@ -837,10 +869,22 @@ def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResu
         holds_until=holds_until,
         passkey_at=auth_session.passkey_at,
         sign_in_acknowledged_at=auth_session.sign_in_acknowledged_at,
+        # Limited stays limited: only settling the return trusts a session.
+        untrusted_return_id=auth_session.untrusted_return_id,
+        vouch_failures=auth_session.vouch_failures,
+        domain_check_requested_at=auth_session.domain_check_requested_at,
         device=_device_of(auth_session),
     )
     db.commit()
-    return result
+    proven_at = auth_session.sign_in_acknowledged_at
+    return replace(
+        result,
+        newly_trusted=(
+            not result.limited
+            and proven_at is not None
+            and auth_session.created_at <= proven_at
+        ),
+    )
 
 
 # A deletion held past its date by an unfinished deal has no moment to hold
@@ -942,7 +986,12 @@ def logout(
     if auth_session is not None:
         _revoke_family(db, auth_session, now)
         if device_token is not None:
-            devices.forget_token(db, auth_session.account_id, device_token)
+            devices.forget_token(
+                db,
+                auth_session.account_id,
+                device_token,
+                limited_by=auth_session.untrusted_return_id,
+            )
     db.commit()
 
 

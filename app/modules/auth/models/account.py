@@ -107,6 +107,12 @@ class Account(Base):
     passkey_only: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    # The last sign-in by a phone code that was trusted (AU1). A limited one
+    # never moves it, so a stranger's sign-ins cannot make the number look
+    # recently proven. NULL reads as when the account was made.
+    last_code_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Deleting the account (D-122): when its owner asked, when it takes
     # effect unless cancelled, and when it was done. NULL means never asked,
     # or cancelled; a deleted account keeps the first two as its history.

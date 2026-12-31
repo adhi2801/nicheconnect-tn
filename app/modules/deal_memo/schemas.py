@@ -325,6 +325,14 @@ class MemoWithStageRead(MemoRead):
             "draft review. Null when no date was agreed"
         )
     )
+    counterparty_sign_in_unconfirmed: bool = Field(
+        description=(
+            "True while the other side's account is signed in somewhere we have "
+            "not confirmed is its owner: a phone number can pass to someone new. "
+            "A fact about that sign-in, not a verdict on the person. False once "
+            "it ends or is confirmed, and always on a deal that has ended"
+        )
+    )
 
 
 class DealNames(NamedTuple):
@@ -340,6 +348,8 @@ def with_stage(
     found: DealStage,
     agreed_amount_paise: int | None,
     names: DealNames,
+    *,
+    other_side_unconfirmed: bool,
 ) -> MemoWithStageRead:
     """`names` comes from `service.names_for`."""
     return MemoWithStageRead(
@@ -351,6 +361,7 @@ def with_stage(
         counterparty_name=names.counterparty_name,
         has_open_dispute=found.has_open_dispute,
         work_due_on=found.work_due_on,
+        counterparty_sign_in_unconfirmed=other_side_unconfirmed,
     )
 
 

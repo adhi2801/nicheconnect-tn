@@ -25,6 +25,7 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
 from app.modules.auth.models.passkey import (
     MAX_PASSKEYS,
+    MAX_PASSKEYS_KEPT,
     PASSKEY_CHALLENGE_TTL,
     PASSKEY_RESET_WAIT,
     Passkey,
@@ -389,9 +390,21 @@ def test_with_a_passkey_only_the_passkey_ends_another_session(
     assert ended.status_code == 401
 
 
-def test_an_account_holds_ten_passkeys_at_most(client, db, clock, creator):
+@pytest.mark.parametrize(
+    ("spares", "off", "status"),
+    [
+        (MAX_PASSKEYS - 1, 0, 409),
+        (MAX_PASSKEYS - 2, 0, 201),
+        # Those switched off count only against twenty of both kinds.
+        (0, MAX_PASSKEYS_KEPT - 1, 409),
+        (0, MAX_PASSKEYS_KEPT - 2, 201),
+    ],
+)
+def test_an_account_holds_ten_passkeys_at_most(
+    client, db, clock, creator, spares, off, status
+):
     key = with_a_passkey(client, creator)
-    for n in range(MAX_PASSKEYS - 1):
+    for n in range(spares + off):
         db.add(
             Passkey(
                 account_id=creator.account_id,
@@ -402,6 +415,7 @@ def test_an_account_holds_ten_passkeys_at_most(client, db, clock, creator):
                 backup_eligible=False,
                 backup_state=False,
                 name=f"spare {n}",
+                disabled_at=clock.now if n >= spares else None,
                 created_at=clock.now,
                 updated_at=clock.now,
             )
@@ -416,7 +430,9 @@ def test_an_account_holds_ten_passkeys_at_most(client, db, clock, creator):
         headers={**creator.headers, "Step-Up-Code": code},
     )
 
-    assert_problem(response, 409, "too_many_passkeys")
+    assert response.status_code == status, response.text
+    if status == 409:
+        assert_problem(response, 409, "too_many_passkeys")
 
 
 def test_admins_add_no_passkeys_yet(client, db, clock):
@@ -910,7 +926,7 @@ def run_job(db, clock) -> passkey_service.ResetRun:
     return passkey_service.run_resets(lambda: nullcontext(db), clock.now)
 
 
-def test_a_reset_waits_seven_days_then_removes_every_passkey(
+def test_a_reset_waits_seven_days_then_switches_every_passkey_off(
     client, db, sender, clock, creator
 ):
     key = with_a_passkey(client, creator)
@@ -925,14 +941,58 @@ def test_a_reset_waits_seven_days_then_removes_every_passkey(
     assert response.status_code == 202, response.text
     assert response.json()["takes_effect_at"].startswith((clock.now).isoformat()[:19])
     assert (early.reset, due.reset) == (0, 1)
-    assert (
-        db.scalars(select(Passkey).where(Passkey.account_id == creator.account_id)).all()
-        == []
-    )
+    [kept] = db.scalars(select(Passkey).where(Passkey.account_id == creator.account_id))
+    assert kept.disabled_at == clock.now
+    assert kept.was_passkey_only is True
+    listed = client.get(PASSKEYS, headers=creator.headers).json()
+    assert listed["items"] == []
+    [off] = listed["switched_off"]
+    assert (off["id"], off["name"]) == (str(kept.id), kept.name)
+    assert off["disabled_at"].startswith(clock.now.isoformat()[:19])
+    assert log_in_with(client, key).status_code == 400
     assert db.get_one(Account, creator.account_id).passkey_only is False
     assert len(told(db, creator.account_id, "passkey_reset_requested")) == 1
     [removed] = told(db, creator.account_id, "passkey_removed")
     assert removed.details == {"count": 1, "reason": "reset"}
+
+
+def test_a_reset_remembers_that_passkey_only_was_off(client, db, sender, clock, creator):
+    with_a_passkey(client, creator)
+    start_reset(client, db, sender, creator)
+    clock.advance(PASSKEY_RESET_WAIT)
+    run_job(db, clock)
+
+    [kept] = db.scalars(select(Passkey).where(Passkey.account_id == creator.account_id))
+    assert (kept.disabled_at, kept.was_passkey_only) == (clock.now, False)
+
+
+def test_a_switched_off_passkey_is_deleted_and_the_phone_can_hold_a_new_one(
+    client, db, sender, clock, creator
+):
+    """While it is kept, the phone refuses to make another (it is excluded)."""
+    with_a_passkey(client, creator)
+    [row] = db.scalars(select(Passkey).where(Passkey.account_id == creator.account_id))
+    row.disabled_at = clock.now
+    db.commit()
+    change = {"action": "remove_passkey", "passkey_id": str(row.id)}
+
+    def excluded() -> int:
+        return len(sign_up_options(client, creator)["publicKey"]["excludeCredentials"])
+
+    assert excluded() == 1
+    refused = client.delete(f"{PASSKEYS}/{row.id}", headers=creator.headers)
+    assert refused.status_code == 401  # never without a proof
+
+    # No working passkey is left, so a phone code proves it.
+    code = ask_for_code(client, creator.headers, **change)
+    response = client.delete(
+        f"{PASSKEYS}/{row.id}", headers={**creator.headers, "Step-Up-Code": code}
+    )
+
+    assert response.status_code == 204, response.text
+    assert client.get(PASSKEYS, headers=creator.headers).json()["switched_off"] == []
+    assert excluded() == 0
+    assert len(told(db, creator.account_id, "passkey_removed")) == 1
 
 
 def test_any_passkey_sign_in_cancels_a_reset(client, db, sender, clock, creator):

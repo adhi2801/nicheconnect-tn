@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_phone_change import AccountPhoneChange
+from app.modules.auth.models.account_return import AccountReturn, AccountReturnAlert
 from app.modules.auth.models.agent_token import AgentToken
 from app.modules.auth.models.attribution import AccountAttribution, InviteCode
 from app.modules.auth.models.auth_session import AuthSession
@@ -50,6 +51,7 @@ from app.modules.auth.models.device_token import DeviceToken
 from app.modules.auth.models.otp_challenge import OtpChallenge
 from app.modules.auth.models.passkey import Passkey, PasskeyChallenge, PasskeyReset
 from app.modules.auth.models.push_subscription import PushSubscription
+from app.modules.auth.models.recovery_code import RecoveryCode
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.auth.models.totp_factor import TotpFactor
 
@@ -63,11 +65,14 @@ LEFT_HANDLE_PREFIX = "left."
 ERASED_TABLES = frozenset(
     {
         "auth_session",
+        "account_return",
+        "account_return_alert",
         "agent_token",
         "device_token",
         "passkey",
         "passkey_challenge",
         "passkey_reset",
+        "recovery_code",
         "step_up_challenge",
         "otp_challenge",
         "account_phone_change",
@@ -105,7 +110,14 @@ def erase_for_account(db: Session, account: Account) -> None:
     db.execute(delete(PasskeyChallenge).where(PasskeyChallenge.account_id == account_id))
     db.execute(delete(PasskeyReset).where(PasskeyReset.account_id == account_id))
     db.execute(delete(Passkey).where(Passkey.account_id == account_id))
+    db.execute(delete(RecoveryCode).where(RecoveryCode.account_id == account_id))
     db.execute(delete(StepUpChallenge).where(StepUpChallenge.account_id == account_id))
+    # After the sessions and passkeys that name a return, and its alerts first.
+    returns = select(AccountReturn.id).where(AccountReturn.account_id == account_id)
+    db.execute(
+        delete(AccountReturnAlert).where(AccountReturnAlert.return_id.in_(returns))
+    )
+    db.execute(delete(AccountReturn).where(AccountReturn.account_id == account_id))
     # The number's codes, of both kinds, go with it, unless its other side stays
     # (D-126): they are the number's, and still serve that account.
     if account.phone is not None and not db.scalar(
@@ -190,5 +202,6 @@ def empty_identity(
         profile.updated_at = now
     account.phone = None
     account.passkey_only = False
+    account.last_code_login_at = None
     account.deleted_at = now
     account.updated_at = now

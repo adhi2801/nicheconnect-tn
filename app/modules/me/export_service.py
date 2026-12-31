@@ -31,7 +31,8 @@ from app.core.export import (
 from app.modules.admin.models.report import Report
 from app.modules.auth import attribution_service as attribution
 from app.modules.auth import device_service as devices
-from app.modules.auth import push_service
+from app.modules.auth import push_service, recovery_codes
+from app.modules.auth import return_service as account_returns
 from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.auth_session import AuthSession
@@ -222,6 +223,8 @@ ACCOUNT_EXPORT_FIELDS = allow(
     # When you confirmed you are 18 or over (D-086). The date of birth
     # itself was never kept.
     "adult_confirmed_at",
+    # When you last signed in with a code we could trust (AU1).
+    "last_code_login_at",
     # Deleting the account (D-122): when you asked, and when it takes
     # effect unless you cancel. Once it is done there is no account to
     # export, so `deleted_at` is never in a file.
@@ -308,6 +311,10 @@ SESSION_EXPORT_FIELDS = allow(
     "second_factor_at",
     # When a passkey proved the sign-in behind it (D-113).
     "passkey_at",
+    # The return that limits it, if any (AU1).
+    "untrusted_return_id",
+    "vouch_failures",
+    "domain_check_requested_at",
     # What the app said it is at sign-in, so you can tell sessions apart (D-114).
     "client_platform",
     "client_label",
@@ -570,6 +577,8 @@ def collect_sections(
     """Every section of this account's export, in reading order."""
     return [
         *_account_sections(db, account),
+        *account_returns.export_for_account(db, account.id),
+        *recovery_codes.export_for_account(db, account.id),
         *attribution.export_for_account(db, account.id),
         *blocks.export_for_account(db, account.id),
         *takedowns.export_for_account(db, account.id),
@@ -654,6 +663,8 @@ def exported_tables() -> frozenset[str]:
     """
     return (
         EXPORTED_TABLES
+        | account_returns.EXPORTED_TABLES
+        | recovery_codes.EXPORTED_TABLES
         | attribution.EXPORTED_TABLES
         | blocks.EXPORTED_TABLES
         | takedowns.EXPORTED_TABLES

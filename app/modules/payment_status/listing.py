@@ -14,7 +14,7 @@ single payment (service.derive_state), against the same day.
 
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import ColumnElement, Select, and_, func, select
 from sqlalchemy.orm import Session
@@ -23,6 +23,7 @@ from app.core.pagination import Slice, build_slice, older_than_cursor
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo.deal_seal import deal_began_since
 from app.modules.deal_memo.models import DealMemo
 from app.modules.payment_status.models import PaymentStatus
 
@@ -92,8 +93,10 @@ def list_payments(
     view: str | None,
     limit: int,
     cursor: str | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[PaymentRow]:
-    """This party's payments, newest first, optionally one view of them."""
+    """This party's payments, newest first, optionally one view of them; for a
+    limited session (AU1), those of deals begun since."""
     query = _for_party(
         select(
             PaymentStatus,
@@ -107,8 +110,10 @@ def list_payments(
         ),
         party,
     )
-    query = query.join(Creator, Creator.id == Application.creator_id).join(
-        Brand, Brand.id == Campaign.brand_id
+    query = (
+        query.join(Creator, Creator.id == Application.creator_id)
+        .join(Brand, Brand.id == Campaign.brand_id)
+        .where(deal_began_since(limited_since))
     )
     if view is not None:
         query = query.where(VIEWS[view])
@@ -127,13 +132,19 @@ def list_payments(
     )
 
 
-def totals(db: Session, party: Brand | Creator, today: date) -> PaymentTotals:
+def totals(
+    db: Session,
+    party: Brand | Creator,
+    today: date,
+    limited_since: datetime | None = None,
+) -> PaymentTotals:
     """How many payments, and how much, in each view, in one query.
 
     `overdue` is the part of `to_pay` past its due date, so it is always
     shown and never hidden inside a bigger number (D-027). `not_received` is
     the part of `awaiting_confirmation` the creator says never came (D-249),
-    and `received_less` the part they say came to less (D-257).
+    and `received_less` the part they say came to less (D-257). A limited
+    session (AU1) counts only the payments of deals begun since its return opened.
     """
     overdue = and_(VIEWS["to_pay"], PaymentStatus.due_on < today)
     conditions = {
@@ -150,7 +161,11 @@ def totals(db: Session, party: Brand | Creator, today: date) -> PaymentTotals:
         columns.append(
             func.coalesce(func.sum(PaymentStatus.amount_paise).filter(condition), 0)
         )
-    row = db.execute(_for_party(select(*columns).select_from(PaymentStatus), party)).one()
+    row = db.execute(
+        _for_party(select(*columns).select_from(PaymentStatus), party).where(
+            deal_began_since(limited_since)
+        )
+    ).one()
     buckets = [
         Bucket(count=int(row[index]), amount_paise=int(row[index + 1]))
         for index in range(0, len(row), 2)

@@ -15,7 +15,7 @@ from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page, Slice
 from app.core.rate_limit import named_as, rate_limit
 from app.core.taxonomy import Niche
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.campaigns import applicant_service, service
 from app.modules.campaigns.dependencies import CurrentBrandProfile, OwnedCampaign
 from app.modules.campaigns.models import Campaign
@@ -132,6 +132,7 @@ def create_campaign(
 def list_my_campaigns(
     request: Request,
     brand: CurrentBrandProfile,
+    limited_since: LimitedSince,
     campaign_status: Annotated[CampaignStatus | None, Query(alias="status")] = None,
     limit: Limit = DEFAULT_LIMIT,
     cursor: Cursor = None,
@@ -139,7 +140,12 @@ def list_my_campaigns(
     now: datetime = Depends(get_now),
 ) -> Page[CampaignRead]:
     result = service.list_brand_campaigns(
-        db, brand, limit=limit, cursor=cursor, status=campaign_status
+        db,
+        brand,
+        limit=limit,
+        cursor=cursor,
+        status=campaign_status,
+        limited_since=limited_since,
     )
     page = _page(db, result, now)
     counts = applicant_service.applicant_counts(db, [c.id for c in page.items])
@@ -218,10 +224,11 @@ def read_campaign(
     request: Request,
     campaign_id: uuid.UUID,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> CampaignRead:
-    campaign = service.get_visible_campaign(db, campaign_id, account)
+    campaign = service.get_visible_campaign(db, campaign_id, account, limited_since)
     return _read(db, campaign, now)
 
 

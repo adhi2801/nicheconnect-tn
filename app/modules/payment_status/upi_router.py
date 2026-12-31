@@ -1,5 +1,6 @@
 """The UPI pay link over HTTP (D-085). The rules and the threat model: upi_service."""
 
+from dataclasses import asdict
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -15,7 +16,9 @@ from app.modules.auth.dependencies import (
     get_now,
 )
 from app.modules.auth.models.creator import Creator
+from app.modules.deal_memo.deal_badge import unconfirmed_among
 from app.modules.deal_memo.dependencies import BrandMemo
+from app.modules.deal_memo.stage import BRAND
 from app.modules.payment_status import upi_service as service
 from app.modules.payment_status.exceptions import PaymentRecordNotFound
 from app.modules.payment_status.service import get_for_memo
@@ -235,4 +238,9 @@ def read_pay_details(
             "This deal has no approved work yet, or it is a barter deal."
         )
     details = service.pay_details(db, memo, payment, now)
-    return PayDetailsRead.model_validate(details, from_attributes=True)
+    return PayDetailsRead(
+        **asdict(details),
+        # Not yet marked as sent, so its deal is open.
+        counterparty_sign_in_unconfirmed=memo.id
+        in unconfirmed_among(db, [memo.id], BRAND, now),
+    )

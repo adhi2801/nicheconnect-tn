@@ -38,6 +38,16 @@ class PasskeyRead(BaseModel):
     created_at: datetime
 
 
+class SwitchedOffPasskeyRead(PasskeyRead):
+    """A passkey a reset switched off."""
+
+    disabled_at: datetime = Field(
+        description="When the reset took effect. It no longer signs you in or "
+        "approves a change; it only proves an account is yours while a sign-in "
+        "to it is in question"
+    )
+
+
 class PasskeyResetRead(BaseModel):
     """A reset of your passkeys, waiting."""
 
@@ -56,7 +66,12 @@ class PasskeysRead(BaseModel):
     """Your passkeys, whether only they sign you in, and a reset waiting."""
 
     items: list[PasskeyRead] = Field(
-        description="Every passkey, oldest first: at most 10, a bound by rule"
+        description="Every working passkey, oldest first: at most 10, a bound by rule"
+    )
+    switched_off: list[SwitchedOffPasskeyRead] = Field(
+        description="Those a reset switched off, oldest first: at most 20 with the "
+        "working ones, a bound by rule. Delete one that is on a phone you lost, "
+        "or before adding a new passkey on a phone that still holds it"
     )
     passkey_only: bool = Field(
         description="When true, a phone code no longer signs you in"

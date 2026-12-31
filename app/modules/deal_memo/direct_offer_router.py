@@ -42,8 +42,13 @@ from app.core.openapi import retry_later_doc
 from app.core.pagination import DEFAULT_LIMIT, MAX_LIMIT, Page
 from app.core.rate_limit import rate_limit
 from app.db.session import get_db
+from app.modules.auth import account_pass
 from app.modules.auth import service as login
-from app.modules.auth.dependencies import get_direct_offer_code_sender, get_now
+from app.modules.auth.dependencies import (
+    LimitedSince,
+    get_direct_offer_code_sender,
+    get_now,
+)
 from app.modules.auth.schemas import AccountSummary, OtpRequestAccepted
 from app.modules.auth.sender import OtpSender
 from app.modules.campaigns.dependencies import CurrentCreatorProfile
@@ -242,13 +247,16 @@ def send_direct_offer(
 def list_my_direct_offers(
     request: Request,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     limit: Limit = DEFAULT_LIMIT,
     cursor: Cursor = None,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> Page[DirectOfferRead]:
     offers.ensure_on()
-    result = offers.list_mine(db, creator, limit=limit, cursor=cursor)
+    result = offers.list_mine(
+        db, creator, limit=limit, cursor=cursor, limited_since=limited_since
+    )
     return Page[DirectOfferRead](
         items=[to_read(row, now) for row in result.rows], next_cursor=result.next_cursor
     )
@@ -270,11 +278,12 @@ def read_my_direct_offer(
     request: Request,
     direct_offer_id: DirectOfferId,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> DirectOfferRead:
     offers.ensure_on()
-    return to_read(offers.get_mine(db, creator, direct_offer_id), now)
+    return to_read(offers.get_mine(db, creator, direct_offer_id, limited_since), now)
 
 
 @router.post(
@@ -304,11 +313,12 @@ def withdraw_direct_offer(
     request: Request,
     direct_offer_id: DirectOfferId,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> DirectOfferRead:
     offers.ensure_on()
-    offer = offers.get_mine(db, creator, direct_offer_id)
+    offer = offers.get_mine(db, creator, direct_offer_id, limited_since)
     return to_read(offers.withdraw(db, offer, now), now)
 
 
@@ -506,5 +516,7 @@ def accept_offer(
         refresh_token=result.refresh_token,
         refresh_expires_in=int((result.refresh_token_expires_at - now).total_seconds()),
         account=AccountSummary(id=result.account_id, role=result.role, is_new=True),
+        # A new account, just proven by its own code: as any login that is.
+        account_pass=account_pass.pass_for(result.account_id, now),
         deal_memo_id=accepted.memo.id,
     )

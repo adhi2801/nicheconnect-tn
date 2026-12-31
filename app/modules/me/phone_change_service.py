@@ -24,7 +24,10 @@ Threat model (security.md section 4):
   nothing yet reaches them outside it (E1).
 - **A recycled number** (TRAI: reissued after 90 days): once the change is
   made the old number is let go, so its next holder logging in gets a new
-  account, never this one.
+  account, never this one. The other way round, a new holder who opens a
+  second account on the number and moves it takes only that one: the first
+  stays unless a code proved the current number and its owner signed in to it
+  by code, trusted, in the last 30 days (`_left_behind`).
 - **The new number taken meanwhile**: login refuses a new account on a
   number some account is waiting for, and the move checks again under
   both numbers' locks; if it is taken anyway (an admin made by the script),
@@ -52,18 +55,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import exists, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.export import ExportedSection, allow, build_section
-from app.modules.auth import login_age, passkeys, phone_changes, sides
+from app.modules.auth import login_age, passkeys, phone_changes, return_service, sides
 from app.modules.auth import service as login
 from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.exceptions import (
     DeletionWaitingOnNumber,
-    PhoneChangeOnOtherSide,
     PhoneChangeTakingEffect,
     PhoneInUse,
     PhoneUnchanged,
@@ -86,6 +88,7 @@ EXPORT_FIELDS = allow(
     "requested_at",
     "takes_effect_at",
     "without_current_number",
+    "proved_by",
     "created_at",
     "updated_at",
 )
@@ -104,6 +107,8 @@ class PhoneChangeState:
 
     phone: str
     waiting: AccountPhoneChange | None
+    # The number's other account, when a move would leave it behind (D-258).
+    stays_behind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,11 +133,12 @@ def ensure_new_phone(account: Account, new_phone: str) -> None:
         raise PhoneUnchanged()
 
 
-def get_for_account(db: Session, account: Account) -> PhoneChangeState:
+def get_for_account(db: Session, account: Account, now: datetime) -> PhoneChangeState:
     """The account's number, and a new one still waiting to replace it.
 
     A change made without the current number, which that number has logged
-    in since, is off (D-110) and not shown; the job removes it.
+    in since, is off (D-110) and not shown; the job removes it. The other
+    account that would stay behind is read as the move itself will read it.
     """
     waiting = db.scalars(
         select(AccountPhoneChange)
@@ -141,7 +147,71 @@ def get_for_account(db: Session, account: Account) -> PhoneChangeState:
     ).first()
     if waiting is not None and phone_changes.is_void(db, waiting):
         waiting = None
-    return PhoneChangeState(phone=login.phone_of(account), waiting=waiting)
+    phone = login.phone_of(account)
+    asked_at = now if waiting is None else waiting.requested_at
+    left = _left_behind(
+        db,
+        account,
+        sides.on_number(db, phone),
+        asked_at,
+        by_code=_by_code(db, account, waiting),
+    )
+    return PhoneChangeState(phone=phone, waiting=waiting, stays_behind=left)
+
+
+def _by_code(db: Session, account: Account, waiting: AccountPhoneChange | None) -> bool:
+    """Whether a code from the current number proves this move, or would prove
+    one asked for now. An account with a passkey is asked for that instead."""
+    if waiting is None:
+        return not passkeys.has_any(db, account.id)
+    return waiting.proved_by == "code"
+
+
+def _left_behind(
+    db: Session,
+    moving: Account,
+    on_number: list[Account],
+    asked_at: datetime,
+    *,
+    by_code: bool,
+) -> str | None:
+    """The role of the number's other account when it does not move too.
+
+    A number passes to someone new, and then its two accounts are two people's.
+    So the other moves only when a code proved the current number and a code
+    sign-in to it was trusted lately (D-258, which amends D-126). One that is
+    itself leaving, to another number or for good, stays for its own.
+    """
+    for account in on_number:
+        if account.id == moving.id:
+            continue
+        # Whoever holds the number now may have made it since.
+        made_since = account.created_at > asked_at
+        leaving = account.deletion_requested_at is not None or phone_changes.any_waiting(
+            db, [account.id]
+        )
+        if (
+            not by_code
+            or made_since
+            or leaving
+            or return_service.in_question(db, account, asked_at)
+        ):
+            return account.role
+    return None
+
+
+def _has_room(db: Session, new_phone: str, moving: list[Account]) -> bool:
+    """Whether these accounts fit on the new number. It may hold the mover's
+    other side, moved there first: its holder has just proved it by code, and
+    could open that side there themselves. Never an admin's number, nor one
+    beside a suspended account, which nobody may step round (D-126)."""
+    there = sides.on_number(db, new_phone)
+    roles = [account.role for account in [*there, *moving]]
+    return (
+        all(role in CHANGE_ROLES for role in roles)
+        and len(set(roles)) == len(roles)
+        and all(account.suspended_at is None for account in there)
+    )
 
 
 def request_change(
@@ -266,22 +336,22 @@ def _claim(
     if waiting is not None and phone_changes.is_due(waiting, now):
         db.rollback()
         raise PhoneChangeTakingEffect()
-    # The number's other side (D-126): its own change would move this
-    # account too, and a waiting deletion would lose the number mid-move.
-    on_number = sides.on_number(db, login.phone_of(account))
-    if phone_changes.any_waiting(db, [a.id for a in on_number if a.id != account.id]):
-        db.rollback()
-        raise PhoneChangeOnOtherSide()
-    if any(a.deletion_requested_at is not None for a in on_number):
+    # Only its own: the number's other account may be someone else's, and must
+    # not be able to keep this one there (D-258).
+    if account.deletion_requested_at is not None:
         db.rollback()
         raise DeletionWaitingOnNumber()
 
     new_number = login.check_phone_code(
         db, new_phone, new_phone_code, now, purpose=LOGIN_PURPOSE
     )
+    proved_by = "login"
     if step_up_code is not None:
-        step_ups.consume(db, account, "change_phone", new_phone, step_up_code, now)
-    if db.scalar(select(exists().where(Account.phone == new_phone))):
+        method = step_ups.consume(
+            db, account, "change_phone", new_phone, step_up_code, now
+        )
+        proved_by = "code" if method == "phone_code" else "passkey"
+    if not _has_room(db, new_phone, [account]):
         db.rollback()
         raise PhoneInUse()
 
@@ -292,20 +362,21 @@ def _claim(
         "requested_at": now,
         "takes_effect_at": takes_effect_at,
         "without_current_number": without_current_number,
+        "proved_by": proved_by,
         "requested_by_session": session_id,
         "updated_at": now,
     }
     try:
         db.execute(
             insert(AccountPhoneChange)
-            .values(account_id=account.id, created_at=now, **values)
+            .values(account_id=account.id, role=account.role, created_at=now, **values)
             .on_conflict_do_update(
                 index_elements=[AccountPhoneChange.account_id], set_=values
             )
         )
     except IntegrityError:
-        # Another account is already waiting for this number: the database's
-        # own rule (uq_account_phone_change_new_phone) is the check.
+        # Another account of this role is already waiting for this number: the
+        # database's own rule (uq_account_phone_change_new_phone) is the check.
         db.rollback()
         raise PhoneInUse() from None
     details: dict[str, object] = {"takes_effect_at": takes_effect_at.isoformat()}
@@ -319,7 +390,7 @@ def _claim(
         details=details,
     )
     db.commit()
-    return get_for_account(db, account)
+    return get_for_account(db, account, now)
 
 
 def cancel(db: Session, account: Account, now: datetime) -> None:
@@ -399,8 +470,8 @@ def make_change(db: Session, change_id: uuid.UUID, now: datetime) -> Outcome | N
     means a login with it lands wholly before or wholly after the move. Once
     due, a change can be neither cancelled nor replaced, so its numbers
     cannot change between the first read and the locks.
-    If the new number now has an account, the change is dropped and the
-    owner told ("dropped"). Otherwise the account takes the new number,
+    If the new number no longer has room for it (`_has_room`), the change is
+    dropped and the owner told ("dropped"). Otherwise the account takes the new number,
     every session ends and every push token is forgotten, and the owner is
     told when they next log in ("made"). The old number is let go.
     """
@@ -440,9 +511,8 @@ def make_change(db: Session, change_id: uuid.UUID, now: datetime) -> Outcome | N
     if not phone_changes.is_due(change, now):
         db.commit()
         return None
-    # Every account on the old number moves with it (D-126): a brand and a
-    # creator account of one person, so the number's next holder never
-    # reaches the side left behind.
+    # The number's other account moves too only when it is known to be the
+    # same person's (`_left_behind`).
     accounts = list(
         db.scalars(
             select(Account)
@@ -453,8 +523,20 @@ def make_change(db: Session, change_id: uuid.UUID, now: datetime) -> Outcome | N
         ).all()
     )
 
+    moving = next(account for account in accounts if account.id == change.account_id)
+    left = _left_behind(
+        db,
+        moving,
+        accounts,
+        change.requested_at,
+        by_code=_by_code(db, moving, change),
+    )
+    # The asking account comes first: it moves alone if only it has room.
+    going = [account for account in accounts if account.role != left]
+    if not _has_room(db, new_phone, going):
+        going = [moving]
     db.delete(change)
-    if db.scalar(select(exists().where(Account.phone == new_phone))):
+    if not _has_room(db, new_phone, going):
         notifications.record(
             db,
             account_id=change.account_id,
@@ -465,9 +547,15 @@ def make_change(db: Session, change_id: uuid.UUID, now: datetime) -> Outcome | N
         logger.warning("phone_change.dropped change_id=%s", change_id)
         return "dropped"
 
-    for account in accounts:
+    # One left behind keeps its number, its sign-ins and its question.
+    for account in going:
         account.phone = new_phone
         account.updated_at = now
+        # The code to the new number was right when the change was asked for.
+        # It says so of the account that asked, never of the other side: a
+        # stranger holding this number can open that side themselves (AU1).
+        if account.id == change.account_id:
+            return_service.number_moved(db, account, change.requested_at, now)
         ended = login.logout_all_sessions(db, account.id, now)
         notifications.record(
             db,

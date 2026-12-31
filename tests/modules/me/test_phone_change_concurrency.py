@@ -109,9 +109,10 @@ def due_change(
     with SessionLocal() as session:
         session.execute(
             text(
-                "INSERT INTO account_phone_change (account_id, new_phone, "
-                "requested_at, takes_effect_at, without_current_number) "
-                "VALUES (:a, :p, :at, :due, :lost)"
+                "INSERT INTO account_phone_change (account_id, role, proved_by, "
+                "new_phone, requested_at, takes_effect_at, without_current_number) "
+                "SELECT id, role, CASE WHEN :lost THEN 'login' ELSE 'code' END, "
+                ":p, :at, :due, :lost FROM account WHERE id = :a"
             ),
             {
                 "a": account_id,

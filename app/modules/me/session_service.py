@@ -19,8 +19,8 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.core.pagination import Slice
+from app.modules.auth import return_service, sessions
 from app.modules.auth import service as login
-from app.modules.auth import sessions
 from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.auth.sessions import LiveSession
@@ -28,10 +28,19 @@ from app.modules.notifications import service as notifications
 
 
 def list_mine(
-    db: Session, account: Account, now: datetime, *, limit: int, cursor: str | None
+    db: Session,
+    account: Account,
+    now: datetime,
+    *,
+    limit: int,
+    cursor: str | None,
+    limited_by: uuid.UUID | None = None,
 ) -> Slice[LiveSession]:
-    """The account's live sessions, latest sign-in first. Raises InvalidCursor."""
-    return sessions.list_live(db, account.id, now, limit=limit, cursor=cursor)
+    """The account's live sessions, latest sign-in first, or only those the
+    same return limits when a limited session asks. Raises InvalidCursor."""
+    return sessions.list_live(
+        db, account.id, now, limit=limit, cursor=cursor, limited_by=limited_by
+    )
 
 
 def end_one(
@@ -41,8 +50,13 @@ def end_one(
     current_session_id: uuid.UUID | None,
     step_up_code: str | None,
     now: datetime,
+    *,
+    limited_by: uuid.UUID | None = None,
 ) -> None:
     """End one live session of the account. Commits.
+
+    A limited session (`limited_by`, AU1) reaches only those its return
+    limits: the owner's read as not found.
 
     This device's own session ends with no code, as a logout. Any other
     needs a code for exactly that session (`end_session`, item 82), and the
@@ -51,14 +65,14 @@ def end_one(
     what step_up_service.consume raises.
     """
     if session_id == current_session_id:
-        sessions.end_one(db, account.id, session_id, now)
+        sessions.end_one(db, account.id, session_id, now, limited_by=limited_by)
         db.commit()
         return
     # Not found before a code is asked for, so a stranger's guess at an id is
     # answered as any other route answers it (security.md section 2).
-    sessions.ensure_live(db, account.id, session_id, now)
+    sessions.ensure_live(db, account.id, session_id, now, limited_by=limited_by)
     step_ups.consume(db, account, "end_session", str(session_id), step_up_code, now)
-    ended = sessions.end_one(db, account.id, session_id, now)
+    ended = sessions.end_one(db, account.id, session_id, now, limited_by=limited_by)
     notifications.record(
         db,
         account_id=account.id,
@@ -74,15 +88,29 @@ def end_one(
 
 
 def log_out_everywhere(
-    db: Session, account: Account, step_up_code: str | None, now: datetime
+    db: Session,
+    account: Account,
+    step_up_code: str | None,
+    now: datetime,
+    *,
+    limited_by: uuid.UUID | None = None,
 ) -> int:
     """End every session of the account and stop its push. Commits.
+
+    From a limited session (AU1), only those its return limits: someone who
+    was given the owner's old number must not sign the owner out. The owner
+    is not told they were logged out, since they were not.
 
     Returns how many sessions were still active. Raises what
     step_up_service.consume raises.
     """
     step_ups.consume(db, account, "log_out_everywhere", "", step_up_code, now)
+    if limited_by is not None:
+        ended = sessions.end_limited(db, account.id, limited_by, now)
+        db.commit()
+        return ended
     ended = login.logout_all_sessions(db, account.id, now)
+    return_service.over_if_unused(db, account.id, now)
     notifications.record(
         db,
         account_id=account.id,

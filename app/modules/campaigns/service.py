@@ -30,6 +30,7 @@ from app.modules.auth import brand_access, sides
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
+from app.modules.auth.return_seal import began_since, is_sealed
 from app.modules.auth.suspension import brand_is_active, brand_is_unavailable
 from app.modules.campaigns import alert_service, applying
 from app.modules.campaigns import offer_service as offers
@@ -138,7 +139,10 @@ EDITABLE_WHILE_OPEN = frozenset(
 
 
 def get_visible_campaign(
-    db: Session, campaign_id: uuid.UUID, account: Account
+    db: Session,
+    campaign_id: uuid.UUID,
+    account: Account,
+    limited_since: datetime | None = None,
 ) -> Campaign:
     """A campaign this account may read: its brand's owner and team (D-148)
     see it in any status, everyone else only while it is open and not
@@ -149,6 +153,10 @@ def get_visible_campaign(
     which leaves discovery too (D-061); and across a block, either way, as
     discovery does (D-175, audit C10). ContentWithheld (451) for an open one
     withheld by a takedown, of it or of its brand.
+
+    A limited session (AU1) reads one begun before it as a stranger to its
+    brand, whoever's it is: an open one, which discovery lists too, and no
+    other. So the answer never says which are the owner's.
     """
     # Suspension and blocks are worked out in the campaign's own query, so
     # an open campaign, the common case, still costs no query for them.
@@ -170,9 +178,13 @@ def get_visible_campaign(
     hidden = campaign.status != "open" or not brand_active or not not_blocked
     # Only now asked whether the reader is of the brand: an open campaign,
     # the common case, costs no query for it.
-    if (hidden or withheld) and brand_access.role_in(
-        db, account, campaign.brand_id
-    ) is None:
+    if (hidden or withheld) and (
+        is_sealed(campaign.created_at, limited_since)
+        or brand_access.role_in(
+            db, account, campaign.brand_id, own_only=limited_since is not None
+        )
+        is None
+    ):
         if hidden:
             raise CampaignNotFound()
         raise ContentWithheld()
@@ -379,10 +391,13 @@ def list_brand_campaigns(
     limit: int,
     cursor: str | None = None,
     status: str | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[Campaign]:
     """A brand's own campaigns, in every status; never a direct offer's hidden one."""
     query = select(Campaign).where(
-        Campaign.brand_id == brand.id, Campaign.campaign_type != DIRECT_CAMPAIGN_TYPE
+        Campaign.brand_id == brand.id,
+        Campaign.campaign_type != DIRECT_CAMPAIGN_TYPE,
+        began_since(Campaign.created_at, limited_since),
     )
     if status is not None:
         query = query.where(Campaign.status == status)
@@ -774,12 +789,18 @@ def list_creator_applications(
     limit: int,
     cursor: str | None = None,
     status: str | None = None,
+    limited_since: datetime | None = None,
 ) -> Slice[Application]:
     """A creator's own applications, across every campaign; never a direct
-    offer's (D-189), which is a deal, not an application they made."""
+    offer's (D-189), which is a deal, not an application they made. For a
+    limited session (AU1), only to campaigns begun since."""
     query = select(Application).where(
         Application.creator_id == creator.id, Application.origin != DIRECT_ORIGIN
     )
+    if limited_since is not None:
+        query = query.join(Campaign, Campaign.id == Application.campaign_id).where(
+            began_since(Campaign.created_at, limited_since)
+        )
     if status is not None:
         query = query.where(Application.status == status)
     return _paginate_applications(db, query, limit, cursor)

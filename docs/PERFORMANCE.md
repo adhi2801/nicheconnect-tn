@@ -998,3 +998,34 @@ One brand with 41 paid deals, each with its payment confirmed, undone, said to b
 The founders' numbers took 284.5 ms at p50 and 321.2 at p95, over the budget, until each payment's mark was worked out once instead of inside each count, and its SQL built once instead of on every request. Part of that was this laptop: a query of 12,000 characters or more waits about 50 ms on the way to Postgres in Docker, whatever it asks (`select 1` padded to that length, 15 runs each), and one of 8,000 does not.
 
 Not measured: a brand with thousands of deals, and a report on a campaign with many.
+
+## A sign-in that may be a stranger's (AU1, 30 December 2026)
+
+With 20,000 other accounts, 100,000 sessions and 10,000 returns open. Timed in-process through the test client on a laptop with other work running, 40 requests each, every one a new account; the script was scratch, not kept. The figures are the slower of two runs. A run before them, on a busier machine, put the passkey list's p95 at 388.6 ms, over its budget, with the same p50.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /auth/otp/verify`, opening a return | 52.5 | 119.3 | 500 |
+| `GET /auth/me`, limited | 23.1 | 113.2 | 300 |
+| `POST /auth/refresh`, limited | 38.2 | 101.7 | 500 |
+| `GET /me/passkeys` | 24.4 | 198.3 | 300 |
+| `GET /me/sessions` | 29.9 | 126.1 | 300 |
+| `POST /me/returns/lock` | 38.4 | 213.5 | 500 |
+| `DELETE /me/returns/lock` | 31.9 | 119.9 | 500 |
+| `POST /me/returns/vouch/{session_id}` | 47.7 | 95.9 | 500 |
+
+Recovery codes, measured the same way on 31 December 2026, 50 new accounts, otherwise empty database:
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `GET /me/recovery-codes` | 35.8 | 86.9 | 300 |
+| `POST /me/recovery-codes` | 74.0 | 236.3 | 500 |
+| `POST /me/returns/confirm/code` | 83.0 | 208.6 | 500 |
+
+A number that holds two accounts, the other away for 40 days with 20 sign-ins behind it, 59 runs beside the same 20,000 accounts and 100,000 sessions, 31 December 2026, other work running:
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `GET /me/phone-change` | 40.8 | 61.8 | 300 |
+
+Not measured: confirming by the website's domain, whose time is the DNS answer's, and the job that tells a team.

@@ -136,3 +136,11 @@ class PayDetailsRead(BaseModel):
             "usually starts."
         )
     )
+    counterparty_sign_in_unconfirmed: bool = Field(
+        description=(
+            "True while the creator's account is signed in somewhere we have not "
+            "confirmed is its owner, as on the deal itself. The UPI ID here is "
+            "the one already in effect, which such a sign-in cannot change: pay "
+            "only to it, never to details sent another way"
+        )
+    )

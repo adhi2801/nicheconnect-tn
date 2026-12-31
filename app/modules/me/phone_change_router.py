@@ -46,6 +46,7 @@ def _read(state: service.PhoneChangeState) -> PhoneChangeRead:
             if state.waiting is not None
             else None
         ),
+        stays_behind=state.stays_behind,
     )
 
 
@@ -57,15 +58,20 @@ def _read(state: service.PhoneChangeState) -> PhoneChangeRead:
         "The number you log in with, and under `waiting` a new number you "
         "asked to move to, with when it takes over; null when there is none. "
         "Show a waiting change at the top of every screen, with a one-tap "
-        "cancel: if it was not you, someone may have your number."
+        "cancel: if it was not you, someone may have your number. Read this "
+        "before offering a move: `stays_behind` names your other account on "
+        "the number when it would not move too."
     ),
     responses=_COMMON,
 )
 @rate_limit(READ_LIMIT)
 def read_my_phone_change(
-    request: Request, account: CurrentAccount, db: Session = Depends(get_db)
+    request: Request,
+    account: CurrentAccount,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
 ) -> PhoneChangeRead:
-    return _read(service.get_for_account(db, account))
+    return _read(service.get_for_account(db, account, now))
 
 
 @router.post(
@@ -84,8 +90,10 @@ def read_my_phone_change(
         "until then you log in with your current number, are told in the "
         "app, and can cancel with no code. Then every session ends, and you "
         "log in with the new number; the old one no longer reaches this "
-        "account. If the number also holds your other account (a brand and "
-        "a creator, D-126), both move together and both are logged out. "
+        "account. If the number also holds another account (a brand and "
+        "a creator, D-126), `stays_behind` names it when it keeps the old "
+        "number and its logins; otherwise it moves too and is logged out "
+        "(D-258). The new number may already hold your other side. "
         "Asking again replaces a change still waiting and starts its "
         "72 hours again. Brands and creators only: an admin's number is "
         "changed by the founders. Limits: 5 per 10 minutes and 10 a day, "
@@ -107,12 +115,11 @@ def read_my_phone_change(
         ),
         409: problem_doc(
             "`phone_unchanged`: it is already your number; `phone_in_use`: the "
-            "new number is on an account, or waiting to move onto one; "
+            "new number has an account of your role, a suspended one or an "
+            "admin's, or one of your role is waiting to move onto it; "
             "`phone_change_taking_effect`: the change waiting is past its 72 "
-            "hours and being made; `phone_change_on_other_side`: your other "
-            "account on this number is already moving it (D-126: a change "
-            "moves both); `deletion_waiting`: an account on the number is "
-            "waiting to be deleted"
+            "hours and being made; `deletion_waiting`: this account is waiting "
+            "to be deleted"
         ),
         422: problem_doc("The new number or its code is not valid"),
         429: problem_doc(
@@ -160,7 +167,8 @@ def change_my_phone(
         "asked for at `POST /api/v1/auth/otp/request`, as `new_phone_code`. "
         "**The new number takes over 7 days later**, and **any login with "
         "your current number before then cancels it**, since that number was "
-        "not lost after all; you are told either way. Asking again replaces a "
+        "not lost after all. If a passkey proved it, only a login to this "
+        "account that is not limited does. You are told either way. Asking again replaces a "
         "change still waiting. Brands and creators only. There is no other "
         "way: we never move a number on someone's word, so a lost number "
         "with no login this old cannot be recovered. Limits as for a change "
@@ -175,7 +183,7 @@ def change_my_phone(
         ),
         409: problem_doc(
             "`phone_unchanged`, `phone_in_use`, `phone_change_taking_effect`, "
-            "`phone_change_on_other_side` or `deletion_waiting`, as for a change "
+            "or `deletion_waiting`, as for a change "
             "with both numbers"
         ),
         422: problem_doc("The new number or its code is not valid"),

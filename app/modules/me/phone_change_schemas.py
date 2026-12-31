@@ -1,6 +1,7 @@
 """Request and response shapes for changing the phone number (item 80, D-108)."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,7 +40,8 @@ class PhoneChangeWaitingRead(BaseModel):
         description=(
             "Asked for without a code from your current number, which you said "
             "is lost: it waits 7 days, and any login with your current number "
-            "before then cancels it."
+            "before then cancels it. If a passkey proved it, only a login to "
+            "this account that is not limited does."
         )
     )
 
@@ -51,3 +53,13 @@ class PhoneChangeRead(BaseModel):
         description="The number you log in with now", examples=["+919876543210"]
     )
     waiting: PhoneChangeWaitingRead | None
+    stays_behind: Literal["brand", "creator"] | None = Field(
+        description=(
+            "The other account on this number, when it would keep the old "
+            "number. It moves too only if a code proves the current number and "
+            "it was signed in to by code, and trusted, in the last 30 days. Say "
+            "so before the move is asked for and while it waits: 'Your brand "
+            "account will stay on your old number. You can move it to the same "
+            "new number separately.' Null when both move, or there is no other."
+        )
+    )

@@ -254,6 +254,23 @@ class LoginTokens(BaseModel):
             "same number. Good for 90 days (D-227). Null in every other answer"
         ),
     )
+    account_pass: str | None = Field(
+        default=None,
+        description=(
+            "Given by a sign-in that is not limited: keep it in the device's "
+            "secure storage and send it as the `Account-Device` header at "
+            "`/auth/otp/verify`, so signing in to this account again after a "
+            "long gap is not limited. Good for 90 days. Null in every other answer"
+        ),
+    )
+    limited: bool = Field(
+        default=False,
+        description=(
+            "True when the number may have changed hands since this account last "
+            "signed in with a code. Until it is confirmed, most routes answer "
+            "403 `continuity_required`"
+        ),
+    )
 
 
 # A refresh token is secrets.token_urlsafe(32), i.e. 43 URL-safe characters.
@@ -290,19 +307,48 @@ class LogoutIn(BaseModel):
     ] = None
 
 
+class LimitedRead(BaseModel):
+    """Why this sign-in is limited, and until when. Nothing about the owner."""
+
+    since: datetime = Field(description="When the first limited sign-in was made")
+    some_opens_at: datetime | None = Field(
+        description=(
+            "When waiting alone opens the routes that are only held, unless the "
+            "account's owner is signed in elsewhere or locks it. Null when "
+            "waiting opens nothing: only proof does"
+        )
+    )
+    vouch_number: str = Field(
+        description=(
+            "Two digits to show here, and only here. Typed on a device that was "
+            "signed in before, they say this sign-in is yours"
+        ),
+        examples=["47"],
+    )
+
+
 class AccountRead(BaseModel):
     """The signed-in account, returned to its owner only."""
 
     id: uuid.UUID
     role: Role
     phone: IndianMobile
-    created_at: datetime
+    created_at: datetime | None = Field(
+        description="When the account was made. Null while this sign-in is limited"
+    )
+    limited: LimitedRead | None = Field(
+        default=None,
+        description=(
+            "Set while this sign-in is limited, because the number may have "
+            "changed hands. Null for every other sign-in"
+        ),
+    )
     other_side: Literal["brand", "creator"] | None = Field(
         description=(
             "The other account on this number, if you have one (D-126): sign "
             "in as it with a code for this number and that role. Null when "
             "you have none; a brand or creator may start one by signing in as "
-            "it. Added on 25 October 2026"
+            "it. Always null while this sign-in is limited. Added on 25 October 2026"
         )
     )
 

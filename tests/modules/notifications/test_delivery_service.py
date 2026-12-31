@@ -877,6 +877,8 @@ def test_a_login_kept_to_cancel_a_change_is_still_told(world, db, change, case, 
     else:
         db.add(
             AccountPhoneChange(
+                role=account.role,
+                proved_by="login",
                 account_id=account.id,
                 new_phone=unique_test_phone(),
                 requested_at=asked_at,
@@ -898,6 +900,8 @@ def test_a_phone_change_the_number_made_void_keeps_no_login_told(world, db):
     world.now = NOON + timedelta(days=29)
     db.add(
         AccountPhoneChange(
+            role=db.get_one(Account, world.account_id).role,
+            proved_by="login",
             account_id=world.account_id,
             new_phone=unique_test_phone(),
             requested_at=asked_at,

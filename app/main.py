@@ -35,6 +35,7 @@ from app.modules.auth.dependencies import idempotency_identity
 from app.modules.auth.device_router import router as devices_router
 from app.modules.auth.passkey_router import router as passkey_login_router
 from app.modules.auth.push_router import router as alert_browsers_router
+from app.modules.auth.return_lock_router import router as return_lock_router
 from app.modules.auth.router import router as auth_router
 from app.modules.campaigns.alert_router import router as campaign_alerts_router
 from app.modules.campaigns.application_router import router as applications_router
@@ -48,6 +49,7 @@ from app.modules.deal_memo import direct_offer_notices
 from app.modules.deal_memo.calendar_router import router as deal_calendar_router
 from app.modules.deal_memo.check_router import router as deal_check_router
 from app.modules.deal_memo.content_library_router import router as content_library_router
+from app.modules.deal_memo.deal_card_router import router as deal_cards_router
 from app.modules.deal_memo.delivery_router import router as delivery_router
 from app.modules.deal_memo.direct_offer_router import (
     link_login_router as direct_offer_login_router,
@@ -87,10 +89,13 @@ from app.modules.me.handover_router import router as handover_router
 from app.modules.me.passkey_reset_router import router as passkey_reset_router
 from app.modules.me.passkey_router import router as passkey_router
 from app.modules.me.phone_change_router import router as phone_change_router
+from app.modules.me.recovery_code_router import router as recovery_code_router
+from app.modules.me.return_domain_router import router as return_domain_router
 from app.modules.me.session_list_router import router as session_list_router
 from app.modules.me.session_router import router as session_router
 from app.modules.me.step_up_router import router as step_up_router
 from app.modules.me.team_router import router as team_router
+from app.modules.me.vouch_router import router as vouch_router
 from app.modules.notifications.preference_router import (
     router as notification_preferences_router,
 )
@@ -198,6 +203,10 @@ app.include_router(features_router)
 app.include_router(auth_router)
 app.include_router(session_router)
 app.include_router(session_list_router)
+app.include_router(vouch_router)
+app.include_router(recovery_code_router)
+app.include_router(return_lock_router)
+app.include_router(return_domain_router)
 app.include_router(agent_token_router)
 app.include_router(team_router)
 app.include_router(handover_router)
@@ -259,6 +268,7 @@ app.include_router(alert_browsers_router)
 app.include_router(alerts_router)
 app.include_router(notification_preferences_router)
 app.include_router(deal_memos_router)
+app.include_router(deal_cards_router)
 app.include_router(deal_record_router)
 app.include_router(deal_calendar_router)
 app.include_router(deal_check_router)

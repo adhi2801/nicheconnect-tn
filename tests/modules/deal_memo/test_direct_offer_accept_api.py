@@ -6,6 +6,7 @@ creator's proposal and sealed with the brand's acceptance; every refusal
 after the code leaves the code unused and nothing made.
 """
 
+import uuid
 from collections.abc import Iterator
 from datetime import timedelta
 
@@ -13,6 +14,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.main import app
+from app.modules.auth import account_pass
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.attribution import AccountAttribution
 from app.modules.auth.models.brand import Brand
@@ -38,7 +40,7 @@ from tests.direct_offers import (
     sent,
     switch_on,
 )
-from tests.factories import fake_phone
+from tests.factories import create_account, fake_phone
 
 
 @pytest.fixture
@@ -365,21 +367,27 @@ def test_a_suspended_side_on_the_number_takes_no_brand(client, db, clock, on, se
     assert code_unused(db, phone)
 
 
+@pytest.mark.parametrize("held", [False, True])
 def test_a_number_an_account_waits_to_move_onto_takes_no_brand(
-    client, db, clock, on, sender
+    client, db, clock, on, sender, held
 ):
     """Else the moving account would land on a number a brand was just made
-    on, as login refuses (D-108)."""
+    on, as login refuses (D-108). A creator already there changes nothing: the
+    brand moving in may join them (D-258)."""
     from app.modules.auth.models.account_phone_change import (
         PHONE_CHANGE_WAIT,
         AccountPhoneChange,
     )
 
     phone = fake_phone()
+    if held:
+        create_account(db, "creator", phone=phone)
     offer = sent(client, creator_user(db, clock), phone)
     mover = brand_user(db, clock)
     db.add(
         AccountPhoneChange(
+            role="brand",
+            proved_by="code",
             account_id=mover.account_id,
             new_phone=phone,
             requested_at=clock.now,
@@ -392,7 +400,7 @@ def test_a_number_an_account_waits_to_move_onto_takes_no_brand(
 
     assert response.status_code == 409
     assert response.json()["code"] == "phone_change_waiting"
-    assert accounts_on(db, phone) == []
+    assert accounts_on(db, phone) == ["creator"] * held
     assert offer_row(db, offer["id"]).status == "sent"
     assert code_unused(db, phone)
 
@@ -590,6 +598,9 @@ def test_the_brand_signs_in_with_its_tokens(client, db, clock, on, sender):
 
     assert me.status_code == 200 and me.json()["role"] == "brand"
     assert refreshed.status_code == 200
+    # And is known again after a long gap, as after any login (AU1).
+    account_id = uuid.UUID(body["account"]["id"])
+    assert account_pass.holds(account_id, body["account_pass"], clock.now)
 
 
 def user_of(body: dict, clock) -> User:

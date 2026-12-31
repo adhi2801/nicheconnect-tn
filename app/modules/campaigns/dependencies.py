@@ -15,9 +15,10 @@ from app.modules.auth.brand_dependencies import (
     acts_for_brand_of,
     find_brand_access,
 )
-from app.modules.auth.dependencies import CurrentAccount, CurrentCreator
+from app.modules.auth.dependencies import CurrentAccount, CurrentCreator, LimitedSince
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
+from app.modules.auth.return_seal import began_since
 from app.modules.campaigns.exceptions import (
     ApplicationNotFound,
     BrandProfileRequired,
@@ -85,6 +86,7 @@ ActingBrand = Annotated[Brand | None, Depends(get_acting_brand)]
 def get_owned_campaign(
     campaign_id: Annotated[uuid.UUID, Path(description="The campaign's id")],
     brand: CurrentBrandProfile,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
 ) -> Campaign:
     """A campaign owned by the signed-in brand.
@@ -92,12 +94,14 @@ def get_owned_campaign(
     Another brand's campaign gives 404, never 403: saying "forbidden" would
     confirm that the campaign exists (security.md section 2). So does the
     hidden campaign of a direct offer (D-189): no campaign route reaches it.
+    So does one a limited session may not see (AU1), read or write.
     """
     campaign = db.scalars(
         select(Campaign).where(
             Campaign.id == campaign_id,
             Campaign.brand_id == brand.id,
             Campaign.campaign_type != DIRECT_CAMPAIGN_TYPE,
+            began_since(Campaign.created_at, limited_since),
         )
     ).first()
     if campaign is None:
@@ -122,6 +126,7 @@ def get_visible_application(
     request: Request,
     application_id: Annotated[uuid.UUID, Path(description="The application's id")],
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
 ) -> Application:
     """An application the signed-in account is a party to.
@@ -129,13 +134,22 @@ def get_visible_application(
     The creator who sent it, and on the brand side the owner or any live
     member of the campaign's brand (D-148), in a role that must allow this
     route's act. Anyone else gets 404, never 403, so its existence stays
-    private.
+    private; so does a limited session (AU1) for a campaign begun before it.
     """
-    application = db.get(Application, application_id)
-    # A direct offer's application (D-189) is no application route's: its
-    # deal is reached through the deal's own routes.
-    if application is None or application.origin == DIRECT_ORIGIN:
+    found = db.execute(
+        select(Application, Campaign.brand_id)
+        .join(Campaign, Campaign.id == Application.campaign_id)
+        .where(
+            Application.id == application_id,
+            # A direct offer's application (D-189) is no application route's:
+            # its deal is reached through the deal's own routes.
+            Application.origin != DIRECT_ORIGIN,
+            began_since(Campaign.created_at, limited_since),
+        )
+    ).first()
+    if found is None:
         raise ApplicationNotFound()
+    application, brand_id = found
 
     if account.role == "creator":
         creator = db.scalars(
@@ -143,12 +157,8 @@ def get_visible_application(
         ).first()
         if creator is not None and application.creator_id == creator.id:
             return application
-    elif account.role == "brand":
-        brand_id = db.scalar(
-            select(Campaign.brand_id).where(Campaign.id == application.campaign_id)
-        )
-        if acts_for_brand_of(db, request, account, brand_id):
-            return application
+    elif account.role == "brand" and acts_for_brand_of(db, request, account, brand_id):
+        return application
     raise ApplicationNotFound()
 
 
@@ -158,6 +168,7 @@ VisibleApplication = Annotated[Application, Depends(get_visible_application)]
 def get_owned_application(
     application_id: Annotated[uuid.UUID, Path(description="The application's id")],
     brand: CurrentBrandProfile,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
 ) -> Application:
     """An application to one of the signed-in brand's campaigns (else 404)."""
@@ -168,6 +179,7 @@ def get_owned_application(
             Application.id == application_id,
             Campaign.brand_id == brand.id,
             Application.origin != DIRECT_ORIGIN,
+            began_since(Campaign.created_at, limited_since),
         )
     ).first()
     if application is None:
@@ -181,14 +193,18 @@ BrandApplication = Annotated[Application, Depends(get_owned_application)]
 def get_own_application(
     application_id: Annotated[uuid.UUID, Path(description="The application's id")],
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     db: Annotated[Session, Depends(get_db)],
 ) -> Application:
     """An application the signed-in creator sent (else 404)."""
     application = db.scalars(
-        select(Application).where(
+        select(Application)
+        .join(Campaign, Campaign.id == Application.campaign_id)
+        .where(
             Application.id == application_id,
             Application.creator_id == creator.id,
             Application.origin != DIRECT_ORIGIN,
+            began_since(Campaign.created_at, limited_since),
         )
     ).first()
     if application is None:
