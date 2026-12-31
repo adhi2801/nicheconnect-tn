@@ -10,7 +10,7 @@ Target windows come from `docs/PLAN_TO_WIN.md` section 5 (D-232). They are targe
 
 1. **Read `main`'s CI first.** A red `main` is fixed before anything else (CLAUDE.md section 6).
 2. **Two jobs at a time.** The step below names them: job 1 is the most urgent, job 2 is the longest lead time.
-3. **Also, per CLAUDE.md section 0b:** one capability audit moved (C16 next; C14 was done on 7 December 2026, D-217), with every document it touches raised and marked in `docs/DOCS_STATUS.md`; and one build outside the product (item 148, built and under review).
+3. **Also, per CLAUDE.md section 0b:** one capability audit moved (C16 next; C14 was done on 7 December 2026, D-217), with every document it touches raised and marked in `docs/DOCS_STATUS.md`; and one build outside the product (item 148 done on 31 December 2026, D-262).
 4. **Everything to the standard before it lands:** the eight steps of CLAUDE.md section 6, the independent review, the checks of section 0a for anything in `frontend/`. No work-in-progress commits.
 5. **Report the numbers** and say which step we are on.
 

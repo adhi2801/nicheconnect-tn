@@ -3512,3 +3512,17 @@ Newest entries at the bottom.
   6. **Erode Harish's yes** to the lines this changes in `docs/standards/trust-and-safety.md` and `docs/standards/database.md`, which belong to both founders: given on 31 December 2026, relayed by Adhi ("yes").
   7. **What it does not fix.** It cannot tell a slip from a better guess: only the receiver's own bank shows that, so a correction is never proof of payment.
 - Proven by: `tests/modules/payment_status/test_correct_reference_api.py` and `test_payment_concurrency.py`, with every rule broken on purpose and seen caught; speed in `docs/PERFORMANCE.md`.
+
+## D-262: Every postmortem is held to the template by a test
+- Date: 2026-12-31 (option A approved on 7 December 2026)
+- Approved by: Adhi. Erode Harish's yes to the lines it changes in `CLAUDE.md` and `docs/standards/backend.md`: given on 31 December 2026, relayed by Adhi ("yes")
+- Context: item 148. D-185 set the template, the other founder's review and the 4 and 8 weeks, and nothing checked any of them.
+- Options considered: A) a test that reads the template's own headings and checks each postmortem, with a sample broken once for each rule; B) a checklist read by hand; C) wait for the first incident.
+- Chosen: A.
+- Reason: B is the kind of promise that slips after a bad week, and C finds the test's own faults on the day it is needed.
+- Consequences / follow-ups:
+  1. **What it holds:** the template's headings, in order, each with an answer that is not the template's own guidance; its header lines once each, filled in; an incident with a beginning and an end; written and reviewed by two different founders; each action with an item that exists, an owner and a date, within 4 weeks of the review for a cause and 8 for any other. Work hidden in other sections under other words is for the review to see.
+  2. **Personal data:** phone numbers, emails, UPI IDs, bank details and account ids, by the product's own patterns (`app/core/text_flags.py`) and a few more. It cannot recognise a user's name or a social handle: the review must. Any long id looks like an account id, so a report leaves them out.
+  3. A report in `docs/reports/` (`.md`, `.markdown` or `.txt`) is a postmortem by its file name (one that starts with the word, or with the date and then the word), its title or four of the template's headings. One kept anywhere else, or that shares none of these, is not found.
+  4. **A draft is held to all but the review,** where it says "not yet", and nothing stops one staying a draft for ever. A limit in days would be a new rule for both founders.
+  5. No postmortem exists yet, since nothing is deployed, so only the sample has been read. Nothing checks that one was written within 5 working days, or at all: no list of incidents exists to compare with.

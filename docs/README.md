@@ -95,7 +95,7 @@ Dated reports, the decision log and the papers in `decided/` are records: they k
 |---|---|
 | `api/openapi.json` | The API contract the frontend builds against; tests fail if the app differs |
 | `INCIDENT_RESPONSE.md` | **What to do when something goes wrong**: who acts and who is on call, rotating each secret, taking the API down, telling people, postmortems, game days |
-| `POSTMORTEM_TEMPLATE.md` | The one blameless template every postmortem is written on, and its rules: when one is due, who reviews it, the 4- and 8-week deadlines for its actions (D-185) |
+| `POSTMORTEM_TEMPLATE.md` | The one blameless template every postmortem is written on, and its rules: when one is due, who reviews it, the 4- and 8-week deadlines for its actions (D-185); `tests/test_postmortems.py` holds every one to it (D-262) |
 | `../infra/README.md` | How the AWS setup is created and run |
 | `../README.md` | What Colyv is, for a reader outside the team, and how to run it |
 | `../SECURITY.md` | How a researcher reports a vulnerability, and what we promise them |

@@ -99,7 +99,7 @@ A **postmortem** (D-185) is due for each of Google's five triggers (user-visible
 - **closed only when reviewed** by the founder who did not write it;
 - **every action is an item with a date**: a fix for a cause within **4 weeks**, any other action within **8**; every fix comes with a test that fails without it (`docs/standards/testing.md` section 2).
 
-A test over `docs/reports/` that fails on a missing heading, or an action with no item or date, is owed (`docs/BACKEND_COMPLETE.md` item 148).
+`tests/test_postmortems.py` holds every postmortem in `docs/reports/` to the template, the other founder's review and the dates of its actions (item 148, D-262); nothing checks the five working days. Whether a cause is the real one, whether a person is blamed in kinder words, and whether a user is named are for the review.
 
 ## 6a. What this plan does not know
 
