@@ -50,11 +50,13 @@
     "creator": {
       "awaiting": "Waiting for you to confirm",
       "notReceived": "{amount} you say hasn't arrived",
+      "receivedLess": "{amount} you say came to less",
       "toPay": "Not yet marked as paid"
     },
     "brand": {
       "awaiting": "Waiting for creators to confirm",
       "notReceived": "{amount} creators say hasn't arrived",
+      "receivedLess": "{amount} creators say came to less",
       "toPay": "To mark as paid"
     }
   },
@@ -78,6 +80,7 @@
     "legendConfirmed": "Confirmed",
     "legendWaiting": "Waiting to confirm",
     "legendNotReceived": "Said not to have arrived",
+    "legendReceivedLess": "Said to have come to less",
     "legendNotMarked": "Not yet marked as paid",
     "empty": "No payments yet",
     "emptyHint": {

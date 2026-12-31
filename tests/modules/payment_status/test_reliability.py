@@ -12,6 +12,7 @@ import pytest
 
 from app.modules.payment_status import reliability
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.paid_dates import sent_in_full_on
 from app.modules.payment_status.service import unpaid_date_for
 
 BRAND = uuid.uuid4()
@@ -70,8 +71,8 @@ def build(payments, today=TODAY):
 def test_a_paid_date_is_never_invented_for_an_unpaid_record():
     # Speed and on-time figures read the paid date. Asking for one on a
     # record nobody marked paid is a bug in the caller, and must say so.
-    with pytest.raises(ValueError, match="marked as paid"):
-        reliability._paid_on(never_paid())
+    with pytest.raises(ValueError, match="marked as sent"):
+        sent_in_full_on(never_paid())
 
 
 def test_a_brand_with_no_deals_has_nothing_to_report():
@@ -425,3 +426,155 @@ def test_a_payment_not_yet_settled_does_not_count_a_creator():
         ).distinct_creators
         == 0
     )
+
+
+# --- less than agreed arrived (D-257) -------------------------------------------
+
+
+def less_on(day: int, answer: str | None = None, answered: int = 19) -> PaymentStatus:
+    """Marked sent that day; the creator says less came, on the 18th."""
+    said = {"brand_answer": answer} if answer else {}
+    if answer:
+        said["brand_answered_at"] = datetime(2026, 9, answered, 9, 0, tzinfo=UTC)
+    return paid_on(
+        day,
+        received_less_paise=100,
+        received_less_at=datetime(2026, 9, 18, 9, 0, tzinfo=UTC),
+        **said,
+    )
+
+
+def build_with(payments, creators, unknown=(), denied=()):
+    """The record, each payment with a creator named by a letter."""
+    names = {letter: uuid.uuid4() for letter in set(creators)}
+    for payment in payments:
+        payment.id = uuid.uuid4()
+    of = {p.id: names[c] for p, c in zip(payments, creators, strict=True)}
+    return reliability.build_record(
+        payments,
+        BRAND,
+        TODAY,
+        creator_of=of,
+        denied_until_late={p.id for p in denied},
+        day_unknown={p.id for p in unknown},
+    )
+
+
+GOOD = 3
+
+
+def three_good():
+    return [confirmed_on(5) for _ in range(GOOD)]
+
+
+@pytest.mark.parametrize("creators", ["a", "aa", "ab", "abc"])
+def test_less_came_is_always_shown_and_marks_nobody_however_many_say_it(creators):
+    short = [less_on(5) for _ in creators]
+
+    record = build_with([*three_good(), *short], "xyz" + creators)
+
+    assert record.paid_on_time_share == 1.0
+    assert record.deals_received_less == len(creators)
+    assert record.deals_paid == GOOD
+
+
+@pytest.mark.parametrize(("dated", "share"), [(1, None), (2, None), (3, 1.0)])
+def test_a_share_needs_three_deals_whose_day_we_can_state(dated, share):
+    """Paid deals of no known day fill the count, never the share (D-027)."""
+    plain = [confirmed_on(5) for _ in range(dated)]
+    unknown = [confirmed_on(5) for _ in range(3)]
+
+    everyone = [*plain, *unknown]
+    record = build_with(everyone, "abcdef"[: len(everyone)], unknown=unknown)
+
+    assert record.deals_completed == dated + 3
+    assert (record.paid_on_time_share, record.median_days_to_pay is None) == (
+        share,
+        share is None,
+    )
+
+
+def test_one_denied_before_it_came_to_less_still_counts():
+    short = less_on(5)
+
+    record = build_with([*three_good(), short], "xyza", denied=[short])
+
+    assert (record.paid_on_time_share, record.deals_paid) == (3 / 4, GOOD)
+
+
+def test_marked_late_and_said_less_is_late_whoever_says_it():
+    record = build_with([*three_good(), less_on(9)], "xyza")
+
+    assert record.paid_on_time_share == 3 / 4
+
+
+@pytest.mark.parametrize(("answered", "late"), [(8, 0), (9, 1)])
+def test_the_rest_sent_after_the_due_date_is_counted_apart_not_late(answered, late):
+    settled = confirmed_on(
+        5,
+        brand_answer="sent_rest",
+        brand_answered_at=datetime(2026, 9, answered, 9, 0, tzinfo=UTC),
+    )
+
+    payments = [*three_good(), settled]
+    for payment in payments:
+        payment.id = uuid.uuid4()
+    record = build(payments)
+
+    # No late mark until the accountant answers: a number of its own instead.
+    assert (record.paid_on_time_share, record.deals_rest_sent_late) == (1.0, late)
+    assert (record.deals_paid, record.deals_completed) == (4, 4)
+
+
+def test_the_rest_sent_late_never_clears_one_marked_late_or_denied():
+    answered = {
+        "brand_answer": "sent_rest",
+        "brand_answered_at": datetime(2026, 9, 12, 9, 0, tzinfo=UTC),
+    }
+    marked_late, denied = confirmed_on(9, **answered), confirmed_on(5, **answered)
+    payments = [*three_good(), marked_late, denied]
+    for payment in payments:
+        payment.id = uuid.uuid4()
+
+    record = reliability.build_record(
+        payments, BRAND, TODAY, denied_until_late={denied.id}
+    )
+
+    assert record.paid_on_time_share == 3 / 5
+
+
+def test_a_day_nobody_can_state_is_left_out_of_the_share_and_the_usual_days():
+    unknown = confirmed_on(1)
+    payments = [*three_good(), unknown]
+    for payment in payments:
+        payment.id = uuid.uuid4()
+
+    record = reliability.build_record(payments, BRAND, TODAY, day_unknown={unknown.id})
+
+    assert (record.deals_paid, record.deals_completed) == (4, 4)
+    assert record.paid_on_time_share == 1.0
+    assert record.median_days_to_pay == 4
+
+
+def test_a_day_nobody_can_state_never_clears_one_marked_late():
+    late = confirmed_on(9)
+    payments = [*three_good(), late]
+    for payment in payments:
+        payment.id = uuid.uuid4()
+
+    record = reliability.build_record(payments, BRAND, TODAY, day_unknown={late.id})
+
+    assert record.paid_on_time_share == 3 / 4
+
+
+def test_when_no_day_is_known_there_is_no_share_to_give():
+    payments = three_good()
+    for payment in payments:
+        payment.id = uuid.uuid4()
+
+    record = reliability.build_record(
+        payments, BRAND, TODAY, day_unknown={p.id for p in payments}
+    )
+
+    assert record.has_history
+    assert (record.paid_on_time_share, record.median_days_to_pay) == (None, None)

@@ -37,6 +37,10 @@ def may_answer(
     return None
 
 
-def revealed(other_side_answered: bool, window_ends_at: datetime, now: datetime) -> bool:
-    """Whether an answer may be seen: the other side answered too, or time ran out."""
-    return other_side_answered or now >= window_ends_at
+def revealed(
+    other_side_answered: bool, window_ends_at: datetime | None, now: datetime
+) -> bool:
+    """Whether an answer may be seen: the other side answered too, or time ran
+    out. None: the deal is not finished now, as its confirmation was taken back
+    (D-257), so no time runs."""
+    return other_side_answered or (window_ends_at is not None and now >= window_ends_at)

@@ -106,6 +106,10 @@
         "title": "Change your draft and send it again",
         "cta": "Resubmit draft"
       },
+      "payment_less_answered": {
+        "title": "The brand answered about your payment",
+        "cta": "Check your bank, then reply"
+      },
       "confirm_payment": {
         "title": "Confirm you received the payment",
         "cta": "Check payment"
@@ -147,6 +151,10 @@
       },
       "payment_not_received": {
         "title": "The creator says your payment has not arrived",
+        "cta": "Check payment"
+      },
+      "payment_received_less": {
+        "title": "The creator says less than you agreed has arrived",
         "cta": "Check payment"
       },
       "pay_creator": {
@@ -292,6 +300,7 @@
         "paid": "Marked paid",
         "unconfirmed": "Marked paid, not confirmed",
         "not_received": "Marked paid; creator says not received",
+        "received_less": "Marked paid; creator says less arrived",
         "confirmed": "Confirmed received"
       }
     },

@@ -80,5 +80,7 @@ test("each payment state says who did what, in the right colour", () => {
   assert.equal(pill("paid").tone, "warn");
   assert.equal(pill("unconfirmed").key, "deals.payments.state.unconfirmed");
   assert.deepEqual(pill("not_received"), { tone: "bad", key: "deals.payments.state.not_received", vars: {} });
+  // One person's word that some of it is missing: said, never coloured as a fault (D-257).
+  assert.deepEqual(pill("received_less"), { tone: "warn", key: "deals.payments.state.received_less", vars: {} });
   assert.equal(pill("confirmed").tone, "ok");
 });

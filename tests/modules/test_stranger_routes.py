@@ -140,6 +140,8 @@ REASON = "The payment was marked sent on 8 September but nothing has reached my 
 
 # A valid body for every route that takes one, so a refusal is never a 422.
 BODIES: dict[str, dict[str, Any]] = {
+    "ReceivedLessRequest": {"amount_paise": 100},
+    "AnswerLessRequest": {"answer": "paid_in_full", "received_less_paise": 100},
     "BriefDraftCreate": {
         "idea": "Our new millet laddu box for Pongal, from Madurai food creators."
     },

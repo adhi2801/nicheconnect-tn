@@ -34,22 +34,23 @@ from sqlalchemy import (
     and_,
     exists,
     func,
-    not_,
+    literal_column,
     select,
     type_coerce,
     union,
 )
 from sqlalchemy.orm import Session, aliased
 
-from app.core.clock import IST, india_date_sql
+from app.core.clock import IST
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import DIRECT_CAMPAIGN_TYPE, Application, Campaign
 from app.modules.deal_memo.models import DealMemo
 from app.modules.notifications.delivery_models import NotificationDelivery
 from app.modules.notifications.models import Notification
-from app.modules.payment_status.late_confirmation import confirmed_long_after_denial
+from app.modules.payment_status.late_confirmation import NO_DAY, mark_sql
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.paid_dates import sent_in_full_on_sql
 
 MIN_SAMPLE = 5
 FILL_WINDOW = timedelta(days=14)
@@ -249,19 +250,23 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
 
     deals, value, repeats = db.execute(_deals(start, end, city)).one()
 
+    # Each payment's mark worked out once: asking for it inside each count ran
+    # it again for every one. NO_DAY is left out of the share, as the brand's
+    # own record leaves it out (D-257).
+    mark, in_time = mark_sql(), sent_in_full_on_sql() <= PaymentStatus.due_on
     paid = db.execute(
         select(
+            mark.label("mark"),
             func.count(PaymentStatus.id),
-            func.count(PaymentStatus.id).filter(
-                india_date_sql(PaymentStatus.marked_paid_at) <= PaymentStatus.due_on,
-                not_(confirmed_long_after_denial()),
-            ),
+            func.count(PaymentStatus.id).filter(in_time),
         )
         .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)
         .join(Application, Application.id == DealMemo.application_id)
         .join(Campaign, Campaign.id == Application.campaign_id)
         .where(_in(PaymentStatus.confirmed_at, start, end), in_city)
-    ).one()
+        .group_by(literal_column("1"))
+    ).tuples()
+    by_mark = {name: (count, prompt) for name, count, prompt in paid}
 
     # Active: did something that moves a deal. A brand posted a campaign or
     # agreed a deal; a creator applied or agreed a deal.
@@ -299,7 +304,9 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
 
     alerts, alerts_opened = _urgent_alerts(db, start, end)
     sent, accepted, invited = applications
-    confirmed, on_time = paid
+    confirmed = sum(count for count, _ in by_mark.values())
+    on_time = by_mark.get("", (0, 0))[1]
+    no_known_day = by_mark.get(NO_DAY, (0, 0))[0]
     return PeriodNumbers(
         from_on=first,
         to_on=last,
@@ -324,7 +331,7 @@ def _period(db: Session, first: date, last: date, city: str | None) -> PeriodNum
         repeat_share=_share(repeats, deals),
         payments_confirmed=confirmed,
         paid_on_time=on_time,
-        paid_on_time_share=_share(on_time, confirmed),
+        paid_on_time_share=_share(on_time, confirmed - no_known_day),
         urgent_alerts_sent=alerts,
         urgent_alerts_opened_within_an_hour=alerts_opened,
         urgent_alerts_opened_share=_share(alerts_opened, alerts),

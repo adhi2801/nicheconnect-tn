@@ -36,10 +36,14 @@ from app.modules.disputes import service as disputes
 from app.modules.disputes.event_models import DisputeEvent
 from app.modules.disputes.exceptions import DisputeAlreadyClosed, DisputeAlreadyOpen
 from app.modules.disputes.models import Dispute
+from app.modules.notifications.models import Notification
+from app.modules.payment_status import received_less
 from app.modules.payment_status import service as payments
 from app.modules.payment_status.exceptions import (
+    NothingToAnswer,
     PaymentAlreadyConfirmed,
     PaymentAlreadyMarkedPaid,
+    PaymentNotConfirmed,
 )
 from app.modules.payment_status.models import PaymentStatus
 from tests.factories import build_brand, build_campaign, build_creator, create_account
@@ -313,6 +317,268 @@ def test_taking_it_back_on_two_phones_at_once_is_sealed_once(payment, slow_write
     with SessionLocal() as session:
         kinds = [e.kind for e in deal_record.entries_for(session, memo_id)]
     assert kinds.count("payment_not_received_withdrawn") == 1
+
+
+# --- less than agreed arrived (D-257) -------------------------------------------
+
+
+@pytest.fixture
+def sent(payment):
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        payments.mark_paid(session, row, method="upi", reference=RRN, now=NOW)
+        return payment, row.deal_memo_id
+
+
+def sealed_kinds(memo_id):
+    with SessionLocal() as session:
+        return [e.kind for e in deal_record.entries_for(session, memo_id)]
+
+
+def test_saying_less_on_two_phones_at_once_is_sealed_once(sent, slow_writes):
+    payment, memo_id = sent
+
+    results = run_at_once(
+        lambda s: received_less.say_received_less(
+            s, s.get(PaymentStatus, payment), amount_paise=100, now=NOW
+        ),
+        AT_ONCE,
+    )
+
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert sealed_kinds(memo_id).count("payment_received_less") == 1
+
+
+def test_a_confirmation_and_less_at_once_never_both_stand(sent, slow_writes):
+    payment, _ = sent
+
+    def less(s):
+        return received_less.say_received_less(
+            s, s.get(PaymentStatus, payment), amount_paise=100, now=NOW
+        )
+
+    def confirm(s):
+        return payments.confirm_received(s, s.get(PaymentStatus, payment), now=NOW)
+
+    results = run_staggered((0, confirm), (0, less), (0, less))
+
+    assert not [
+        r
+        for r in results
+        if isinstance(r, Exception) and not isinstance(r, PaymentAlreadyConfirmed)
+    ]
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        assert row.confirmed_at is not None
+        assert row.received_less_at is None
+
+
+@pytest.fixture
+def said_less(sent):
+    payment, memo_id = sent
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        received_less.say_received_less(session, row, amount_paise=100, now=NOW)
+    return payment, memo_id
+
+
+def take_back(payment):
+    return lambda s: received_less.take_back(s, s.get(PaymentStatus, payment), now=NOW)
+
+
+def test_taking_it_back_that_less_came_at_once_is_sealed_once(said_less, slow_writes):
+    payment, memo_id = said_less
+
+    results = run_at_once(take_back(payment), AT_ONCE)
+
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert sealed_kinds(memo_id).count("payment_received_less_withdrawn") == 1
+
+
+def test_an_answer_never_lands_on_a_claim_just_taken_back(said_less, slow_writes):
+    payment, _ = said_less
+
+    def answer(s):
+        return received_less.answer(
+            s,
+            s.get(PaymentStatus, payment),
+            brand_id=uuid.uuid4(),
+            said="paid_in_full",
+            about_paise=100,
+            method=None,
+            reference=None,
+            now=NOW,
+        )
+
+    results = run_staggered((0, take_back(payment)), (0.05, answer))
+
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        assert (row.received_less_at, row.brand_answer) == (None, None)
+    assert [type(r) for r in results if isinstance(r, Exception)] in (
+        [],
+        [NothingToAnswer],
+    )
+
+
+def test_only_one_of_four_answers_at_once_is_kept(sent, slow_writes):
+    payment, memo_id = sent
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        received_less.say_received_less(session, row, amount_paise=100, now=NOW)
+
+    def answer(s):
+        return received_less.answer(
+            s,
+            s.get(PaymentStatus, payment),
+            brand_id=uuid.uuid4(),
+            said="sent_rest",
+            about_paise=100,
+            method="upi",
+            reference=RRN,
+            now=NOW,
+        )
+
+    won, refused, unexpected = split(run_at_once(answer, AT_ONCE), NothingToAnswer)
+
+    assert (won, refused, unexpected) == (1, AT_ONCE - 1, [])
+    assert sealed_kinds(memo_id).count("payment_less_answered") == 1
+
+
+@pytest.fixture
+def second_brands(sent):
+    """A second brand's payment to the same creator, both said to be less, and
+    an admin to hear of it."""
+    first, _ = sent
+    with SessionLocal() as session:
+        creator_id = session.scalars(
+            select(Application.creator_id)
+            .join(DealMemo, DealMemo.application_id == Application.id)
+            .join(PaymentStatus, PaymentStatus.deal_memo_id == DealMemo.id)
+            .where(PaymentStatus.id == first)
+        ).one()
+        account = create_account(session, "brand", phone=unique_phone())
+        admin = create_account(session, "admin", phone=unique_phone())
+        brand = build_brand(
+            session, account_id=account.id, email=f"c-{uuid.uuid4().hex[:12]}@example.com"
+        )
+        session.add(brand)
+        session.flush()
+        campaign = build_campaign(session, status="open", brand_id=brand.id)
+        session.add(campaign)
+        session.flush()
+        application = Application(
+            campaign_id=campaign.id,
+            creator_id=creator_id,
+            pitch="A second brand's deal, for a concurrency test.",
+            status="accepted",
+            status_changed_at=NOW,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(application)
+        session.flush()
+        memo = DealMemo(
+            application_id=application.id,
+            deliverables="One reel, for a concurrency test.",
+            fee_amount_paise=800_000,
+            status="accepted",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(memo)
+        session.commit()
+        row = payments.create_for_memo(session, memo, approved_on=APPROVED_ON, now=NOW)
+        session.commit()
+        payments.mark_paid(session, row, method="upi", reference=RRN, now=NOW)
+        second = row.id
+        for each in (first, second):
+            received_less.say_received_less(
+                session, session.get(PaymentStatus, each), amount_paise=100, now=NOW
+            )
+        ids = memo.id, application.id, campaign.id, brand.id
+        accounts, admin_id = [account.id, admin.id], admin.id
+
+    try:
+        yield first, second, admin_id
+    finally:
+        with SessionLocal() as session:
+            remove_deal_records([ids[0]])
+            for model, id_ in (
+                (PaymentStatus, second),
+                (DealMemo, ids[0]),
+                (Application, ids[1]),
+                (Campaign, ids[2]),
+                (Brand, ids[3]),
+            ):
+                session.execute(delete(model).where(model.id == id_))
+            session.execute(delete(Account).where(Account.id.in_(accounts)))
+            session.commit()
+
+
+def test_two_brands_denying_one_creator_at_once_still_reach_the_founders(
+    second_brands, monkeypatch
+):
+    """Each would miss the other's answer, still uncommitted."""
+    first, second, admin_id = second_brands
+    look = received_less._tell_founders_of_a_pattern
+
+    def then_wait(*args):
+        look(*args)
+        time.sleep(0.5)  # the other is counting while this one is uncommitted
+
+    monkeypatch.setattr(received_less, "_tell_founders_of_a_pattern", then_wait)
+
+    def deny(payment_id):
+        def work(s):
+            brand_id = s.scalars(
+                select(Campaign.brand_id)
+                .join(Application, Application.campaign_id == Campaign.id)
+                .join(DealMemo, DealMemo.application_id == Application.id)
+                .join(PaymentStatus, PaymentStatus.deal_memo_id == DealMemo.id)
+                .where(PaymentStatus.id == payment_id)
+            ).one()
+            return received_less.answer(
+                s,
+                s.get(PaymentStatus, payment_id),
+                brand_id=brand_id,
+                said="paid_in_full",
+                about_paise=100,
+                method=None,
+                reference=None,
+                now=NOW,
+            )
+
+        return work
+
+    results = run_staggered((0, deny(first)), (0, deny(second)))
+
+    assert not [r for r in results if isinstance(r, Exception)]
+    with SessionLocal() as session:
+        kinds = session.scalars(
+            select(Notification.notification_type).where(
+                Notification.account_id == admin_id
+            )
+        ).all()
+    assert kinds == ["payment_claims_disputed"]
+
+
+def test_a_confirmation_is_taken_back_once_however_many_ask(sent, slow_writes):
+    payment, memo_id = sent
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        payments.confirm_received(session, row, now=NOW)
+
+    results = run_at_once(
+        lambda s: received_less.take_back_confirmation(
+            s, s.get(PaymentStatus, payment), now=NOW
+        ),
+        AT_ONCE,
+    )
+
+    won, refused, unexpected = split(results, PaymentNotConfirmed)
+    assert (won, refused, unexpected) == (1, AT_ONCE - 1, [])
+    assert sealed_kinds(memo_id).count("payment_confirmation_withdrawn") == 1
 
 
 # --- raising a dispute ----------------------------------------------------
@@ -712,3 +978,52 @@ def test_a_batch_and_a_dispute_entry_on_one_deal_both_land_in_one_chain(
     kinds = [e.kind for e in entries]
     assert kinds.count("payment_marked_paid") == 1
     assert kinds.count("dispute_entry_added") == 1
+
+
+@pytest.mark.parametrize("both_undo", [False, True])
+def test_an_undo_racing_an_answer_never_deadlocks_and_tells_once(
+    second_brands, monkeypatch, both_undo
+):
+    """An undo that brings a denial back takes the creator's lock, as an answer
+    does (D-257): together they make two brands, and the admin hears once."""
+    first, second, admin_id = second_brands
+    look = received_less._tell_founders_of_a_pattern
+
+    def deny(s, payment_id):
+        payment = s.get(PaymentStatus, payment_id)
+        return received_less.answer(
+            s,
+            payment,
+            brand_id=received_less._brand_of(s, payment),
+            said="paid_in_full",
+            about_paise=100,
+            method=None,
+            reference=None,
+            now=NOW,
+        )
+
+    def undo(s, payment_id):
+        payment = s.get(PaymentStatus, payment_id)
+        return received_less.take_back_confirmation(s, payment, now=NOW)
+
+    with SessionLocal() as s:
+        for payment_id in (first, second)[: 2 if both_undo else 1]:
+            deny(s, payment_id)
+            payments.confirm_received(s, s.get(PaymentStatus, payment_id), now=NOW)
+
+    def then_wait(*args, **kwargs):
+        look(*args, **kwargs)
+        time.sleep(0.5)
+
+    monkeypatch.setattr(received_less, "_tell_founders_of_a_pattern", then_wait)
+    results = run_staggered(
+        (0, lambda s: undo(s, first)),
+        (0, lambda s: undo(s, second) if both_undo else deny(s, second)),
+    )
+
+    assert not [r for r in results if isinstance(r, Exception)], results
+    with SessionLocal() as s:
+        told = select(Notification.notification_type).where(
+            Notification.account_id == admin_id
+        )
+        assert s.scalars(told).all() == ["payment_claims_disputed"]

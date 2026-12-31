@@ -861,3 +861,38 @@ def test_copying_to_a_whole_team_costs_no_statement_per_member(db, clock):
         return len(run)
 
     assert statements(2) == statements(12)
+
+
+def test_finance_hears_of_less_and_answers_it_and_campaigns_may_not(
+    client, db, clock, owner
+):
+    """D-257: what a payment came to is for those who may pay."""
+    campaigns = join(client, db, clock, owner, "campaigns", "Ravi")
+    finance = join(client, db, clock, owner, "finance", "Meena")
+    creator = make_creator(db, clock)
+    memo_id = accepted_memo(client, owner, creator)
+    proof = submit_proof(client, memo_id, creator)
+    client.post(f"{MEMOS_URL}/{memo_id}/proof/{proof}/approve", headers=owner.headers)
+    url = f"{MEMOS_URL}/{memo_id}/payment"
+    client.post(
+        f"{url}/mark-paid",
+        json={"method": "upi", "reference": PAYMENT_REFERENCE},
+        headers=finance.headers,
+    )
+    said = client.post(
+        f"{url}/received-less", json={"amount_paise": 100}, headers=creator.headers
+    )
+    assert said.status_code == 200, said.text
+    assert "payment_received_less" in kinds_for(db, finance)
+    assert "payment_received_less" not in kinds_for(db, campaigns)
+
+    refused, answered = (
+        client.post(
+            f"{url}/received-less/answer",
+            json={"answer": "paid_in_full", "received_less_paise": 100},
+            headers=who.headers,
+        )
+        for who in (campaigns, finance)
+    )
+
+    assert (refused.status_code, answered.status_code) == (403, 200)

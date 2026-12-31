@@ -25,9 +25,10 @@ States, all read from the facts:
 
     due          → not yet paid, on or before due_on
     late         → not yet paid, past due_on
-    unpaid       → not yet paid, past due_on + UNPAID_AFTER_DAYS, no dispute
+    unpaid       → not yet paid, 14 days past due_on (`service`), no dispute
     paid         → brand marked it paid, creator has not confirmed
     confirmed    → creator confirmed it arrived
+    not_received, received_less → what the creator says instead (D-249, D-257)
 """
 
 import uuid
@@ -55,9 +56,10 @@ from app.db.base import Base
 # matched automatically; the other two rest on the creator's confirmation.
 PAYMENT_METHODS: tuple[str, ...] = ("upi", "bank_transfer", "cash")
 
-# Silence this long after the due date is a different problem from being a
-# few days late, so it gets its own, stronger state (D-027).
-UNPAID_AFTER_DAYS = 21
+# What a brand can answer a creator who says less than agreed arrived (D-257).
+SENT_REST = "sent_rest"
+PAID_IN_FULL = "paid_in_full"
+BRAND_ANSWERS: tuple[str, ...] = (SENT_REST, PAID_IN_FULL)
 
 # Indian payment references are not one shape: a UPI or IMPS RRN is 12 digits,
 # a NEFT UTR is 16 characters, an RTGS UTR is 22. Cash has no formal reference,
@@ -101,6 +103,33 @@ class PaymentStatus(Base):
             " OR (confirmed_at IS NULL AND marked_paid_at IS NOT NULL"
             " AND not_received_at >= marked_paid_at)",
             name="not_received_after_marked_unconfirmed",
+        ),
+        # Less than agreed arrived (D-257): the creator's other answer, so
+        # never beside "not received" or a confirmation.
+        CheckConstraint(
+            "(received_less_at IS NULL AND received_less_paise IS NULL)"
+            " OR (received_less_at IS NOT NULL AND received_less_paise IS NOT NULL"
+            " AND received_less_paise > 0 AND received_less_paise < amount_paise"
+            " AND confirmed_at IS NULL AND not_received_at IS NULL"
+            " AND marked_paid_at IS NOT NULL AND received_less_at >= marked_paid_at)",
+            name="received_less_unconfirmed",
+        ),
+        CheckConstraint(
+            f"brand_answer IS NULL OR brand_answer IN {BRAND_ANSWERS}",
+            name="brand_answer_allowed",
+        ),
+        CheckConstraint(
+            "(brand_answer IS NULL) = (brand_answered_at IS NULL)",
+            name="brand_answer_dated",
+        ),
+        # "I sent the rest" says how and gives what identifies it, as marking
+        # the payment sent does.
+        CheckConstraint(
+            f"(rest_method IS NULL) = (rest_reference IS NULL)"
+            f" AND (rest_method IS NULL OR rest_method IN {tuple(PAYMENT_METHODS)})"
+            f" AND (brand_answer IS DISTINCT FROM '{SENT_REST}'"
+            " OR rest_reference IS NOT NULL)",
+            name="rest_needs_method_and_reference",
         ),
         CheckConstraint(
             "reference IS NULL OR char_length(btrim(reference)) > 0",
@@ -159,6 +188,33 @@ class PaymentStatus(Base):
     not_received_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # How much the creator says has arrived in all, when it is less than agreed,
+    # and when they said so (D-257). Only the creator may set or clear them, and
+    # confirming clears them; the deal record keeps each time it was said.
+    received_less_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    received_less_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The brand's answer to that, kept once the creator confirms: "sent the
+    # rest" moves the day the whole amount was sent (`paid_dates`). Cleared when
+    # the creator says it again or takes it back; the last reference stays.
+    brand_answer: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    brand_answered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rest_method: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    rest_reference: Mapped[str | None] = mapped_column(
+        String(REFERENCE_MAX_LENGTH), nullable=True
+    )
+
+    @property
+    def brand_has_answered(self) -> bool:
+        """Whether the brand has answered what the creator says now."""
+        return (
+            self.received_less_at is not None
+            and self.brand_answered_at is not None
+            and self.brand_answered_at >= self.received_less_at
+        )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -49,10 +49,10 @@ MEMO_ANSWERED = (
     "memo_sent",
     frozenset({"memo_accepted", "memo_declined", "memo_change_requested"}),
 )
-# Saying it never came answers too (D-249): the wait after that is the brand's.
+# Saying it never came, or came to less, answers too (D-249, D-257): the wait after that is the brand's.
 PAYMENT_CONFIRMED = (
     "payment_marked_paid",
-    frozenset({"payment_confirmed", "payment_not_received"}),
+    frozenset({"payment_confirmed", "payment_not_received", "payment_received_less"}),
 )
 # Ends a wait without an answer: the request went away.
 WITHDRAWN = frozenset({"memo_cancelled"})

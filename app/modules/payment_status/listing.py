@@ -67,6 +67,7 @@ class PaymentTotals:
     overdue: Bucket
     awaiting_confirmation: Bucket
     not_received: Bucket
+    received_less: Bucket
     finished: Bucket
 
 
@@ -131,7 +132,8 @@ def totals(db: Session, party: Brand | Creator, today: date) -> PaymentTotals:
 
     `overdue` is the part of `to_pay` past its due date, so it is always
     shown and never hidden inside a bigger number (D-027). `not_received` is
-    the part of `awaiting_confirmation` the creator says never came (D-249).
+    the part of `awaiting_confirmation` the creator says never came (D-249),
+    and `received_less` the part they say came to less (D-257).
     """
     overdue = and_(VIEWS["to_pay"], PaymentStatus.due_on < today)
     conditions = {
@@ -139,6 +141,7 @@ def totals(db: Session, party: Brand | Creator, today: date) -> PaymentTotals:
         "overdue": overdue,
         "awaiting_confirmation": VIEWS["awaiting_confirmation"],
         "not_received": PaymentStatus.not_received_at.is_not(None),
+        "received_less": PaymentStatus.received_less_at.is_not(None),
         "finished": VIEWS["finished"],
     }
     columns: list[ColumnElement[int]] = []

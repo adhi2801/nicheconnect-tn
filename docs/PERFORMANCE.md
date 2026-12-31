@@ -974,3 +974,27 @@ On a database of 5,000 people with alerts on and 100,000 notices. Timed in-proce
 The job, which nobody waits on: 24 ms to find nothing new, 792 ms to plan 1,000 alerts, and 19.7 s to encrypt, sign, send and record 1,000 of them to a stand-in that answers at once.
 
 Not measured: a real push service's own time, which is added to each alert, and the job with many alerts waiting for a service that is slow or down.
+
+## A payment that came to less than agreed (D-257, 31 December 2026)
+
+One brand with 41 paid deals, each with its payment confirmed, undone, said to be less and answered. Timed in-process through the test client on a laptop with other work running, 40 requests each (80 of the first); the script was scratch, not kept.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /deal-memos/{id}/payment/received-less`, said again after an undo (timed later, with test runs beside it) | 66.4 | 103.7 | 500 |
+| `DELETE /deal-memos/{id}/payment/received-less` | 47.0 | 62.3 | 500 |
+| `POST /deal-memos/{id}/payment/received-less/answer` | 86.4 | 95.9 | 500 |
+| `POST /deal-memos/{id}/payment/confirm` | 68.8 | 84.1 | 500 |
+| `DELETE /deal-memos/{id}/payment/confirm`, a complaint and its answer standing again (timed later, with test runs beside it) | 86.8 | 140.8 | 500 |
+| `GET /brands/{id}/reliability` | 51.9 | 73.5 | 300 |
+| `GET /payments/mine`, 50 a page | 36.8 | 51.1 | 300 |
+| `GET /payments/mine/totals` | 29.2 | 37.6 | 300 |
+| `GET /me/attention`, brand | 57.3 | 69.0 | 300 |
+| `GET /deal-memos/{id}/payment` | 30.3 | 45.9 | 300 |
+| `GET /campaigns/{id}/report`, one deal | 69.9 | 86.1 | 300 |
+| `GET /admin/numbers`, 34 payments confirmed in the week | 111.0 | 128.4 | 300 |
+| the same with the rule on what each payment is marked with taken out | 95.7 | 112.6 | 300 |
+
+The founders' numbers took 284.5 ms at p50 and 321.2 at p95, over the budget, until each payment's mark was worked out once instead of inside each count, and its SQL built once instead of on every request. Part of that was this laptop: a query of 12,000 characters or more waits about 50 ms on the way to Postgres in Docker, whatever it asks (`select 1` padded to that length, 15 runs each), and one of 8,000 does not.
+
+Not measured: a brand with thousands of deals, and a report on a campaign with many.

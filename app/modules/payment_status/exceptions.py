@@ -35,6 +35,30 @@ class PaymentNotMarkedPaid(DomainError):
     title = "The brand has not marked this payment as sent yet"
 
 
+class PaymentNotConfirmed(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "payment_not_confirmed"
+    title = "This payment is not confirmed, so there is nothing to take back"
+
+
+class ConfirmationIsFinal(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "payment_confirmation_final"
+    title = "A confirmation can be taken back once, within 24 hours of making it"
+
+
+class LessThanAgreedOnly(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "not_less_than_agreed"
+    title = "That is not less than the agreed amount; confirm the payment instead"
+
+
+class NothingToAnswer(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "nothing_to_answer"
+    title = "The creator says nothing about this payment that you have not answered"
+
+
 class UnknownPaymentMethod(DomainError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     code = "unknown_payment_method"
@@ -57,6 +81,13 @@ class NotAPaymentParty(DomainError):
     status_code = HTTPStatus.FORBIDDEN
     code = "not_a_payment_party"
     title = "Only brand and creator accounts have payments"
+
+
+class ClaimChanged(DomainError):
+    # The creator said another amount while the brand was answering this one.
+    status_code = HTTPStatus.CONFLICT
+    code = "claim_changed"
+    title = "The creator has since said another amount; read it, then answer"
 
 
 # --- the UPI pay link (D-085) ---------------------------------------------------------

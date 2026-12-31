@@ -98,6 +98,7 @@ ACT_ROUTES: Final[dict[str, frozenset[Route]]] = {
         {
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/mark-paid"),
             ("POST", "/api/v1/brands/me/payments/mark-paid"),
+            ("POST", "/api/v1/deal-memos/{memo_id}/payment/received-less/answer"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute/entries"),
             ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute/close"),
@@ -162,6 +163,8 @@ NOTICE_ACTS: Final[dict[str, str]] = {
     "proof_auto_approved": "payments",
     "payment_confirmed": "payments",
     "payment_not_received": "payments",
+    "payment_received_less": "payments",
+    "payment_confirmation_withdrawn": "payments",
     "content_withheld": "profile",
     "content_restored": "profile",
 }
@@ -199,6 +202,7 @@ NAMED_TO_CREATORS: Final[frozenset[str]] = frozenset(
         "draft_approved",
         "draft_changes_requested",
         "payment_marked_paid",
+        "payment_less_answered",
     }
 )
 

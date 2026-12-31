@@ -48,6 +48,12 @@ URGENT_TYPES: tuple[str, ...] = (
     "payment_marked_paid",
     # A creator says money the brand marked sent never came (D-249).
     "payment_not_received",
+    # Less came, or a confirmation was a mistake, and the brand's answer; and a
+    # pattern the founders should look at (D-257).
+    "payment_received_less",
+    "payment_confirmation_withdrawn",
+    "payment_less_answered",
+    "payment_claims_disputed",
     "report_due_soon",
     "report_overdue",
     "content_withheld",

@@ -11,8 +11,10 @@ from app.core.literals import ensure_same_values
 from app.core.taxonomy import CURRENCY
 from app.modules.payment_status.listing import VIEWS, Bucket, PaymentRow, PaymentTotals
 from app.modules.payment_status.models import (
+    BRAND_ANSWERS,
     PAYMENT_METHODS,
     REFERENCE_MAX_LENGTH,
+    SENT_REST,
     PaymentStatus,
 )
 from app.modules.payment_status.reliability import (
@@ -37,14 +39,26 @@ from app.modules.profiles.schemas import (
     to_verified_domain_read,
 )
 
+# The most a JSON number holds exactly; the agreed amount is the real ceiling.
+MAX_AMOUNT_PAISE = 2**53 - 1
+
 PaymentMethod = Literal["upi", "bank_transfer", "cash"]
+BrandAnswer = Literal["sent_rest", "paid_in_full"]
 PaymentState = Literal[
-    "due", "late", "unpaid", "paid", "unconfirmed", "not_received", "confirmed"
+    "due",
+    "late",
+    "unpaid",
+    "paid",
+    "unconfirmed",
+    "not_received",
+    "received_less",
+    "confirmed",
 ]
 
 # Keeps these lists honest against the database's own allow-lists.
 ensure_same_values("PaymentMethod", PaymentMethod, PAYMENT_METHODS)
 ensure_same_values("PaymentState", PaymentState, PAYMENT_STATES)
+ensure_same_values("BrandAnswer", BrandAnswer, BRAND_ANSWERS)
 
 
 class MarkPaidRequest(BaseModel):
@@ -71,14 +85,66 @@ class MarkPaidRequest(BaseModel):
     ]
 
 
+class ReceivedLessRequest(BaseModel):
+    """How much the creator says has arrived."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount_paise: int = Field(
+        gt=0,
+        le=MAX_AMOUNT_PAISE,
+        description=(
+            "All that has arrived so far, in paise; below the agreed amount. Say "
+            "`not-received` when nothing has"
+        ),
+        examples=[700000],
+    )
+
+
+class AnswerLessRequest(BaseModel):
+    """The brand's answer to a creator who says less arrived."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    answer: BrandAnswer
+    received_less_paise: int = Field(
+        gt=0,
+        le=MAX_AMOUNT_PAISE,
+        description=(
+            "The amount being answered, as the payment showed it. Refused if the "
+            "creator has said another since"
+        ),
+    )
+    method: PaymentMethod | None = Field(
+        default=None, description="How the rest was sent; with `sent_rest` only"
+    )
+    reference: str | None = Field(
+        default=None,
+        min_length=REFERENCE_MIN_LENGTH,
+        max_length=REFERENCE_MAX_LENGTH,
+        description="What identifies the rest; with `sent_rest` only",
+    )
+
+    @model_validator(mode="after")
+    def the_rest_says_how(self) -> AnswerLessRequest:
+        given = (self.method is not None, self.reference is not None)
+        if given != ((self.answer == SENT_REST),) * 2:
+            raise PydanticCustomError(
+                "rest_needs_method_and_reference",
+                "Give the method and reference with sent_rest, and with nothing else",
+            )
+        return self
+
+
 class PaymentRead(BaseModel):
     """A payment record, with its state read from the dates.
 
     `state` is not a stored column. It is worked out from `due_on`,
-    `marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be
-    stale (see models.py). `not_received`: the brand says it paid, and the
-    creator says it has not arrived. Show it as what each says, never as a
-    finding about the brand.
+    `marked_paid_at`, `confirmed_at`, `not_received_at` and `received_less_at`
+    against today, so it can never be stale (see models.py). `not_received` and
+    `received_less`: the brand says it paid, and the creator says it has not
+    arrived, or that less came. Show each as what that side says, never as a
+    finding about either.
     """
 
     id: uuid.UUID
@@ -98,6 +164,20 @@ class PaymentRead(BaseModel):
     not_received_at: datetime | None = Field(
         description="When the creator said it has not arrived; null once they confirm"
     )
+    received_less_paise: int | None = Field(
+        description="All the creator says has arrived, when less than agreed"
+    )
+    received_less_at: datetime | None
+    brand_answer: BrandAnswer | None = Field(
+        description=(
+            "The brand's latest answer to that; `brand_has_answered` says whether it "
+            "answers what the creator says now"
+        )
+    )
+    brand_answered_at: datetime | None
+    brand_has_answered: bool
+    rest_method: PaymentMethod | None
+    rest_reference: str | None
     # A payment being argued about is held at `late` rather than hardening
     # into `unpaid` (D-027), so the UI can say why.
     has_open_dispute: bool
@@ -126,6 +206,13 @@ def to_read(
         marked_paid_at=payment.marked_paid_at,
         confirmed_at=payment.confirmed_at,
         not_received_at=payment.not_received_at,
+        received_less_paise=payment.received_less_paise,
+        received_less_at=payment.received_less_at,
+        brand_answer=payment.brand_answer,
+        brand_answered_at=payment.brand_answered_at,
+        brand_has_answered=payment.brand_has_answered,
+        rest_method=payment.rest_method,
+        rest_reference=payment.rest_reference,
         has_open_dispute=has_open_dispute,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
@@ -158,9 +245,19 @@ class BrandReliabilityRead(BaseModel):
     A payment the creator denied, and confirmed only more than three days after
     it was marked sent, is in `deals_paid` and is not on time.
 
+    `deals_received_less` is every payment the creator says came to less than
+    agreed (D-257). It is shown and marks nothing by itself, however many say
+    it: tax held back or a bank's charge also makes less arrive. One the brand
+    dated after its due date is late, as above. Three kinds are in `deals_paid`
+    and left out of the share paid on time: one they said came to less, then
+    confirmed in full more than three days after it was marked sent, and one
+    whose confirmation was taken back and given again more than three days
+    later, since nobody can state its day; and one whose rest was sent after the due
+    date, which `deals_rest_sent_late` counts.
+
     `deals_paid_unconfirmed` is every payment only the brand says it sent,
-    late or not. Show it, `deals_not_received` and `currently_overdue`
-    whatever the status.
+    late or not. Show it, `deals_not_received`, `deals_received_less` and
+    `currently_overdue` whatever the status.
     """
 
     brand_id: uuid.UUID
@@ -172,6 +269,19 @@ class BrandReliabilityRead(BaseModel):
         description=(
             "The brand says it paid; the creator says it has not arrived. What each "
             "side says, not a finding. Always reported"
+        )
+    )
+    deals_received_less: int = Field(
+        description=(
+            "The brand says it paid; the creator says less than agreed arrived. What "
+            "each side says, not a finding. Always reported"
+        )
+    )
+    deals_rest_sent_late: int = Field(
+        description=(
+            "Paid in part on time, and the brand says it sent the rest after the due "
+            "date. Neither on time nor late: left out of `paid_on_time_share`, unless "
+            "the creator first said it never came. Always reported"
         )
     )
     deals_paid_unconfirmed: int = Field(
@@ -221,6 +331,8 @@ def to_reliability_read(
         deals_paid=record.deals_paid,
         deals_unpaid=record.deals_unpaid,
         deals_not_received=record.deals_not_received,
+        deals_received_less=record.deals_received_less,
+        deals_rest_sent_late=record.deals_rest_sent_late,
         deals_paid_unconfirmed=record.deals_paid_unconfirmed,
         currently_overdue=record.currently_overdue,
         paid_on_time_share=record.paid_on_time_share,
@@ -333,7 +445,8 @@ class PaymentTotalsRead(BaseModel):
     `overdue` is the part of `to_pay` past its due date. It is always
     returned, zero included, so a screen can never hide it. `not_received` is
     the part of `awaiting_confirmation` the creator says has not arrived: the
-    creator is not being waited on for it, the brand is.
+    creator is not being waited on for it, the brand is. `received_less` is the
+    part they say came to less; its amount is what was agreed.
     """
 
     as_of: date
@@ -341,6 +454,7 @@ class PaymentTotalsRead(BaseModel):
     overdue: PaymentBucketRead
     awaiting_confirmation: PaymentBucketRead
     not_received: PaymentBucketRead
+    received_less: PaymentBucketRead
     finished: PaymentBucketRead
 
 
@@ -354,5 +468,6 @@ def to_totals_read(totals: PaymentTotals, today: date) -> PaymentTotalsRead:
         overdue=bucket(totals.overdue),
         awaiting_confirmation=bucket(totals.awaiting_confirmation),
         not_received=bucket(totals.not_received),
+        received_less=bucket(totals.received_less),
         finished=bucket(totals.finished),
     )

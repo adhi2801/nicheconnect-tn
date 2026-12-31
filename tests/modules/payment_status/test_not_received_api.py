@@ -389,7 +389,7 @@ def on_time(deal) -> bool:
     payment_id = deal.db.scalar(
         select(PaymentStatus.id).where(PaymentStatus.deal_memo_id == deal.memo_id)
     )
-    return payment_id not in late_confirmation.among(deal.db, {payment_id})
+    return payment_id not in late_confirmation.confirmed_late(deal.db, {payment_id})[0]
 
 
 def test_money_confirmed_months_after_the_creator_said_it_never_came(deal):

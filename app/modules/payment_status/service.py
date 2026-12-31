@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo import service as deal_memos
 from app.modules.deal_memo.exceptions import MemoNotFound
 from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.payment_status.exceptions import (
     BarterMemoHasNoPayment,
     InvalidPaymentReference,
@@ -62,6 +63,12 @@ EXPORT_FIELDS = allow(
     "marked_paid_at",
     "confirmed_at",
     "not_received_at",
+    "received_less_paise",
+    "received_less_at",
+    "brand_answer",
+    "brand_answered_at",
+    "rest_method",
+    "rest_reference",
     "created_at",
     "updated_at",
 )
@@ -73,6 +80,7 @@ UNPAID = "unpaid"
 PAID = "paid"
 UNCONFIRMED = "unconfirmed"
 NOT_RECEIVED = "not_received"
+RECEIVED_LESS = "received_less"
 CONFIRMED = "confirmed"
 
 PAYMENT_STATES: tuple[str, ...] = (
@@ -82,6 +90,7 @@ PAYMENT_STATES: tuple[str, ...] = (
     PAID,
     UNCONFIRMED,
     NOT_RECEIVED,
+    RECEIVED_LESS,
     CONFIRMED,
 )
 
@@ -153,14 +162,16 @@ def derive_state(
     """What this payment record means, as of `today`.
 
     `has_open_dispute` holds an unsent payment short of `unpaid` (D-027).
-    `not_received` is what the creator says about money the brand says it
-    sent, never a finding that either is wrong (D-028, D-249).
+    `not_received` and `received_less` are what the creator says about money
+    the brand says it sent, never a finding that either is wrong (D-028, D-249).
     """
     if payment.confirmed_at is not None:
         return CONFIRMED
     if payment.marked_paid_at is not None:
         if payment.not_received_at is not None:
             return NOT_RECEIVED
+        if payment.received_less_at is not None:
+            return RECEIVED_LESS
         if today >= confirmation_deadline(payment):
             return UNCONFIRMED
         return PAID
@@ -361,6 +372,7 @@ def confirm_received(
     # Never before it was marked: two servers' clocks can differ by a moment.
     payment.confirmed_at = max(now, payment.marked_paid_at)
     payment.not_received_at = None
+    payment.received_less_paise = payment.received_less_at = None
     payment.updated_at = now
     record.append_for_payment(
         db,
@@ -387,23 +399,29 @@ def say_not_received(
     Only the creator may, and nothing the brand does can stop or undo it. No
     dispute is needed, and one the brand raised first is no obstacle. Saying
     it again changes nothing, so a repeated tap is safe. The brand is told the
-    first time only: said, taken back and said again, it would be a stream of
-    notices nobody can mute. Locked first, for the same reason as mark_paid.
+    first time, and again after a confirmation taken back: said, taken back and
+    said again, it would be a stream of notices nobody can mute. Locked first, for the same reason as mark_paid.
     """
     db.refresh(payment, with_for_update=True)
     if payment.confirmed_at is not None:
         raise PaymentAlreadyConfirmed()
     if payment.marked_paid_at is None:
         raise PaymentNotMarkedPaid()
-    if payment.not_received_at is not None:
+    said, undone = "payment_not_received", "payment_confirmation_withdrawn"
+    # Said again after an undo put it back, it is a claim of its own: money that
+    # comes after it did not come the day the first confirmation said.
+    new = last_said(db, payment, said, undone) != said
+    if payment.not_received_at is not None and not new:
         return payment
 
     # Never before it was marked: two servers' clocks can differ by a moment.
     payment.not_received_at = max(now, payment.marked_paid_at)
+    payment.received_less_paise = payment.received_less_at = None
+    # An answer about the part that came says nothing of money that never did.
+    payment.brand_answer = payment.brand_answered_at = None
     payment.updated_at = now
-    said_before = record.has_entry(db, payment.deal_memo_id, "payment_not_received")
-    _record_creators_answer(db, payment, "payment_not_received", now)
-    if not said_before:
+    _record_creators_answer(db, payment, said, now)
+    if new:
         memo = db.get_one(DealMemo, payment.deal_memo_id)
         deal_memos.notify_party(
             db, memo, to="brand", notification_type="payment_not_received", now=now
@@ -415,14 +433,49 @@ def say_not_received(
 
 def take_back_not_received(db: Session, payment: PaymentStatus, *, now: datetime) -> None:
     """The creator no longer says it has not arrived. It is not a confirmation:
-    the payment goes back to what only the brand says. Safe to repeat."""
+    the payment goes back to what only the brand says, or stays "less came" if
+    they have said that since. Safe to repeat, and nothing once confirmed."""
     db.refresh(payment, with_for_update=True)
-    if payment.not_received_at is None:
+    said, taken_back = "payment_not_received", "payment_not_received_withdrawn"
+    if payment.confirmed_at is not None:
+        return
+    # "Less came" replaces it on the payment, but the brand's record still
+    # reads it as the creator's word until they take it back.
+    if (
+        payment.not_received_at is None
+        and last_said(db, payment, said, taken_back) != said
+    ):
         return
     payment.not_received_at = None
     payment.updated_at = now
-    _record_creators_answer(db, payment, "payment_not_received_withdrawn", now)
+    _record_creators_answer(db, payment, taken_back, now)
     db.commit()
+
+
+def still_never_came(db: Session, payment: PaymentStatus) -> datetime | None:
+    """When the creator said it never came, if they have not taken that back."""
+    said = "payment_not_received"
+    if last_said(db, payment, said, "payment_not_received_withdrawn") != said:
+        return None
+    return db.scalar(
+        select(func.max(DealRecordEntry.occurred_at)).where(
+            DealRecordEntry.deal_memo_id == payment.deal_memo_id,
+            DealRecordEntry.kind == said,
+        )
+    )
+
+
+def last_said(db: Session, payment: PaymentStatus, *kinds: str) -> str | None:
+    """The last of these sealed in the deal's record, or None."""
+    return db.scalar(
+        select(DealRecordEntry.kind)
+        .where(
+            DealRecordEntry.deal_memo_id == payment.deal_memo_id,
+            DealRecordEntry.kind.in_(kinds),
+        )
+        .order_by(DealRecordEntry.sequence.desc())
+        .limit(1)
+    )
 
 
 def _record_creators_answer(
@@ -489,8 +542,8 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             table="payment_status",
             purpose=(
                 "What was owed on each deal, by when, what the brand said it "
-                "sent, and whether the creator confirmed it arrived or said "
-                "it has not. "
+                "sent, whether the creator confirmed it arrived, or said it "
+                "has not or that less came, and what the brand answered. "
                 "NicheConnect TN never holds this money; the row is only the "
                 "record of it."
             ),

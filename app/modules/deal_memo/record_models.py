@@ -91,6 +91,12 @@ RECORD_KINDS: tuple[str, ...] = (
     # back (D-249).
     "payment_not_received",
     "payment_not_received_withdrawn",
+    # The creator saying less than agreed arrived, taking that back, the brand's
+    # answer, and a confirmation the creator took back (D-257).
+    "payment_received_less",
+    "payment_received_less_withdrawn",
+    "payment_less_answered",
+    "payment_confirmation_withdrawn",
 )
 # The entries that open a chain of their own; any other first entry is
 # preceded by `record_started`.

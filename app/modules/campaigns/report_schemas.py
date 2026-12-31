@@ -125,8 +125,13 @@ class ReportDealRead(BaseModel):
     )
     paid_on_time: bool | None = Field(
         description=(
-            "Marked as sent on or before the due date. Null until marked, and "
-            "while the creator says it has not arrived. False when they said so "
+            "Sent in full on or before the due date, by the brand's own dates. "
+            "Null until marked, and while the creator says it has not arrived or "
+            "came to less. Null too when no day can be stated, unless its date "
+            "was late already: they said it came to less and confirmed it more "
+            "than three days after it was marked; the brand sent the rest after "
+            "the due date; or they took a confirmation back and gave it again "
+            "more than three days later. False when they said it had not arrived "
             "and confirmed it only more than three days after it was marked"
         )
     )
@@ -151,9 +156,11 @@ class ReportTotalsRead(BaseModel):
     payments_sent: int = Field(description="Payments the brand marked as sent")
     payments_sent_on_time: int = Field(
         description=(
-            "Of those, sent on time. Not one the creator says has not arrived, "
-            "or said so and then confirmed more than three days after it was "
-            "marked"
+            "Of those, sent on time. Not one the creator says has not arrived "
+            "or came to less, or said so and then confirmed more than three days "
+            "after it was marked (unless, for less, the brand said when it sent "
+            "the rest), or whose `paid_on_time` is null. Do not divide this by `payments_sent`: that counts "
+            "payments whose day nobody can state, which are not late"
         )
     )
     results: ReportResultsRead

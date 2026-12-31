@@ -282,6 +282,68 @@ def test_paid_on_time_leaves_out_what_the_creator_denied_until_long_after(
     assert (current["payments_confirmed"], current["paid_on_time"]) == (3, 2)
 
 
+def test_paid_on_time_dates_a_payment_by_the_day_the_rest_was_sent(
+    client, admin, world, db
+):
+    """D-257: said to be less until long after, no day is known, unless the
+    brand said when it sent the rest; then that day decides on time or left out."""
+    campaign = world.campaign(at(10))
+    for n, (rest, due) in enumerate(
+        ((None, 26), *[(at(24), 26)] * 5, *[(at(24), 23)] * 5)
+    ):
+        memo = world.deal(campaign, at(11) + timedelta(hours=n))
+        payment = world.payment(memo, date(2024, 3, due), at(22), at(28))
+        record_service.append_for_payment(
+            db,
+            payment.id,
+            kind="payment_received_less",
+            actor_role="creator",
+            now=at(23),
+            facts={"payment_id": str(payment.id)},
+        )
+        if rest is not None:
+            payment.brand_answer, payment.brand_answered_at = "sent_rest", rest
+            payment.rest_method, payment.rest_reference = "upi", "412345678902"
+    db.commit()
+
+    current = numbers(client, admin, world.city)["current"]
+
+    # The unknown day, and the rest sent after the due date, are left out.
+    assert (current["payments_confirmed"], current["paid_on_time"]) == (11, 5)
+    assert current["paid_on_time_share"] == 1.0
+
+
+def test_one_denied_first_then_said_to_be_less_is_late_not_unknown(
+    client, admin, world, db
+):
+    """D-249 stands when "less came" or an undone confirmation follows it: in
+    the share, not on time."""
+    denied = (
+        "payment_not_received",
+        "payment_received_less",
+        "payment_confirmation_withdrawn",
+    )
+    campaign = world.campaign(at(10))
+    for n in range(6):
+        memo = world.deal(campaign, at(11) + timedelta(hours=n))
+        payment = world.payment(memo, date(2024, 3, 26), at(22), at(28))
+        for kind in denied if n == 0 else ():
+            record_service.append_for_payment(
+                db,
+                payment.id,
+                kind=kind,
+                actor_role="creator",
+                now=at(23),
+                facts={"payment_id": str(payment.id)},
+            )
+    db.commit()
+
+    current = numbers(client, admin, world.city)["current"]
+
+    assert (current["payments_confirmed"], current["paid_on_time"]) == (6, 5)
+    assert current["paid_on_time_share"] == pytest.approx(5 / 6, abs=0.001)
+
+
 def test_active_brands_and_creators_did_something_that_moves_a_deal(client, admin, world):
     poster, dealer = world.brand(), world.brand()
     world.campaign(at(26), poster)

@@ -34,10 +34,16 @@ export function StatRow({ role, items, total }: { role: Role; items: AttentionIt
       </div>
     );
   }
-  const { awaiting_confirmation: marked, not_received: denied, to_pay: toPay, overdue, finished } = totals.data;
-  // Money the creator says never came is not waiting for their confirmation (D-249).
-  const awaiting = { amount_paise: marked.amount_paise - denied.amount_paise, count: marked.count - denied.count };
-  const missing = denied.count > 0 ? <Pill tone="bad">{tToday(`money.${role === "creator" ? "creator" : "brand"}.notReceived`, { amount: formatPaise(denied.amount_paise) })}</Pill> : null;
+  const { awaiting_confirmation: marked, not_received: denied, received_less: short, to_pay: toPay, overdue, finished } = totals.data;
+  // Money the creator says never came, or came to less than agreed, is not waiting for their confirmation (D-249, D-257).
+  const awaiting = { amount_paise: marked.amount_paise - denied.amount_paise - short.amount_paise, count: marked.count - denied.count - short.count };
+  const side = role === "creator" ? "creator" : "brand";
+  const missing = (
+    <>
+      {denied.count > 0 ? <Pill tone="bad">{tToday(`money.${side}.notReceived`, { amount: formatPaise(denied.amount_paise) })}</Pill> : null}
+      {short.count > 0 ? <Pill tone="bad">{tToday(`money.${side}.receivedLess`, { amount: formatPaise(short.amount_paise) })}</Pill> : null}
+    </>
+  );
   const late = overdue.amount_paise > 0 ? <Pill tone="bad">{tToday("money.late", { amount: formatPaise(overdue.amount_paise) })}</Pill> : null;
   // What each person acts on comes first: a creator confirms what a brand sent, a brand pays.
   const cards = role === "creator"

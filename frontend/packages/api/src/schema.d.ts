@@ -1229,7 +1229,7 @@ export interface paths {
         };
         /**
          * How this brand pays
-         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.
+         * @description A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received`, `deals_received_less`, `deals_rest_sent_late` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.
          */
         get: operations["read_brand_reliability_api_v1_brands__brand_id__reliability_get"];
         put?: never;
@@ -2637,10 +2637,14 @@ export interface paths {
         put?: never;
         /**
          * Confirm the payment arrived
-         * @description The creator confirms the money reached them. Only the creator on the deal can do this, and only after the brand has marked it sent.
+         * @description The creator confirms the full amount reached them. Check the bank app first: a screenshot can be faked. It can be taken back once, within 24 hours (`DELETE`, the same path): what you last said of the money, that it never came or came to less, then stands again. Only the creator on the deal can do this, and only after the brand has marked it sent.
          */
         post: operations["confirm_received_api_v1_deal_memos__memo_id__payment_confirm_post"];
-        delete?: never;
+        /**
+         * Take back a confirmation made by mistake
+         * @description For 24 hours after confirming, and once for each payment, the creator can take it back. What they last said stands again: that it never came, or came to less, with any answer the brand gave. If they had said neither, it reads as sent and unconfirmed. The brand is told.
+         */
+        delete: operations["take_back_confirmation_api_v1_deal_memos__memo_id__payment_confirm_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2768,6 +2772,50 @@ export interface paths {
         get: operations["read_pay_details_api_v1_deal_memos__memo_id__payment_pay_details_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deal-memos/{memo_id}/payment/received-less": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say less than the agreed amount arrived
+         * @description The creator says how much of the payment has reached them in all. `state` becomes `received_less` until the creator confirms the full amount or takes this back. Check the bank app first: a screenshot can be faked. Said again after the brand's answer, it asks the brand again; said twice before one, it changes nothing.
+         */
+        post: operations["say_received_less_api_v1_deal_memos__memo_id__payment_received_less_post"];
+        /**
+         * Take back that less arrived
+         * @description Not a confirmation: use `confirm` for that. If the creator said before that the payment never came, and has not taken that back, it reads as `not_received` again: `DELETE .../not-received` takes that back too. Safe to repeat.
+         */
+        delete: operations["take_back_received_less_api_v1_deal_memos__memo_id__payment_received_less_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deal-memos/{memo_id}/payment/received-less/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a creator who says less arrived
+         * @description The brand says it has sent the rest, with its method and reference, or that it paid in full. Once for each time the creator says it. It never removes what the creator said.
+         */
+        post: operations["answer_received_less_api_v1_deal_memos__memo_id__payment_received_less_answer_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4928,6 +4976,32 @@ export interface components {
             browsers: number;
         };
         /**
+         * AnswerLessRequest
+         * @description The brand's answer to a creator who says less arrived.
+         */
+        AnswerLessRequest: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "sent_rest" | "paid_in_full";
+            /**
+             * Method
+             * @description How the rest was sent; with `sent_rest` only
+             */
+            method?: ("upi" | "bank_transfer" | "cash") | null;
+            /**
+             * Received Less Paise
+             * @description The amount being answered, as the payment showed it. Refused if the creator has said another since
+             */
+            received_less_paise: number;
+            /**
+             * Reference
+             * @description What identifies the rest; with `sent_rest` only
+             */
+            reference?: string | null;
+        };
+        /**
          * ApplicantRead
          * @description The creator behind an application: enough to decide, without opening each one.
          */
@@ -5306,7 +5380,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "respond_to_dispute" | "pay_creator" | "payment_not_received" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
+            kind: "respond_to_dispute" | "pay_creator" | "payment_not_received" | "payment_received_less" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "payment_less_answered" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
             /** Memo Id */
             memo_id: string | null;
             /** Proof Id */
@@ -5856,9 +5930,19 @@ export interface components {
          *     A payment the creator denied, and confirmed only more than three days after
          *     it was marked sent, is in `deals_paid` and is not on time.
          *
+         *     `deals_received_less` is every payment the creator says came to less than
+         *     agreed (D-257). It is shown and marks nothing by itself, however many say
+         *     it: tax held back or a bank's charge also makes less arrive. One the brand
+         *     dated after its due date is late, as above. Three kinds are in `deals_paid`
+         *     and left out of the share paid on time: one they said came to less, then
+         *     confirmed in full more than three days after it was marked sent, and one
+         *     whose confirmation was taken back and given again more than three days
+         *     later, since nobody can state its day; and one whose rest was sent after the due
+         *     date, which `deals_rest_sent_late` counts.
+         *
          *     `deals_paid_unconfirmed` is every payment only the brand says it sent,
-         *     late or not. Show it, `deals_not_received` and `currently_overdue`
-         *     whatever the status.
+         *     late or not. Show it, `deals_not_received`, `deals_received_less` and
+         *     `currently_overdue` whatever the status.
          */
         BrandReliabilityRead: {
             /**
@@ -5887,6 +5971,16 @@ export interface components {
              * @description The brand says it paid; the creator has not answered. Never counted as paid. One marked sent after its due date is also in `deals_completed`, as not on time. Always reported
              */
             deals_paid_unconfirmed: number;
+            /**
+             * Deals Received Less
+             * @description The brand says it paid; the creator says less than agreed arrived. What each side says, not a finding. Always reported
+             */
+            deals_received_less: number;
+            /**
+             * Deals Rest Sent Late
+             * @description Paid in part on time, and the brand says it sent the rest after the due date. Neither on time nor late: left out of `paid_on_time_share`, unless the creator first said it never came. Always reported
+             */
+            deals_rest_sent_late: number;
             /** Deals Unpaid */
             deals_unpaid: number;
             /**
@@ -9592,7 +9686,7 @@ export interface components {
              * Muted Types
              * @description Kept in the app only, never sent. Urgent types are refused.
              */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed")[];
             /**
              * Quiet From
              * @description A time of day in Tamil Nadu, to the minute (`22:00`). Both ends or neither; a window may cross midnight.
@@ -9616,7 +9710,7 @@ export interface components {
          */
         NotificationPreferencesRead: {
             /** Always Sent */
-            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test")[];
+            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed")[];
             /**
              * Digest
              * @enum {string}
@@ -9630,7 +9724,7 @@ export interface components {
              */
             is_default: boolean;
             /** Muted Types */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed")[];
             /**
              * Quiet From
              * @description HH:MM, Tamil Nadu time
@@ -9661,7 +9755,7 @@ export interface components {
             created_at: string;
             /**
              * Details
-             * @description Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. Unknown keys may appear: ignore them
+             * @description Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. On `payment_claims_disputed`, to an admin (D-257): `creator_id` and `brands`, how many deny that creator's claims. Unknown keys may appear: ignore them
              */
             details: {
                 [key: string]: unknown;
@@ -9675,7 +9769,7 @@ export interface components {
              * Notification Type
              * @enum {string}
              */
-            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test";
+            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed";
             /** Read At */
             read_at: string | null;
         };
@@ -10315,6 +10409,15 @@ export interface components {
             /** Amount Paise */
             amount_paise: number;
             /**
+             * Brand Answer
+             * @description The brand's latest answer to that; `brand_has_answered` says whether it answers what the creator says now
+             */
+            brand_answer: ("sent_rest" | "paid_in_full") | null;
+            /** Brand Answered At */
+            brand_answered_at: string | null;
+            /** Brand Has Answered */
+            brand_has_answered: boolean;
+            /**
              * Brand Id
              * Format: uuid
              */
@@ -10377,15 +10480,26 @@ export interface components {
              * @description When the creator said it has not arrived; null once they confirm
              */
             not_received_at: string | null;
+            /** Received Less At */
+            received_less_at: string | null;
+            /**
+             * Received Less Paise
+             * @description All the creator says has arrived, when less than agreed
+             */
+            received_less_paise: number | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
             reference_auto_matchable: boolean;
+            /** Rest Method */
+            rest_method: ("upi" | "bank_transfer" | "cash") | null;
+            /** Rest Reference */
+            rest_reference: string | null;
             /**
              * State
              * @enum {string}
              */
-            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed";
+            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "received_less" | "confirmed";
             /**
              * Updated At
              * Format: date-time
@@ -10397,14 +10511,24 @@ export interface components {
          * @description A payment record, with its state read from the dates.
          *
          *     `state` is not a stored column. It is worked out from `due_on`,
-         *     `marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be
-         *     stale (see models.py). `not_received`: the brand says it paid, and the
-         *     creator says it has not arrived. Show it as what each says, never as a
-         *     finding about the brand.
+         *     `marked_paid_at`, `confirmed_at`, `not_received_at` and `received_less_at`
+         *     against today, so it can never be stale (see models.py). `not_received` and
+         *     `received_less`: the brand says it paid, and the creator says it has not
+         *     arrived, or that less came. Show each as what that side says, never as a
+         *     finding about either.
          */
         PaymentRead: {
             /** Amount Paise */
             amount_paise: number;
+            /**
+             * Brand Answer
+             * @description The brand's latest answer to that; `brand_has_answered` says whether it answers what the creator says now
+             */
+            brand_answer: ("sent_rest" | "paid_in_full") | null;
+            /** Brand Answered At */
+            brand_answered_at: string | null;
+            /** Brand Has Answered */
+            brand_has_answered: boolean;
             /** Confirmed At */
             confirmed_at: string | null;
             /**
@@ -10445,15 +10569,26 @@ export interface components {
              * @description When the creator said it has not arrived; null once they confirm
              */
             not_received_at: string | null;
+            /** Received Less At */
+            received_less_at: string | null;
+            /**
+             * Received Less Paise
+             * @description All the creator says has arrived, when less than agreed
+             */
+            received_less_paise: number | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
             reference_auto_matchable: boolean;
+            /** Rest Method */
+            rest_method: ("upi" | "bank_transfer" | "cash") | null;
+            /** Rest Reference */
+            rest_reference: string | null;
             /**
              * State
              * @enum {string}
              */
-            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed";
+            state: "due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "received_less" | "confirmed";
             /**
              * Updated At
              * Format: date-time
@@ -10467,7 +10602,8 @@ export interface components {
          *     `overdue` is the part of `to_pay` past its due date. It is always
          *     returned, zero included, so a screen can never hide it. `not_received` is
          *     the part of `awaiting_confirmation` the creator says has not arrived: the
-         *     creator is not being waited on for it, the brand is.
+         *     creator is not being waited on for it, the brand is. `received_less` is the
+         *     part they say came to less; its amount is what was agreed.
          */
         PaymentTotalsRead: {
             /**
@@ -10479,6 +10615,7 @@ export interface components {
             finished: components["schemas"]["PaymentBucketRead"];
             not_received: components["schemas"]["PaymentBucketRead"];
             overdue: components["schemas"]["PaymentBucketRead"];
+            received_less: components["schemas"]["PaymentBucketRead"];
             to_pay: components["schemas"]["PaymentBucketRead"];
         };
         /**
@@ -10549,10 +10686,13 @@ export interface components {
             new_creators: number;
             /**
              * Paid On Time
-             * @description Of those, marked paid by the due date. Not one the creator first said had not arrived, then confirmed more than three days after it was marked
+             * @description Of those, sent in full by the due date, by the brand's own dates. Not one the creator first said had not arrived, or came to less, then confirmed more than three days after it was marked; unless, for less, the brand said when it sent the rest
              */
             paid_on_time: number;
-            /** Paid On Time Share */
+            /**
+             * Paid On Time Share
+             * @description Of the confirmed payments whose day is known. In neither side of it: one the creator said came to less, then confirmed late; one whose rest the brand sent after the due date; one whose confirmation was taken back and given again days later
+             */
             paid_on_time_share: number | null;
             /**
              * Payments Confirmed
@@ -11363,6 +11503,18 @@ export interface components {
              */
             status: "ready";
         };
+        /**
+         * ReceivedLessRequest
+         * @description How much the creator says has arrived.
+         */
+        ReceivedLessRequest: {
+            /**
+             * Amount Paise
+             * @description All that has arrived so far, in paise; below the agreed amount. Say `not-received` when nothing has
+             * @example 700000
+             */
+            amount_paise: number;
+        };
         /** RefreshIn */
         RefreshIn: {
             /**
@@ -11536,7 +11688,7 @@ export interface components {
             has_open_dispute: boolean;
             /**
              * Paid On Time
-             * @description Marked as sent on or before the due date. Null until marked, and while the creator says it has not arrived. False when they said so and confirmed it only more than three days after it was marked
+             * @description Sent in full on or before the due date, by the brand's own dates. Null until marked, and while the creator says it has not arrived or came to less. Null too when no day can be stated, unless its date was late already: they said it came to less and confirmed it more than three days after it was marked; the brand sent the rest after the due date; or they took a confirmation back and gave it again more than three days later. False when they said it had not arrived and confirmed it only more than three days after it was marked
              */
             paid_on_time: boolean | null;
             /**
@@ -11555,7 +11707,7 @@ export interface components {
              * Payment State
              * @description Null until the work is approved and a payment is due. Clients ignore values they do not know
              */
-            payment_state: ("due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "confirmed") | null;
+            payment_state: ("due" | "late" | "unpaid" | "paid" | "unconfirmed" | "not_received" | "received_less" | "confirmed") | null;
             record: components["schemas"]["ReportSealRead"];
             results: components["schemas"]["ReportResultsRead"];
             /**
@@ -11750,7 +11902,7 @@ export interface components {
             payments_sent: number;
             /**
              * Payments Sent On Time
-             * @description Of those, sent on time. Not one the creator says has not arrived, or said so and then confirmed more than three days after it was marked
+             * @description Of those, sent on time. Not one the creator says has not arrived or came to less, or said so and then confirmed more than three days after it was marked (unless, for less, the brand said when it sent the rest), or whose `paid_on_time` is null. Do not divide this by `payments_sent`: that counts payments whose day nobody can state, which are not late
              */
             payments_sent_on_time: number;
             /**
@@ -27576,6 +27728,108 @@ export interface operations {
             };
         };
     };
+    take_back_confirmation_api_v1_deal_memos__memo_id__payment_confirm_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not confirmed, more than 24 hours ago, or taken back before */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid; `errors` names each field and why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     read_dispute_api_v1_deal_memos__memo_id__payment_dispute_get: {
         parameters: {
             query?: never;
@@ -28438,6 +28692,334 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    say_received_less_api_v1_deal_memos__memo_id__payment_received_less_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivedLessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already confirmed, not marked as sent yet, or not less. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    take_back_received_less_api_v1_deal_memos__memo_id__payment_received_less_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The request is not valid; `errors` names each field and why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    answer_received_less_api_v1_deal_memos__memo_id__payment_received_less_answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
+                "Brand-Id"?: string | null;
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerLessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The creator says nothing unanswered about this payment, or has since said another amount (`claim_changed`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The answer, method or reference is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
                 };
             };
         };

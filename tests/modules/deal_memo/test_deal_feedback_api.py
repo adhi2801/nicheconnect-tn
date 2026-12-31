@@ -13,6 +13,8 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.auth.models.account import Account
+from app.modules.deal_memo import feedback_service
+from app.modules.deal_memo.feedback_models import DealFeedback
 from app.modules.deal_memo.feedback_router import WRITE_LIMIT
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.schemas import FeedbackNoteRead
@@ -359,3 +361,99 @@ def test_each_answer_is_sealed_by_its_fingerprint(client, db, brand, creator):
     assert entry.facts["feedback_sha256"] == record_service.fingerprint(
         json.dumps(said, sort_keys=True, separators=(",", ":"))
     )
+
+
+# --- a confirmation taken back (D-257) ---------------------------------------------
+
+
+def payment_url(memo_id: str) -> str:
+    return f"{MEMOS_URL}/{memo_id}/payment/confirm"
+
+
+def undo(client, creator: User, memo_id: str) -> None:
+    response = client.delete(payment_url(memo_id), headers=creator.headers)
+    assert response.status_code == 200, response.text
+
+
+def confirm_again(client, creator: User, memo_id: str) -> None:
+    response = client.post(payment_url(memo_id), headers=creator.headers)
+    assert response.status_code == 200, response.text
+
+
+def shown_in_sql(db, clock, memo_id: str) -> bool:
+    db.expire_all()
+    return db.scalars(
+        select(feedback_service._shown(clock.now)).where(
+            DealFeedback.deal_memo_id == memo_id
+        )
+    ).one()
+
+
+def test_no_answer_is_taken_while_a_confirmation_is_undone(client, brand, creator):
+    memo_id = finished(client, brand, creator)
+    undo(client, creator, memo_id)
+
+    for side in (brand, creator):
+        assert_problem(give(client, side, memo_id), 409, "feedback_closed")
+        assert seen(client, side, memo_id)["open"] is False
+
+
+def test_confirming_again_gives_both_sides_a_fresh_fourteen_days(
+    client, clock, brand, creator
+):
+    memo_id = finished(client, brand, creator)
+    given(client, brand, memo_id, note="Said before the undo.")
+    undo(client, creator, memo_id)
+    clock.advance(timedelta(days=13, hours=23))
+    confirm_again(client, creator, memo_id)
+
+    assert seen(client, creator, memo_id)["theirs"] is None
+    clock.advance(timedelta(days=13, hours=23))
+    assert seen(client, creator, memo_id)["theirs"] is None
+    given(client, creator, memo_id)  # blind: still nothing shown
+
+    assert seen(client, creator, memo_id)["theirs"]["note"] == "Said before the undo."
+
+
+def test_while_undone_no_answer_is_shown_however_long_it_takes(
+    client, db, clock, brand, creator
+):
+    """Or a creator could answer, undo, and read the brand's by waiting."""
+    memo_id = finished(client, brand, creator)
+    given(client, brand, memo_id, note="Said before the undo.")
+    undo(client, creator, memo_id)
+    clock.advance(timedelta(days=60))
+
+    assert seen(client, creator, memo_id)["theirs"] is None
+    assert shown_in_sql(db, clock, memo_id) is False
+
+    confirm_again(client, creator, memo_id)
+    assert shown_in_sql(db, clock, memo_id) is False
+    clock.advance(timedelta(days=14))
+    assert shown_in_sql(db, clock, memo_id) is True
+    assert seen(client, creator, memo_id)["theirs"]["note"] == "Said before the undo."
+    assert_problem(give(client, creator, memo_id), 409, "feedback_closed")
+
+
+@pytest.mark.parametrize("undone", [False, True])
+def test_a_deal_cancelled_since_shows_the_answer_on_its_own_page_too(
+    client, db, clock, brand, creator, undone
+):
+    """The page and the public figures must open at the same moment."""
+    memo_id = finished(client, brand, creator)
+    given(client, brand, memo_id, note="Clear and quick.")
+    if undone:
+        undo(client, creator, memo_id)
+    who, how = (creator, "withdraw") if undone else (brand, "cancel")
+    left = client.post(f"{MEMOS_URL}/{memo_id}/{how}", headers=who.headers)
+    assert left.status_code == 200, left.text
+    if undone:
+        clock.advance(timedelta(days=15))
+        assert seen(client, creator, memo_id)["theirs"] is None
+        assert shown_in_sql(db, clock, memo_id) is False
+        confirm_again(client, creator, memo_id)
+
+    for days, shown in [(13, False), (2, True)]:
+        clock.advance(timedelta(days=days))
+        assert (seen(client, creator, memo_id)["theirs"] is not None) is shown
+        assert shown_in_sql(db, clock, memo_id) is shown

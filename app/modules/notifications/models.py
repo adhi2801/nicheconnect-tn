@@ -146,6 +146,13 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     # To the account itself, when it asks for a test alert (D-254): the way to
     # know alerts arrive before one matters.
     "alert_test",
+    # To the brand: the creator says less than agreed arrived, or takes back a
+    # confirmation. To the creator: the brand's answer. To the founders: two
+    # or more brands deny one creator's claims (D-257).
+    "payment_received_less",
+    "payment_confirmation_withdrawn",
+    "payment_less_answered",
+    "payment_claims_disputed",
 )
 MAX_DETAILS_LENGTH = 2000
 

@@ -93,7 +93,8 @@ class DealStage:
     # brand or by the clock, and whose payment is not yet confirmed: it ended,
     # but money is still owed, so it holds account deletion (D-147).
     money_owed: bool = False
-    # The creator says the money marked sent has not arrived (D-249). It is
+    # The creator says the money marked sent has not arrived (D-249), or that
+    # less than agreed did (D-257). It is
     # the brand's to settle, so it does not hold the creator's own deletion.
     # Left out of equality, as `work_due_on` is.
     not_received: bool = field(default=False, compare=False)
@@ -119,7 +120,11 @@ def stage_of(
     """
 
     due_on = delivery_due_on(memo, drafts, now)
-    denied = payment is not None and payment.not_received_at is not None
+    denied = payment is not None and (
+        payment.not_received_at is not None or payment.received_less_at is not None
+    )
+    # An answer to "less came" puts the next move back with the creator.
+    brands_move = denied and payment is not None and not payment.brand_has_answered
 
     def at(stage: str, waiting_on: str | None) -> DealStage:
         return DealStage(stage, waiting_on, has_open_dispute, due_on, not_received=denied)
@@ -156,7 +161,7 @@ def stage_of(
         if payment is not None and payment.marked_paid_at is not None:
             # Said to be sent; is it there? If the creator says not, the next
             # move is the brand's (D-249).
-            return at(PAYMENT, BRAND if denied else CREATOR)
+            return at(PAYMENT, BRAND if brands_move else CREATOR)
         return at(PAYMENT, BRAND)
 
     if memo.draft_review and approved_among(memo, drafts, now) is None:

@@ -36,6 +36,8 @@ BRAND_KINDS: tuple[str, ...] = (
     "pay_creator",
     # Marked sent, and the creator says it has not arrived (D-249).
     "payment_not_received",
+    # The creator says less than agreed came, not yet answered (D-257).
+    "payment_received_less",
     "review_proof",
     # A draft shown before posting, waiting for the brand (item 27).
     "review_draft",
@@ -56,6 +58,8 @@ BRAND_KINDS: tuple[str, ...] = (
 # What a creator can be asked to do, or needs to know.
 CREATOR_KINDS: tuple[str, ...] = (
     "respond_to_dispute",
+    # The brand answered "less came" (D-257): look again, then say.
+    "payment_less_answered",
     "confirm_payment",
     "payment_overdue",
     "resubmit_work",
@@ -91,7 +95,9 @@ _PRIORITY = {
             "upi_change_pending",
             "respond_to_dispute",
             "payment_not_received",
+            "payment_received_less",
             "pay_creator",
+            "payment_less_answered",
             "confirm_payment",
             "payment_overdue",
             "review_proof",

@@ -52,6 +52,11 @@ from app.modules.disputes import service as disputes
 from app.modules.payment_status import late_confirmation
 from app.modules.payment_status import service as payments
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.paid_dates import (
+    marked_on_time,
+    rest_sent_late,
+    sent_in_full_on,
+)
 
 
 @dataclass(frozen=True)
@@ -147,7 +152,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
     today = india_date(now)
     payment_ids = {payment.id for payment in payment_by_memo.values()}
     disputed = disputes.open_payment_ids(db, payment_ids, today)
-    denied_until_late = late_confirmation.among(db, payment_ids)
+    denied_until_late, no_day = late_confirmation.confirmed_late(db, payment_ids)
     approved = {
         memo.id: proof
         for memo in memos
@@ -181,6 +186,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
                 readings,
                 seals[memo.id],
                 denied_until_late=payment is not None and payment.id in denied_until_late,
+                day_unknown=payment is not None and payment.id in no_day,
             )
         )
     return CampaignReport(
@@ -340,6 +346,7 @@ def _line(
     readings: dict[uuid.UUID, list[ProofFileReading]],
     seal: Seal,
     denied_until_late: bool,
+    day_unknown: bool,
 ) -> DealLine:
     first_submitted = first_sent_at(proofs)
     # The brand's waiting on drafts moves the due date (item 27).
@@ -361,8 +368,15 @@ def _line(
         if payment is None
         or payment.marked_paid_at is None
         or payment.not_received_at is not None
-        else india_date(payment.marked_paid_at) <= payment.due_on
-        and not denied_until_late
+        or (
+            payment.received_less_at is not None
+            and not denied_until_late
+            and marked_on_time(payment)
+        )
+        or day_unknown
+        # Whether confirmed or not: the brand's record marks neither (D-257).
+        or (rest_sent_late(payment) and not denied_until_late)
+        else sent_in_full_on(payment) <= payment.due_on and not denied_until_late
     )
     return DealLine(
         memo=memo,

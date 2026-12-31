@@ -58,7 +58,7 @@ _COMMON_ERRORS: ResponseDocs = {
 }
 
 
-def _disputed(db: Session, payment: PaymentStatus, today: date) -> bool:
+def disputed(db: Session, payment: PaymentStatus, today: date) -> bool:
     """Whether somebody is actively arguing about this payment.
 
     `today` is passed in rather than read from the machine, so a test that
@@ -68,7 +68,7 @@ def _disputed(db: Session, payment: PaymentStatus, today: date) -> bool:
     return dispute is not None and disputes.is_open(dispute, today)
 
 
-def _payment_or_404(db: Session, memo_id: uuid.UUID) -> PaymentStatus:
+def payment_or_404(db: Session, memo_id: uuid.UUID) -> PaymentStatus:
     payment = service.get_for_memo(db, memo_id)
     if payment is None:
         raise PaymentRecordNotFound(
@@ -99,9 +99,9 @@ def read_payment(
 ) -> PaymentRead:
     """Either party may read it. Nobody else can."""
     memo = party_memo(db, request, memo_id, account)
-    payment = _payment_or_404(db, memo.id)
+    payment = payment_or_404(db, memo.id)
     today = india_date(now)
-    return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
 
 
 @router.post(
@@ -129,10 +129,10 @@ def mark_paid(
     now: Annotated[datetime, Depends(get_now)],
 ) -> PaymentRead:
     """Only the brand can say it sent the money."""
-    payment = _payment_or_404(db, memo.id)
+    payment = payment_or_404(db, memo.id)
     service.mark_paid(db, payment, method=body.method, reference=body.reference, now=now)
     today = india_date(now)
-    return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
 
 
 @router.post(
@@ -140,7 +140,10 @@ def mark_paid(
     response_model=PaymentRead,
     summary="Confirm the payment arrived",
     description=(
-        "The creator confirms the money reached them. Only the creator on "
+        "The creator confirms the full amount reached them. Check the bank app "
+        "first: a screenshot can be faked. It can be taken back once, within 24 "
+        "hours (`DELETE`, the same path): what you last said of the money, "
+        "that it never came or came to less, then stands again. Only the creator on "
         "the deal can do this, and only after the brand has marked it sent."
     ),
     responses={
@@ -157,10 +160,10 @@ def confirm_received(
     now: Annotated[datetime, Depends(get_now)],
 ) -> PaymentRead:
     """Only the creator can say the money arrived."""
-    payment = _payment_or_404(db, memo.id)
+    payment = payment_or_404(db, memo.id)
     service.confirm_received(db, payment, now=now)
     today = india_date(now)
-    return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
 
 
 @router.post(
@@ -188,10 +191,10 @@ def say_not_received(
     now: Annotated[datetime, Depends(get_now)],
 ) -> PaymentRead:
     """Only the creator can say the money has not arrived."""
-    payment = _payment_or_404(db, memo.id)
+    payment = payment_or_404(db, memo.id)
     service.say_not_received(db, payment, now=now)
     today = india_date(now)
-    return to_read(payment, today, has_open_dispute=_disputed(db, payment, today))
+    return to_read(payment, today, has_open_dispute=disputed(db, payment, today))
 
 
 @router.delete(
@@ -213,4 +216,4 @@ def take_back_not_received(
     now: Annotated[datetime, Depends(get_now)],
 ) -> None:
     """Only the creator can take it back."""
-    service.take_back_not_received(db, _payment_or_404(db, memo.id), now=now)
+    service.take_back_not_received(db, payment_or_404(db, memo.id), now=now)

@@ -84,6 +84,10 @@ NotificationType = Literal[
     "brand_offer_received",
     "brand_offer_declined",
     "alert_test",
+    "payment_received_less",
+    "payment_confirmation_withdrawn",
+    "payment_less_answered",
+    "payment_claims_disputed",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)
@@ -112,7 +116,9 @@ class NotificationRead(BaseModel):
             "`brand_name`, `unfinished_deals` (how many of yours with it are "
             "still open) and `new_owner_first_name`. On `brand_offer_received` "
             "(D-251): `brand_name`; who offers it is on the offer; on "
-            "`brand_offer_declined`: `brand_name` and `member_id`. Unknown keys may appear: "
+            "`brand_offer_declined`: `brand_name` and `member_id`. On "
+            "`payment_claims_disputed`, to an admin (D-257): `creator_id` and "
+            "`brands`, how many deny that creator's claims. Unknown keys may appear: "
             "ignore them"
         )
     )

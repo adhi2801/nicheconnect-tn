@@ -84,6 +84,7 @@ export function paymentPill(p: Pick<Payment, "state" | "due_on" | "days_overdue"
     case "paid": return { tone: "warn", key: "deals.payments.state.paid", vars: {} };
     case "unconfirmed": return { tone: "warn", key: "deals.payments.state.unconfirmed", vars: {} };
     case "not_received": return { tone: "bad", key: "deals.payments.state.not_received", vars: {} };
+    case "received_less": return { tone: "warn", key: "deals.payments.state.received_less", vars: {} };
     case "confirmed": return { tone: "ok", key: "deals.payments.state.confirmed", vars: {} };
   }
 }

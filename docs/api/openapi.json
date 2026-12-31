@@ -1262,6 +1262,64 @@
         "title": "AlertTestRead",
         "type": "object"
       },
+      "AnswerLessRequest": {
+        "additionalProperties": false,
+        "description": "The brand's answer to a creator who says less arrived.",
+        "properties": {
+          "answer": {
+            "enum": [
+              "sent_rest",
+              "paid_in_full"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upi",
+                  "bank_transfer",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the rest was sent; with `sent_rest` only",
+            "title": "Method"
+          },
+          "received_less_paise": {
+            "description": "The amount being answered, as the payment showed it. Refused if the creator has said another since",
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Received Less Paise",
+            "type": "integer"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What identifies the rest; with `sent_rest` only",
+            "title": "Reference"
+          }
+        },
+        "required": [
+          "answer",
+          "received_less_paise"
+        ],
+        "title": "AnswerLessRequest",
+        "type": "object"
+      },
       "ApplicantRead": {
         "description": "The creator behind an application: enough to decide, without opening each one.",
         "properties": {
@@ -2126,6 +2184,7 @@
               "respond_to_dispute",
               "pay_creator",
               "payment_not_received",
+              "payment_received_less",
               "review_proof",
               "review_draft",
               "revise_memo",
@@ -2134,6 +2193,7 @@
               "fix_domain_record",
               "domain_lapsed",
               "domain_claim_expired",
+              "payment_less_answered",
               "confirm_payment",
               "payment_overdue",
               "resubmit_work",
@@ -2254,6 +2314,7 @@
                 "respond_to_dispute",
                 "pay_creator",
                 "payment_not_received",
+                "payment_received_less",
                 "review_proof",
                 "review_draft",
                 "revise_memo",
@@ -2262,6 +2323,7 @@
                 "fix_domain_record",
                 "domain_lapsed",
                 "domain_claim_expired",
+                "payment_less_answered",
                 "confirm_payment",
                 "payment_overdue",
                 "resubmit_work",
@@ -3317,7 +3379,7 @@
         "type": "object"
       },
       "BrandReliabilityRead": {
-        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\nThe figures also hold the unconfirmed deals the brand's owner agreed for a\nbrand they have since handed over (D-250).\n\nA completed deal is one whose outcome somebody other than the brand\nsettles (D-249): the creator confirmed it (`deals_paid`), it ran past its\ndeadline unpaid (`deals_unpaid`), or the creator says it has not arrived\n(`deals_not_received`). One the brand marked sent after its due date also\ncounts, as not on time, because the brand itself dates it late; so does one\nnever marked sent, as old as an unpaid one and held short of `deals_unpaid`\nonly by an open dispute.\n\nA payment the creator denied, and confirmed only more than three days after\nit was marked sent, is in `deals_paid` and is not on time.\n\n`deals_paid_unconfirmed` is every payment only the brand says it sent,\nlate or not. Show it, `deals_not_received` and `currently_overdue`\nwhatever the status.",
+        "description": "How a brand pays, from what happened rather than from opinions.\n\n`paid_on_time_share` and `median_days_to_pay` are `null` until the brand\nhas three completed deals (D-027). **Null means \"not enough to say\" and\nmust never be shown as zero** — the two mean opposite things here.\n\nThe figures also hold the unconfirmed deals the brand's owner agreed for a\nbrand they have since handed over (D-250).\n\nA completed deal is one whose outcome somebody other than the brand\nsettles (D-249): the creator confirmed it (`deals_paid`), it ran past its\ndeadline unpaid (`deals_unpaid`), or the creator says it has not arrived\n(`deals_not_received`). One the brand marked sent after its due date also\ncounts, as not on time, because the brand itself dates it late; so does one\nnever marked sent, as old as an unpaid one and held short of `deals_unpaid`\nonly by an open dispute.\n\nA payment the creator denied, and confirmed only more than three days after\nit was marked sent, is in `deals_paid` and is not on time.\n\n`deals_received_less` is every payment the creator says came to less than\nagreed (D-257). It is shown and marks nothing by itself, however many say\nit: tax held back or a bank's charge also makes less arrive. One the brand\ndated after its due date is late, as above. Three kinds are in `deals_paid`\nand left out of the share paid on time: one they said came to less, then\nconfirmed in full more than three days after it was marked sent, and one\nwhose confirmation was taken back and given again more than three days\nlater, since nobody can state its day; and one whose rest was sent after the due\ndate, which `deals_rest_sent_late` counts.\n\n`deals_paid_unconfirmed` is every payment only the brand says it sent,\nlate or not. Show it, `deals_not_received`, `deals_received_less` and\n`currently_overdue` whatever the status.",
         "properties": {
           "brand_id": {
             "format": "uuid",
@@ -3356,6 +3418,16 @@
           "deals_paid_unconfirmed": {
             "description": "The brand says it paid; the creator has not answered. Never counted as paid. One marked sent after its due date is also in `deals_completed`, as not on time. Always reported",
             "title": "Deals Paid Unconfirmed",
+            "type": "integer"
+          },
+          "deals_received_less": {
+            "description": "The brand says it paid; the creator says less than agreed arrived. What each side says, not a finding. Always reported",
+            "title": "Deals Received Less",
+            "type": "integer"
+          },
+          "deals_rest_sent_late": {
+            "description": "Paid in part on time, and the brand says it sent the rest after the due date. Neither on time nor late: left out of `paid_on_time_share`, unless the creator first said it never came. Always reported",
+            "title": "Deals Rest Sent Late",
             "type": "integer"
           },
           "deals_unpaid": {
@@ -3416,6 +3488,8 @@
           "deals_paid",
           "deals_unpaid",
           "deals_not_received",
+          "deals_received_less",
+          "deals_rest_sent_late",
           "deals_paid_unconfirmed",
           "currently_overdue",
           "paid_on_time_share",
@@ -11307,11 +11381,15 @@
                 "brand_changed_hands",
                 "brand_offer_received",
                 "brand_offer_declined",
-                "alert_test"
+                "alert_test",
+                "payment_received_less",
+                "payment_confirmation_withdrawn",
+                "payment_less_answered",
+                "payment_claims_disputed"
               ],
               "type": "string"
             },
-            "maxItems": 72,
+            "maxItems": 76,
             "title": "Muted Types",
             "type": "array"
           },
@@ -11435,7 +11513,11 @@
                 "brand_changed_hands",
                 "brand_offer_received",
                 "brand_offer_declined",
-                "alert_test"
+                "alert_test",
+                "payment_received_less",
+                "payment_confirmation_withdrawn",
+                "payment_less_answered",
+                "payment_claims_disputed"
               ],
               "type": "string"
             },
@@ -11533,7 +11615,11 @@
                 "brand_changed_hands",
                 "brand_offer_received",
                 "brand_offer_declined",
-                "alert_test"
+                "alert_test",
+                "payment_received_less",
+                "payment_confirmation_withdrawn",
+                "payment_less_answered",
+                "payment_claims_disputed"
               ],
               "type": "string"
             },
@@ -11624,7 +11710,7 @@
           },
           "details": {
             "additionalProperties": true,
-            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. Unknown keys may appear: ignore them",
+            "description": "Values to render the wording with, by type: a campaign title, the other side's handle. On a brand team (D-148): `acting_first_name`, the first name of the brand's team member who did it, on a creator's notice of a person's act; `for_brand_id` and `for_brand_name` on a team member's copy of a brand's notice; `reason` on `team_removed` is `handed_over` when you handed the brand over and were not kept; `role` on `team_role_changed` is the new role, `owner` when the brand was handed to you. On `brand_changed_hands`: `brand_id`, `brand_name`, `unfinished_deals` (how many of yours with it are still open) and `new_owner_first_name`. On `brand_offer_received` (D-251): `brand_name`; who offers it is on the offer; on `brand_offer_declined`: `brand_name` and `member_id`. On `payment_claims_disputed`, to an admin (D-257): `creator_id` and `brands`, how many deny that creator's claims. Unknown keys may appear: ignore them",
             "title": "Details",
             "type": "object"
           },
@@ -11706,7 +11792,11 @@
               "brand_changed_hands",
               "brand_offer_received",
               "brand_offer_declined",
-              "alert_test"
+              "alert_test",
+              "payment_received_less",
+              "payment_confirmation_withdrawn",
+              "payment_less_answered",
+              "payment_claims_disputed"
             ],
             "title": "Notification Type",
             "type": "string"
@@ -13261,6 +13351,38 @@
             "title": "Amount Paise",
             "type": "integer"
           },
+          "brand_answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_rest",
+                  "paid_in_full"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The brand's latest answer to that; `brand_has_answered` says whether it answers what the creator says now",
+            "title": "Brand Answer"
+          },
+          "brand_answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Answered At"
+          },
+          "brand_has_answered": {
+            "title": "Brand Has Answered",
+            "type": "boolean"
+          },
           "brand_id": {
             "format": "uuid",
             "title": "Brand Id",
@@ -13378,6 +13500,30 @@
             "description": "When the creator said it has not arrived; null once they confirm",
             "title": "Not Received At"
           },
+          "received_less_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Less At"
+          },
+          "received_less_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All the creator says has arrived, when less than agreed",
+            "title": "Received Less Paise"
+          },
           "reference": {
             "anyOf": [
               {
@@ -13393,6 +13539,33 @@
             "title": "Reference Auto Matchable",
             "type": "boolean"
           },
+          "rest_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upi",
+                  "bank_transfer",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Method"
+          },
+          "rest_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Reference"
+          },
           "state": {
             "enum": [
               "due",
@@ -13401,6 +13574,7 @@
               "paid",
               "unconfirmed",
               "not_received",
+              "received_less",
               "confirmed"
             ],
             "title": "State",
@@ -13425,6 +13599,13 @@
           "marked_paid_at",
           "confirmed_at",
           "not_received_at",
+          "received_less_paise",
+          "received_less_at",
+          "brand_answer",
+          "brand_answered_at",
+          "brand_has_answered",
+          "rest_method",
+          "rest_reference",
           "has_open_dispute",
           "created_at",
           "updated_at",
@@ -13440,11 +13621,43 @@
         "type": "object"
       },
       "PaymentRead": {
-        "description": "A payment record, with its state read from the dates.\n\n`state` is not a stored column. It is worked out from `due_on`,\n`marked_paid_at`, `confirmed_at` and `not_received_at` against today, so it can never be\nstale (see models.py). `not_received`: the brand says it paid, and the\ncreator says it has not arrived. Show it as what each says, never as a\nfinding about the brand.",
+        "description": "A payment record, with its state read from the dates.\n\n`state` is not a stored column. It is worked out from `due_on`,\n`marked_paid_at`, `confirmed_at`, `not_received_at` and `received_less_at`\nagainst today, so it can never be stale (see models.py). `not_received` and\n`received_less`: the brand says it paid, and the creator says it has not\narrived, or that less came. Show each as what that side says, never as a\nfinding about either.",
         "properties": {
           "amount_paise": {
             "title": "Amount Paise",
             "type": "integer"
+          },
+          "brand_answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_rest",
+                  "paid_in_full"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The brand's latest answer to that; `brand_has_answered` says whether it answers what the creator says now",
+            "title": "Brand Answer"
+          },
+          "brand_answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Answered At"
+          },
+          "brand_has_answered": {
+            "title": "Brand Has Answered",
+            "type": "boolean"
           },
           "confirmed_at": {
             "anyOf": [
@@ -13532,6 +13745,30 @@
             "description": "When the creator said it has not arrived; null once they confirm",
             "title": "Not Received At"
           },
+          "received_less_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Less At"
+          },
+          "received_less_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All the creator says has arrived, when less than agreed",
+            "title": "Received Less Paise"
+          },
           "reference": {
             "anyOf": [
               {
@@ -13547,6 +13784,33 @@
             "title": "Reference Auto Matchable",
             "type": "boolean"
           },
+          "rest_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upi",
+                  "bank_transfer",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Method"
+          },
+          "rest_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Reference"
+          },
           "state": {
             "enum": [
               "due",
@@ -13555,6 +13819,7 @@
               "paid",
               "unconfirmed",
               "not_received",
+              "received_less",
               "confirmed"
             ],
             "title": "State",
@@ -13579,6 +13844,13 @@
           "marked_paid_at",
           "confirmed_at",
           "not_received_at",
+          "received_less_paise",
+          "received_less_at",
+          "brand_answer",
+          "brand_answered_at",
+          "brand_has_answered",
+          "rest_method",
+          "rest_reference",
           "has_open_dispute",
           "created_at",
           "updated_at"
@@ -13587,7 +13859,7 @@
         "type": "object"
       },
       "PaymentTotalsRead": {
-        "description": "How many payments, and how much, in each view, as of `as_of`.\n\n`overdue` is the part of `to_pay` past its due date. It is always\nreturned, zero included, so a screen can never hide it. `not_received` is\nthe part of `awaiting_confirmation` the creator says has not arrived: the\ncreator is not being waited on for it, the brand is.",
+        "description": "How many payments, and how much, in each view, as of `as_of`.\n\n`overdue` is the part of `to_pay` past its due date. It is always\nreturned, zero included, so a screen can never hide it. `not_received` is\nthe part of `awaiting_confirmation` the creator says has not arrived: the\ncreator is not being waited on for it, the brand is. `received_less` is the\npart they say came to less; its amount is what was agreed.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -13606,6 +13878,9 @@
           "overdue": {
             "$ref": "#/components/schemas/PaymentBucketRead"
           },
+          "received_less": {
+            "$ref": "#/components/schemas/PaymentBucketRead"
+          },
           "to_pay": {
             "$ref": "#/components/schemas/PaymentBucketRead"
           }
@@ -13616,6 +13891,7 @@
           "overdue",
           "awaiting_confirmation",
           "not_received",
+          "received_less",
           "finished"
         ],
         "title": "PaymentTotalsRead",
@@ -13717,7 +13993,7 @@
             "type": "integer"
           },
           "paid_on_time": {
-            "description": "Of those, marked paid by the due date. Not one the creator first said had not arrived, then confirmed more than three days after it was marked",
+            "description": "Of those, sent in full by the due date, by the brand's own dates. Not one the creator first said had not arrived, or came to less, then confirmed more than three days after it was marked; unless, for less, the brand said when it sent the rest",
             "title": "Paid On Time",
             "type": "integer"
           },
@@ -13730,6 +14006,7 @@
                 "type": "null"
               }
             ],
+            "description": "Of the confirmed payments whose day is known. In neither side of it: one the creator said came to less, then confirmed late; one whose rest the brand sent after the due date; one whose confirmation was taken back and given again days later",
             "title": "Paid On Time Share"
           },
           "payments_confirmed": {
@@ -15446,6 +15723,27 @@
         "title": "ReadinessRead",
         "type": "object"
       },
+      "ReceivedLessRequest": {
+        "additionalProperties": false,
+        "description": "How much the creator says has arrived.",
+        "properties": {
+          "amount_paise": {
+            "description": "All that has arrived so far, in paise; below the agreed amount. Say `not-received` when nothing has",
+            "examples": [
+              700000
+            ],
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount_paise"
+        ],
+        "title": "ReceivedLessRequest",
+        "type": "object"
+      },
       "RefreshIn": {
         "additionalProperties": false,
         "properties": {
@@ -15812,7 +16110,7 @@
                 "type": "null"
               }
             ],
-            "description": "Marked as sent on or before the due date. Null until marked, and while the creator says it has not arrived. False when they said so and confirmed it only more than three days after it was marked",
+            "description": "Sent in full on or before the due date, by the brand's own dates. Null until marked, and while the creator says it has not arrived or came to less. Null too when no day can be stated, unless its date was late already: they said it came to less and confirmed it more than three days after it was marked; the brand sent the rest after the due date; or they took a confirmation back and gave it again more than three days later. False when they said it had not arrived and confirmed it only more than three days after it was marked",
             "title": "Paid On Time"
           },
           "payment_confirmed_on": {
@@ -15863,6 +16161,7 @@
                   "paid",
                   "unconfirmed",
                   "not_received",
+                  "received_less",
                   "confirmed"
                 ],
                 "type": "string"
@@ -16287,7 +16586,7 @@
             "type": "integer"
           },
           "payments_sent_on_time": {
-            "description": "Of those, sent on time. Not one the creator says has not arrived, or said so and then confirmed more than three days after it was marked",
+            "description": "Of those, sent on time. Not one the creator says has not arrived or came to less, or said so and then confirmed more than three days after it was marked (unless, for less, the brand said when it sent the rest), or whose `paid_on_time` is null. Do not divide this by `payments_sent`: that counts payments whose day nobody can state, which are not late",
             "title": "Payments Sent On Time",
             "type": "integer"
           },
@@ -27581,7 +27880,7 @@
     },
     "/api/v1/brands/{brand_id}/reliability": {
       "get": {
-        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.",
+        "description": "A brand's payment record, built from what happened rather than from reviews. The figures are withheld until three deals have completed, because two out of two is not evidence of anything; `null` there means **not enough to say**, and must not be shown as zero. `currently_overdue`, `deals_not_received`, `deals_received_less`, `deals_rest_sent_late` and `deals_paid_unconfirmed` are always reported, including for a brand with no completed deals, so a new account can never hide a creator who is still waiting to be paid. Debts follow the person: if the brand's owner handed another brand over, the deals they agreed for it count here too until the creator confirms each was paid, so a record can hold deals this brand did not make.",
         "operationId": "read_brand_reliability_api_v1_brands__brand_id__reliability_get",
         "parameters": [
           {
@@ -39653,8 +39952,140 @@
       }
     },
     "/api/v1/deal-memos/{memo_id}/payment/confirm": {
+      "delete": {
+        "description": "For 24 hours after confirming, and once for each payment, the creator can take it back. What they last said stands again: that it never came, or came to less, with any answer the brand gave. If they had said neither, it reads as sent and unconfirmed. The brand is told.",
+        "operationId": "take_back_confirmation_api_v1_deal_memos__memo_id__payment_confirm_delete",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not confirmed, more than 24 hours ago, or taken back before"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request is not valid; `errors` names each field and why"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take back a confirmation made by mistake",
+        "tags": [
+          "payment"
+        ]
+      },
       "post": {
-        "description": "The creator confirms the money reached them. Only the creator on the deal can do this, and only after the brand has marked it sent.",
+        "description": "The creator confirms the full amount reached them. Check the bank app first: a screenshot can be faked. It can be taken back once, within 24 hours (`DELETE`, the same path): what you last said of the money, that it never came or came to less, then stands again. Only the creator on the deal can do this, and only after the brand has marked it sent.",
         "operationId": "confirm_received_api_v1_deal_memos__memo_id__payment_confirm_post",
         "parameters": [
           {
@@ -40974,6 +41405,458 @@
         "summary": "How to pay the creator by UPI",
         "tags": [
           "upi pay link"
+        ]
+      }
+    },
+    "/api/v1/deal-memos/{memo_id}/payment/received-less": {
+      "delete": {
+        "description": "Not a confirmation: use `confirm` for that. If the creator said before that the payment never came, and has not taken that back, it reads as `not_received` again: `DELETE .../not-received` takes that back too. Safe to repeat.",
+        "operationId": "take_back_received_less_api_v1_deal_memos__memo_id__payment_received_less_delete",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request is not valid; `errors` names each field and why"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take back that less arrived",
+        "tags": [
+          "payment"
+        ]
+      },
+      "post": {
+        "description": "The creator says how much of the payment has reached them in all. `state` becomes `received_less` until the creator confirms the full amount or takes this back. Check the bank app first: a screenshot can be faked. Said again after the brand's answer, it asks the brand again; said twice before one, it changes nothing.",
+        "operationId": "say_received_less_api_v1_deal_memos__memo_id__payment_received_less_post",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivedLessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Already confirmed, not marked as sent yet, or not less. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say less than the agreed amount arrived",
+        "tags": [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/deal-memos/{memo_id}/payment/received-less/answer": {
+      "post": {
+        "description": "The brand says it has sent the rest, with its method and reference, or that it paid in full. Once for each time the creator says it. It never removes what the creator said.",
+        "operationId": "answer_received_less_api_v1_deal_memos__memo_id__payment_received_less_answer_post",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+            "in": "header",
+            "name": "Brand-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+              "title": "Brand-Id"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerLessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The creator says nothing unanswered about this payment, or has since said another amount (`claim_changed`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The answer, method or reference is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer a creator who says less arrived",
+        "tags": [
+          "payment"
         ]
       }
     },

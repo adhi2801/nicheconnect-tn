@@ -230,12 +230,20 @@ class PeriodNumbersRead(BaseModel):
     payments_confirmed: int = Field(description="Payments the creator confirmed arriving")
     paid_on_time: int = Field(
         description=(
-            "Of those, marked paid by the due date. Not one the creator first "
-            "said had not arrived, then confirmed more than three days after it "
-            "was marked"
+            "Of those, sent in full by the due date, by the brand's own dates. "
+            "Not one the creator first said had not arrived, or came to less, "
+            "then confirmed more than three days after it was marked; "
+            "unless, for less, the brand said when it sent the rest"
         )
     )
-    paid_on_time_share: float | None
+    paid_on_time_share: float | None = Field(
+        description=(
+            "Of the confirmed payments whose day is known. In neither side of "
+            "it: one the creator said came to less, then confirmed late; one "
+            "whose rest the brand sent after the due date; one whose "
+            "confirmation was taken back and given again days later"
+        )
+    )
     urgent_alerts_sent: int = Field(
         description=(
             "Urgent notices sent outside the app, each counted once, tests left "

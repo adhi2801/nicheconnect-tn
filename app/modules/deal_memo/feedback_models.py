@@ -4,9 +4,10 @@ Three scores, 1 to 5 (`feedback_rules.SCORES`), and an optional note.
 Written once and never changed: the table refuses UPDATE, DELETE and
 TRUNCATE by trigger and the app's role may only read and add, like the deal
 record (D-057, D-100). Each answer is sealed onto the deal record by its
-fingerprint too. `window_ends_at` is fixed when it is written, so whether it
-may be seen is worked out on read (`feedback_rules.revealed`), and nothing
-sealed ever needs changing.
+fingerprint too. `window_ends_at` is fixed when it is written. Whether it may be
+seen is worked out on read (`feedback_rules.revealed`) from when the deal
+finished now, which a confirmation taken back and given again moves (D-257), so
+nothing sealed ever needs changing.
 
 ON DELETE RESTRICT on the memo: what each side said must never vanish as a
 side effect.

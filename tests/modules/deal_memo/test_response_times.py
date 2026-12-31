@@ -54,6 +54,17 @@ def test_saying_the_money_never_came_is_an_answer():
     assert waits(entries, *PAYMENT_CONFIRMED) == [2]
 
 
+def test_saying_less_came_is_an_answer():
+    """D-257: the same."""
+    entries = [
+        entry(DEAL_A, "payment_marked_paid", 0),
+        entry(DEAL_A, "payment_received_less", 3),
+        entry(DEAL_A, "payment_confirmed", 40 * 24),
+    ]
+
+    assert waits(entries, *PAYMENT_CONFIRMED) == [3]
+
+
 def test_a_resubmission_is_timed_again():
     entries = [
         entry(DEAL_A, "proof_submitted", 0),

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.export import MAX_ROWS_PER_SECTION, ExportedSection, allow, build_section
@@ -36,6 +36,7 @@ from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.exceptions import FeedbackClosed
 from app.modules.deal_memo.feedback_models import DealFeedback
 from app.modules.deal_memo.feedback_rules import (
+    FEEDBACK_WINDOW,
     MIN_ANSWERS,
     SCORES,
     may_answer,
@@ -90,7 +91,12 @@ class NoteAbout:
 
 
 def finished_at(db: Session, memo: DealMemo, now: datetime) -> datetime | None:
-    """When the deal finished, or None if it has not."""
+    """When the deal finished, or None if it has not.
+
+    Paid is when the creator confirmed it. One taken back (D-257) means the deal
+    is not finished: no answer is taken and one already given stays unseen, so
+    confirming again can start the 14 days afresh for both sides.
+    """
     if memo.status != "accepted":
         return None
     proofs = proof_service.list_for_memo(db, memo, now)
@@ -119,17 +125,33 @@ def view(db: Session, memo: DealMemo, side: str, now: datetime) -> FeedbackView:
     done = finished_at(db, memo, now)
     answers = _of(db, memo)
     mine, theirs = answers.get(side), answers.get(OTHER[side])
-    shown = (
-        theirs
-        if theirs is not None and revealed(mine is not None, theirs.window_ends_at, now)
-        else None
-    )
+    ends = window_ends(done) if done is not None else None
+    shown = theirs
+    if theirs is not None and mine is None:
+        shown = theirs if revealed(False, _hidden_until(db, theirs), now) else None
     return FeedbackView(
-        window_ends_at=window_ends(done) if done is not None else None,
+        window_ends_at=ends,
         open=may_answer(done, mine is not None, now) is None,
         mine=mine,
         theirs=shown,
     )
+
+
+def _hidden_until(db: Session, answer: DealFeedback) -> datetime | None:
+    """When an answer alone on its deal is shown; None while a confirmation is
+    taken back. From the one that stands now, as an answer is sealed and its
+    stored end never rewritten. `_shown` is the same in SQL. A deal cancelled
+    since changes nothing: the answer was given when it had finished."""
+    confirmed_at = db.execute(
+        select(PaymentStatus.confirmed_at).where(
+            PaymentStatus.deal_memo_id == answer.deal_memo_id
+        )
+    ).first()
+    if confirmed_at is None:
+        return answer.window_ends_at  # barter: no payment
+    if confirmed_at[0] is None:
+        return None
+    return max(window_ends(confirmed_at[0]), answer.window_ends_at)
 
 
 def give(
@@ -191,10 +213,18 @@ def fingerprint(feedback: DealFeedback) -> str:
 
 
 def _shown(now: datetime) -> ColumnElement[bool]:
-    """`feedback_rules.revealed`, asked in SQL of each answer."""
+    """`feedback_rules.revealed`, asked in SQL of each answer. An answer means
+    the deal had finished, so a payment not confirmed now was taken back."""
     other = aliased(DealFeedback)
+    still_running = exists().where(
+        PaymentStatus.deal_memo_id == DealFeedback.deal_memo_id,
+        or_(
+            PaymentStatus.confirmed_at.is_(None),
+            PaymentStatus.confirmed_at > now - FEEDBACK_WINDOW,
+        ),
+    )
     return or_(
-        DealFeedback.window_ends_at <= now,
+        and_(DealFeedback.window_ends_at <= now, ~still_running),
         exists().where(
             other.deal_memo_id == DealFeedback.deal_memo_id,
             other.author_side != DealFeedback.author_side,

@@ -7,7 +7,7 @@ record: a brand saying it has paid, and a creator saying it arrived.
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.attention import AttentionItem
@@ -20,6 +20,30 @@ from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.service import confirmation_deadline
 from app.modules.payment_status.upi_change_models import CreatorUpiChange
 
+# Never null, so `not_` of it keeps the payments nobody said it of.
+_LESS_UNANSWERED = and_(
+    PaymentStatus.received_less_at.is_not(None),
+    or_(
+        PaymentStatus.brand_answered_at.is_(None),
+        PaymentStatus.brand_answered_at < PaymentStatus.received_less_at,
+    ),
+)
+
+
+def _brands_kind(payment: PaymentStatus) -> str:
+    if payment.marked_paid_at is None:
+        return "pay_creator"
+    if payment.not_received_at is not None:
+        return "payment_not_received"
+    return "payment_received_less"
+
+
+def _creators_kind(payment: PaymentStatus) -> str:
+    # Never "confirm it": the brand says it is settled, and it may not be.
+    if payment.received_less_at is not None:
+        return "payment_less_answered"
+    return "confirm_payment"
+
 
 def for_brand(db: Session, brand_id: uuid.UUID) -> list[AttentionItem]:
     """Every payment the brand has not yet said it sent, and every one it says
@@ -30,11 +54,7 @@ def for_brand(db: Session, brand_id: uuid.UUID) -> list[AttentionItem]:
     """
     return [
         AttentionItem(
-            kind=(
-                "pay_creator"
-                if payment.marked_paid_at is None
-                else "payment_not_received"
-            ),
+            kind=_brands_kind(payment),
             due_on=payment.due_on,
             campaign_id=campaign_id,
             campaign_title=title,
@@ -56,6 +76,7 @@ def for_brand(db: Session, brand_id: uuid.UUID) -> list[AttentionItem]:
                 or_(
                     PaymentStatus.marked_paid_at.is_(None),
                     PaymentStatus.not_received_at.is_not(None),
+                    _LESS_UNANSWERED,
                 ),
             )
         ).tuples()
@@ -68,7 +89,8 @@ def for_creator(db: Session, creator_id: uuid.UUID, today: date) -> list[Attenti
     Confirming stays open after the window: a late confirmation is still a
     confirmation (D-033), so the item stays until it is given. A payment not
     yet due is not listed; there is nothing to do about it yet. Nor is one the
-    creator says has not arrived: the next move is the brand's (D-249).
+    creator says has not arrived, or came to less, until the brand answers: the
+    next move is the brand's (D-249, D-257).
     """
     items: list[AttentionItem] = []
     for payment, application_id, campaign_id, title, brand_name in db.execute(
@@ -81,10 +103,11 @@ def for_creator(db: Session, creator_id: uuid.UUID, today: date) -> list[Attenti
             Application.creator_id == creator_id,
             PaymentStatus.confirmed_at.is_(None),
             PaymentStatus.not_received_at.is_(None),
+            not_(_LESS_UNANSWERED),
         )
     ).tuples():
         if payment.marked_paid_at is not None:
-            kind, due_on = "confirm_payment", confirmation_deadline(payment)
+            kind, due_on = _creators_kind(payment), confirmation_deadline(payment)
         elif today > payment.due_on:
             kind, due_on = "payment_overdue", payment.due_on
         else:

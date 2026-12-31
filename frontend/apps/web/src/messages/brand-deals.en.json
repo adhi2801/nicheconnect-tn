@@ -43,6 +43,10 @@
         "title": "{name} says your payment has not arrived",
         "button": "Check the payment"
       },
+      "payment_received_less": {
+        "title": "{name} says less than you agreed has arrived",
+        "button": "Check the payment"
+      },
       "pay_creator": {
         "title": "Pay {name} {amount}",
         "titleNoAmount": "Pay {name}",

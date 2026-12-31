@@ -1,7 +1,7 @@
 """Every downgrade that would destroy unrecoverable data refuses while it exists.
 
 database.md section 6: losing such data must be a deliberate act, never a
-side effect of a rollback. Thirty-eight migrations refuse. Until 14 October 2026 each
+side effect of a rollback. Thirty-nine migrations refuse. Until 14 October 2026 each
 refusal had been proven only by hand, in the session that wrote it
 (database.md gap 6, item 98); a later edit to one could have let a rollback
 drop a deal's record or a person's block without anyone noticing.
@@ -76,6 +76,7 @@ REFUSING = {
     "a4d2c8f70e13": "offers to hand a brand over, and that they were accepted",
     "3c9e5a71d0b8": "who handed a brand over, which keeps their debts with them",
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
+    "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
 
@@ -972,3 +973,42 @@ def test_a_payment_the_creator_says_never_arrived(client, db, clock):
     refused = refusal(db, "7d1b6f0c2e94")
     assert f"{answers + 1} payments a creator says never arrived" in refused
     assert f"{sealed + 1} sealed entries" in refused
+
+
+@pytest.mark.parametrize("held", ["the creator's", "the brand's"])
+def test_an_answer_about_less_arriving(client, db, clock, held):
+    answers = count(
+        db,
+        "SELECT count(*) FROM payment_status"
+        " WHERE received_less_at IS NOT NULL OR brand_answer IS NOT NULL",
+    )
+    sealed = count(
+        db,
+        "SELECT count(*) FROM deal_record_entry WHERE kind IN"
+        " ('payment_received_less', 'payment_received_less_withdrawn',"
+        " 'payment_less_answered', 'payment_confirmation_withdrawn')",
+    )
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    memo = db.get(DealMemo, uuid.UUID(memo_id))
+    assert memo is not None
+    payment = PaymentStatus(
+        deal_memo_id=memo.id,
+        amount_paise=800_000,
+        due_on=clock.now.date(),
+        method="cash",
+        reference="cash",
+        marked_paid_at=clock.now,
+    )
+    if held == "the creator's":
+        payment.received_less_paise, payment.received_less_at = 700_000, clock.now
+        kind, role = "payment_received_less", "creator"
+    else:
+        payment.brand_answer, payment.brand_answered_at = "paid_in_full", clock.now
+        kind, role = "payment_less_answered", "brand"
+    db.add(payment)
+    record_service.append(db, memo, kind=kind, actor_role=role, now=clock.now)
+    db.flush()
+
+    refused = refusal(db, "5e9c1a7d30b4")
+    assert f"{answers + 1} payments with an answer about less" in refused
+    assert f"{sealed + 1} sealed" in refused

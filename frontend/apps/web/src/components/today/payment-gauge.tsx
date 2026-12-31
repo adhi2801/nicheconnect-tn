@@ -14,8 +14,8 @@ const CY = 108;
 const ARC = `M ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${CX + R} ${CY}`;
 const GAP = 1.4; // between segments, in hundredths of the arc
 
-/** Where all the person's payments stand as one half-circle: confirmed, waiting to be confirmed, said not to have arrived, and not yet marked as paid
- *  (striped, because it is the part still to come; the part said not to have arrived is crossed). The words and amounts beside it say the same thing. */
+/** Where all the person's payments stand as one half-circle: confirmed, waiting to be confirmed, said not to have arrived or to have come to less, and not yet marked as paid
+ *  (striped, because it is the part still to come; the part the creator says is missing or short is crossed). The words and amounts beside it say the same thing. */
 export function PaymentGauge({ role }: { role: Role }) {
   const totals = usePaymentTotals();
   const hatchId = useId();
@@ -25,14 +25,15 @@ export function PaymentGauge({ role }: { role: Role }) {
 
   const done = totals.data.finished.amount_paise;
   const denied = totals.data.not_received.amount_paise; // the creator says it never came (D-249), so nobody waits for them to confirm it
-  const waiting = totals.data.awaiting_confirmation.amount_paise - denied;
+  const short = totals.data.received_less.amount_paise; // they say less than agreed came (D-257): the same
+  const waiting = totals.data.awaiting_confirmation.amount_paise - denied - short;
   const notMarked = totals.data.to_pay.amount_paise;
-  const sum = done + waiting + denied + notMarked;
+  const sum = done + waiting + denied + short + notMarked;
   const pct = sum > 0 ? Math.round((done / sum) * 100) : 0;
   const parts = sum > 0 ? [
     { key: "done", share: (done / sum) * 100, stroke: "var(--c-gauge-deep)" },
     { key: "waiting", share: (waiting / sum) * 100, stroke: "var(--c-gauge-mid)" },
-    { key: "denied", share: (denied / sum) * 100, stroke: `url(#${crossedId})` },
+    { key: "denied", share: ((denied + short) / sum) * 100, stroke: `url(#${crossedId})` },
     { key: "notMarked", share: (notMarked / sum) * 100, stroke: `url(#${hatchId})` },
   ] : [];
   let start = 0;
@@ -40,6 +41,7 @@ export function PaymentGauge({ role }: { role: Role }) {
     { label: tToday("gauge.legendConfirmed"), amount: done, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-deep" /> },
     { label: tToday("gauge.legendWaiting"), amount: waiting, swatch: <span aria-hidden className="size-3 rounded-full bg-gauge-mid" /> },
     ...(denied > 0 ? [{ label: tToday("gauge.legendNotReceived"), amount: denied, swatch: <span aria-hidden className="crossed size-3 rounded-full ring-1 ring-bad" /> }] : []),
+    ...(short > 0 ? [{ label: tToday("gauge.legendReceivedLess"), amount: short, swatch: <span aria-hidden className="crossed size-3 rounded-full ring-1 ring-bad" /> }] : []),
     { label: tToday("gauge.legendNotMarked"), amount: notMarked, swatch: <span aria-hidden className="hatch size-3 rounded-full ring-1 ring-gauge-mid" /> },
   ];
   return (
