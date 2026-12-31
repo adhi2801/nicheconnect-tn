@@ -160,6 +160,8 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "sign_in_proved",
     "recovery_codes_made",
     "recovery_code_used",
+    # The brand corrected a payment reference (D-261): look for that one.
+    "payment_reference_corrected",
 )
 MAX_DETAILS_LENGTH = 2000
 

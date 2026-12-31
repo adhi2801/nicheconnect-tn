@@ -131,6 +131,7 @@ def _result(
                 today,
                 has_open_dispute=outcome.payment.id in disputed,
                 same_reference=shared.get(outcome.payment.id),
+                corrections=[],  # only just marked sent
             ),
             problem=None,
         )

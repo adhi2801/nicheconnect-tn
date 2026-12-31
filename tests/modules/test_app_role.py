@@ -42,6 +42,7 @@ SEALED = {
     "deal_record_entry",
     "deal_record_timestamp",
     "dispute_event",
+    "payment_reference_correction",
 }
 # Added to and changed, never removed: a takedown is the record the IT Rules
 # ask us to keep (item 52, rule 3(1)(g)).

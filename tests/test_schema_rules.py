@@ -52,6 +52,7 @@ APPEND_ONLY_TABLES = {
     "deal_record_checkpoint",
     "deal_record_entry",
     "deal_record_timestamp",
+    "payment_reference_correction",
 }
 # Sealed the same way: those above, and dispute events since item 99, which
 # keep an updated_at that always equals created_at.

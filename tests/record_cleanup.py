@@ -25,6 +25,7 @@ from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.deal_memo.shipment_models import BarterShipment
 from app.modules.disputes.event_models import DisputeEvent
 from app.modules.disputes.models import Dispute
+from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.models import PaymentStatus
 from tests.owner import owner_engine
 
@@ -59,6 +60,14 @@ def remove_deal_records(memo_ids: Iterable[uuid.UUID]) -> None:
         # A barter shipment holds its memo by RESTRICT too (D-131).
         connection.execute(
             delete(BarterShipment).where(BarterShipment.deal_memo_id.in_(memos))
+        )
+        # Corrected payment references are sealed the same way (D-261).
+        connection.execute(
+            delete(PaymentReferenceCorrection).where(
+                PaymentReferenceCorrection.payment_id.in_(
+                    select(PaymentStatus.id).where(PaymentStatus.deal_memo_id.in_(memos))
+                )
+            )
         )
         connection.execute(
             delete(DisputeEvent).where(

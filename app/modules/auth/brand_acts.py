@@ -203,6 +203,7 @@ NAMED_TO_CREATORS: Final[frozenset[str]] = frozenset(
         "draft_changes_requested",
         "payment_marked_paid",
         "payment_less_answered",
+        "payment_reference_corrected",
     }
 )
 

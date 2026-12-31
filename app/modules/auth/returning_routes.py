@@ -188,6 +188,10 @@ WRITE_ROUTES: Final[Mapping[Route, ReturnClass]] = MappingProxyType(
         ("POST", "/api/v1/deal-memos/{memo_id}/payment/received-less"): R.PROOF_ONLY,
         (
             "POST",
+            "/api/v1/deal-memos/{memo_id}/payment/correct-reference",
+        ): R.PROOF_ONLY,
+        (
+            "POST",
             "/api/v1/deal-memos/{memo_id}/payment/received-less/answer",
         ): R.PROOF_ONLY,
         ("POST", "/api/v1/deal-memos/{memo_id}/payment/dispute"): R.PROOF_ONLY,

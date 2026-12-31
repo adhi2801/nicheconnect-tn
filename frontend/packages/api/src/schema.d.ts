@@ -2670,6 +2670,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deal-memos/{memo_id}/payment/correct-reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct a mistyped payment reference
+         * @description The brand corrects the method and reference it gave, for the payment or for the rest, until the creator confirms and three times at most. Both sides keep seeing what it said before (`corrections`), and the creator is told. No date, amount or deadline changes, and what the creator says of the money stands. A UPI reference given before is asked about, as when marking a payment sent.
+         */
+        post: operations["correct_reference_api_v1_deal_memos__memo_id__payment_correct_reference_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deal-memos/{memo_id}/payment/dispute": {
         parameters: {
             query?: never;
@@ -7094,6 +7114,61 @@ export interface components {
             usage_rights_days: number | null;
         };
         /**
+         * CorrectReferenceRequest
+         * @description What a mistyped reference should have said.
+         */
+        CorrectReferenceRequest: {
+            /**
+             * Method
+             * @description How the money was sent
+             * @enum {string}
+             */
+            method: "upi" | "bank_transfer" | "cash";
+            /**
+             * Part
+             * @description The reference given when it was marked sent, or the rest's
+             * @enum {string}
+             */
+            part: "payment" | "rest";
+            /**
+             * Reference
+             * @description The UPI reference number, the bank UTR, or a note saying how cash was handed over. A UPI reference is 12 digits, a NEFT UTR 16 characters, an RTGS UTR 22.
+             * @example 412345678901
+             */
+            reference: string;
+            /**
+             * Reference Checked
+             * @description True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked
+             * @default false
+             */
+            reference_checked: boolean;
+        };
+        /**
+         * CorrectionRead
+         * @description What a reference said before the brand corrected it (D-261).
+         */
+        CorrectionRead: {
+            /**
+             * Corrected At
+             * Format: date-time
+             */
+            corrected_at: string;
+            /** Number */
+            number: number;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "payment" | "rest";
+            /**
+             * Previous Method
+             * @enum {string}
+             */
+            previous_method: "upi" | "bank_transfer" | "cash";
+            /** Previous Reference */
+            previous_reference: string;
+        };
+        /**
          * CreatorCheckRead
          * @description What a brand reads about the creator before agreeing.
          */
@@ -10001,7 +10076,7 @@ export interface components {
              * Muted Types
              * @description Kept in the app only, never sent. Urgent types are refused.
              */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
             /**
              * Quiet From
              * @description A time of day in Tamil Nadu, to the minute (`22:00`). Both ends or neither; a window may cross midnight.
@@ -10025,7 +10100,7 @@ export interface components {
          */
         NotificationPreferencesRead: {
             /** Always Sent */
-            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used")[];
+            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
             /**
              * Digest
              * @enum {string}
@@ -10039,7 +10114,7 @@ export interface components {
              */
             is_default: boolean;
             /** Muted Types */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
             /**
              * Quiet From
              * @description HH:MM, Tamil Nadu time
@@ -10084,7 +10159,7 @@ export interface components {
              * Notification Type
              * @enum {string}
              */
-            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used";
+            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected";
             /** Read At */
             read_at: string | null;
         };
@@ -10769,6 +10844,11 @@ export interface components {
             /** Confirmed At */
             confirmed_at: string | null;
             /**
+             * Corrections
+             * @description What the brand's references said before each correction, oldest first; empty when never corrected. Only corrections: a new answer to 'less arrived' replaces the rest's reference and is not listed
+             */
+            corrections: components["schemas"]["CorrectionRead"][];
+            /**
              * Created At
              * Format: date-time
              */
@@ -10868,6 +10948,11 @@ export interface components {
             brand_has_answered: boolean;
             /** Confirmed At */
             confirmed_at: string | null;
+            /**
+             * Corrections
+             * @description What the brand's references said before each correction, oldest first; empty when never corrected. Only corrections: a new answer to 'less arrived' replaces the rest's reference and is not listed
+             */
+            corrections: components["schemas"]["CorrectionRead"][];
             /**
              * Created At
              * Format: date-time
@@ -28373,6 +28458,126 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    correct_reference_api_v1_deal_memos__memo_id__payment_correct_reference_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
+                "Brand-Id"?: string | null;
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectReferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Already confirmed, not marked as sent yet, no reference for the rest (`no_rest_to_correct`), the same as before (`correction_changes_nothing`), corrected three times (`no_corrections_left`), or a UPI reference given before (`reference_already_used`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The method or reference is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
                 };
             };
         };

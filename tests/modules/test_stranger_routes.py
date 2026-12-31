@@ -142,6 +142,11 @@ REASON = "The payment was marked sent on 8 September but nothing has reached my 
 BODIES: dict[str, dict[str, Any]] = {
     "ReceivedLessRequest": {"amount_paise": 100},
     "AnswerLessRequest": {"answer": "paid_in_full", "received_less_paise": 100},
+    "CorrectReferenceRequest": {
+        "part": "payment",
+        "method": "upi",
+        "reference": "412345678901",
+    },
     "BriefDraftCreate": {
         "idea": "Our new millet laddu box for Pongal, from Madurai food creators."
     },

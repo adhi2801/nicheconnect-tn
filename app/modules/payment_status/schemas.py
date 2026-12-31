@@ -9,6 +9,10 @@ from pydantic_core import PydanticCustomError
 
 from app.core.literals import ensure_same_values
 from app.core.taxonomy import CURRENCY
+from app.modules.payment_status.correction_models import (
+    PARTS,
+    PaymentReferenceCorrection,
+)
 from app.modules.payment_status.listing import VIEWS, Bucket, PaymentRow, PaymentTotals
 from app.modules.payment_status.models import (
     BRAND_ANSWERS,
@@ -56,15 +60,15 @@ PaymentState = Literal[
     "confirmed",
 ]
 
+ReferencePart = Literal["payment", "rest"]
 AlsoFor = Literal["another_creator", "this_payment", "your_other_deals"]
 
 # Keeps these lists honest against the database's own allow-lists.
 ensure_same_values("PaymentMethod", PaymentMethod, PAYMENT_METHODS)
 ensure_same_values("PaymentState", PaymentState, PAYMENT_STATES)
 ensure_same_values("BrandAnswer", BrandAnswer, BRAND_ANSWERS)
-
-
 ensure_same_values("AlsoFor", AlsoFor, ALSO_FOR)
+ensure_same_values("ReferencePart", ReferencePart, PARTS)
 
 _CHECKED = (
     "True once the brand has checked a UPI reference it was asked about "
@@ -95,6 +99,14 @@ class MarkPaidRequest(BaseModel):
         ),
     ]
     reference_checked: bool = Field(default=False, description=_CHECKED)
+
+
+class CorrectReferenceRequest(MarkPaidRequest):
+    """What a mistyped reference should have said."""
+
+    part: ReferencePart = Field(
+        description="The reference given when it was marked sent, or the rest's"
+    )
 
 
 class ReceivedLessRequest(BaseModel):
@@ -168,6 +180,18 @@ class SameReferenceRead(BaseModel):
     amount_paise: int = Field(description="What those deals agreed, in all")
 
 
+class CorrectionRead(BaseModel):
+    """What a reference said before the brand corrected it (D-261)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    part: ReferencePart
+    previous_method: PaymentMethod
+    previous_reference: str
+    corrected_at: datetime
+
+
 class PaymentRead(BaseModel):
     """A payment record, with its state read from the dates.
 
@@ -216,6 +240,13 @@ class PaymentRead(BaseModel):
             "for something else too. A reason to look in the bank app, never a finding"
         )
     )
+    corrections: list[CorrectionRead] = Field(
+        description=(
+            "What the brand's references said before each correction, oldest "
+            "first; empty when never corrected. Only corrections: a new answer "
+            "to 'less arrived' replaces the rest's reference and is not listed"
+        )
+    )
     # A payment being argued about is held at `late` rather than hardening
     # into `unpaid` (D-027), so the UI can say why.
     has_open_dispute: bool
@@ -229,6 +260,7 @@ def to_read(
     *,
     has_open_dispute: bool = False,
     same_reference: SameReference | None,
+    corrections: list[PaymentReferenceCorrection],
 ) -> PaymentRead:
     """Build the response, including the parts that are worked out."""
     return PaymentRead(
@@ -255,6 +287,7 @@ def to_read(
         same_reference=SameReferenceRead.model_validate(same_reference)
         if same_reference
         else None,
+        corrections=[CorrectionRead.model_validate(one) for one in corrections],
         has_open_dispute=has_open_dispute,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
@@ -466,6 +499,7 @@ def to_list_item(
     *,
     has_open_dispute: bool,
     same_reference: SameReference | None,
+    corrections: list[PaymentReferenceCorrection],
 ) -> PaymentListItem:
     return PaymentListItem(
         **to_read(
@@ -473,6 +507,7 @@ def to_list_item(
             today,
             has_open_dispute=has_open_dispute,
             same_reference=same_reference,
+            corrections=corrections,
         ).model_dump(),
         campaign_id=row.campaign_id,
         campaign_title=row.campaign_title,

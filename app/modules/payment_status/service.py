@@ -34,6 +34,7 @@ from app.modules.deal_memo.exceptions import MemoNotFound
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.payment_status import same_reference
+from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.exceptions import (
     BarterMemoHasNoPayment,
     InvalidPaymentReference,
@@ -52,7 +53,7 @@ from app.modules.payment_status.models import (
 
 # Tables this module answers for in a data export. A payment record is about
 # money owed to a person, so both parties are entitled to a copy of it.
-EXPORTED_TABLES = frozenset({"payment_status"})
+EXPORTED_TABLES = frozenset({"payment_status", "payment_reference_correction"})
 
 EXPORT_FIELDS = allow(
     "id",
@@ -73,6 +74,17 @@ EXPORT_FIELDS = allow(
     "rest_reference",
     "created_at",
     "updated_at",
+)
+
+CORRECTION_EXPORT_FIELDS = allow(
+    "id",
+    "payment_id",
+    "number",
+    "part",
+    "previous_method",
+    "previous_reference",
+    "corrected_at",
+    "created_at",
 )
 
 # States, read from the facts. Never stored.
@@ -567,6 +579,20 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             ).all()
         )
 
+    corrected: list[PaymentReferenceCorrection] = []
+    if rows:
+        corrected = list(
+            db.scalars(
+                select(PaymentReferenceCorrection)
+                .where(PaymentReferenceCorrection.payment_id.in_({r.id for r in rows}))
+                .order_by(
+                    PaymentReferenceCorrection.payment_id,
+                    PaymentReferenceCorrection.number,
+                )
+                .limit(MAX_ROWS_PER_SECTION + 1)
+            ).all()
+        )
+
     return [
         build_section(
             "payments",
@@ -580,7 +606,17 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             ),
             objects=rows,
             fields=EXPORT_FIELDS,
-        )
+        ),
+        build_section(
+            "payment_reference_corrections",
+            table="payment_reference_correction",
+            purpose=(
+                "What the brand's payment references said before it corrected "
+                "them, and when."
+            ),
+            objects=corrected,
+            fields=CORRECTION_EXPORT_FIELDS,
+        ),
     ]
 
 

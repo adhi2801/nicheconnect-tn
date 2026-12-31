@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
+from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import accepted_memo, brand_user, creator_user
 from tests.factories import build_brand, create_account, unique_test_phone
@@ -79,6 +80,7 @@ REFUSING = {
     "a4d2c8f70e13": "offers to hand a brand over, and that they were accepted",
     "3c9e5a71d0b8": "who handed a brand over, which keeps their debts with them",
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
+    "d7a3c5e9f012": "payment references corrected, and their sealed entries",
     "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
@@ -1081,3 +1083,46 @@ def test_phone_changes_still_waiting(db):
     )
 
     assert f"{before + 1} phone change(s) still waiting" in refusal(db, "b7e40c92d1f6")
+
+
+@pytest.mark.parametrize("held", ["a correction", "its sealed entry"])
+def test_corrected_payment_references(client, db, clock, held):
+    corrected = count(db, "SELECT count(*) FROM payment_reference_correction")
+    sealed = count(
+        db,
+        "SELECT count(*) FROM deal_record_entry"
+        " WHERE kind = 'payment_reference_corrected'",
+    )
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    memo = db.get(DealMemo, uuid.UUID(memo_id))
+    assert memo is not None
+    if held == "a correction":
+        payment = PaymentStatus(
+            deal_memo_id=memo.id, amount_paise=800_000, due_on=clock.now.date()
+        )
+        db.add(payment)
+        db.flush()
+        db.add(
+            PaymentReferenceCorrection(
+                payment_id=payment.id,
+                number=1,
+                part="payment",
+                previous_method="cash",
+                previous_reference="cash",
+                corrected_at=clock.now,
+            )
+        )
+        corrected += 1
+    else:
+        record_service.append(
+            db,
+            memo,
+            kind="payment_reference_corrected",
+            actor_role="brand",
+            now=clock.now,
+        )
+        sealed += 1
+    db.flush()
+
+    refused = refusal(db, "d7a3c5e9f012")
+    assert f"{corrected} corrected payment references, and {sealed} sealed" in refused

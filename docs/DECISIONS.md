@@ -3495,3 +3495,20 @@ Newest entries at the bottom.
   6. **What it does not fix.** A made-up reference that was never used is not caught: only the receiver's own bank can say (`trust-and-safety.md`). It is a reason to look, never a finding about the brand.
   7. **Erode Harish's yes** to the sentence this adds to `docs/standards/trust-and-safety.md`, which belongs to both founders: given on 31 December 2026, relayed by Adhi ("he said yes").
 - Proven by: `tests/modules/payment_status/test_same_reference_api.py`, with every rule broken on purpose and seen caught.
+
+## D-261: A brand can correct a mistyped payment reference
+- Date: 2026-12-31
+- Approved by: Adhi, in session: the plan on 30 December 2026, "yes build all three payment fixes in that order"; the table on 31 December, "yes", to "Do you approve adding this one new table, `payment_reference_correction`, with its migration, the new creator notice and the new deal record entry, for payment fix three?"
+- Context: the check of the payment capability (C16). A reference typed wrongly could never be put right, so an honest brand was left looking as if it had not paid.
+- Options considered: A) correct it until the creator confirms, keeping what it said; B) change it with nothing kept; C) leave it, and settle it in a dispute.
+- Chosen: A.
+- Reason: B would let a made-up number be swapped unseen, and C makes a slip a quarrel. MemberClicks lets a recorded payment's reference be corrected and [logs each edit](https://help.memberclicks.com/hc/en-us/articles/43405467759373-Editing-Ad-Hoc-invoices-and-credit-memos); Dynamics allows it [while the entry is open](https://community.dynamics.com/forums/thread/details/?threadid=97757806-b7e0-ee11-904d-000d3a57434b) (search results, 31 December 2026). Ours also shows the other side what was said first, and seals it. How often others allow it: not found; three is Adhi's number.
+- Consequences / follow-ups:
+  1. `POST /deal-memos/{id}/payment/correct-reference`, for the brand: the payment's reference or the rest's, its method with it. Three for each payment, over both, held by the database too.
+  2. **It changes nothing else.** No date, amount or deadline moves. "Not received", "less arrived" and the brand's own answer stand: only the creator settles the money.
+  3. **Both sides see what each correction replaced** (`corrections` on the payment), and the creator is told. A new answer to "less arrived" is not a correction: it replaces the rest's reference as D-257 set, and is not in that list. The deal's record seals the fingerprints of both.
+  4. A UPI reference given before is asked about, as D-260 does; the one being corrected is not compared with itself.
+  5. `payment_reference_correction` holds what was replaced, for as long as the payment's own record; both sides' exports hold it. The database refuses to change or delete a row (Adhi, 31 December 2026, "yes"), so erasing old payment records needs the owner's login, as for the deal record. The migration's downgrade refuses while there is one.
+  6. **Erode Harish's yes** to the lines this changes in `docs/standards/trust-and-safety.md` and `docs/standards/database.md`, which belong to both founders: given on 31 December 2026, relayed by Adhi ("yes").
+  7. **What it does not fix.** It cannot tell a slip from a better guess: only the receiver's own bank shows that, so a correction is never proof of payment.
+- Proven by: `tests/modules/payment_status/test_correct_reference_api.py` and `test_payment_concurrency.py`, with every rule broken on purpose and seen caught; speed in `docs/PERFORMANCE.md`.

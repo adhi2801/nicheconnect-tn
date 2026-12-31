@@ -74,6 +74,7 @@ CLASSES = {
         "deal_record_entry",
         "deal_record_timestamp",
         "dispute_event",
+        "payment_reference_correction",
     },
     "kept": {"alembic_version", "takedown"},
     "deletes": {
@@ -846,7 +847,7 @@ def test_the_tables_classified_are_69_by_kind():
     `notification_delivery`: 57; AU1 `account_return`, its alerts and
     `recovery_code`: 60."""
     assert {kind: len(names) for kind, names in CLASSES.items()} == {
-        "sealed": 7,
+        "sealed": 8,
         "kept": 2,
         "deletes": 60,
     }
@@ -866,8 +867,8 @@ def test_no_retention_purge_reads_a_setting_over_a_never_deleted_table():
 
     The 1% upper bound holds only while nothing deletes from the sealed and
     kept tables. The registry declares how long each kind is kept after an
-    account goes, and four kinds hold such a table; a purge reading one of
-    those periods would delete from them. So the four settings, and
+    account goes, and five kinds hold such a table; a purge reading one of
+    those periods would delete from them. So the five settings, and
     `kept_for_days`, which reads any of them, may be read only where they
     are declared (the settings, the registry) and shown (the deletion page's
     router); a purge built elsewhere fails here until D1 is decided again.
@@ -882,6 +883,8 @@ def test_no_retention_purge_reads_a_setting_over_a_never_deleted_table():
     guarded = never_deleted_settings()
     assert guarded == {
         "retention_deal_record_days",
+        # Corrected references (D-261).
+        "retention_payment_record_days",
         "retention_dispute_days",
         "retention_takedown_days",
         "retention_admin_log_days",

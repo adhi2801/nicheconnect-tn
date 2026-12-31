@@ -47,7 +47,7 @@ _ERRORS: ResponseDocs = {
 }
 
 
-def _errors(why: str) -> dict[int | str, dict[str, Any]]:
+def errors(why: str) -> dict[int | str, dict[str, Any]]:
     return {**_ERRORS, 409: problem_doc(why)}
 
 
@@ -62,7 +62,7 @@ def _errors(why: str) -> dict[int | str, dict[str, Any]]:
         "be faked. Said again after the brand's answer, it asks the brand again; "
         "said twice before one, it changes nothing."
     ),
-    responses=_errors("Already confirmed, not marked as sent yet, or not less"),
+    responses=errors("Already confirmed, not marked as sent yet, or not less"),
 )
 @shared_rate_limit(ANSWER_LIMIT, scope=ANSWER_SCOPE, key=per_account)
 def say_received_less(
@@ -109,7 +109,7 @@ def take_back_received_less(
         "removes what the creator said."
     ),
     responses={
-        **_errors(
+        **errors(
             "The creator says nothing unanswered about this payment, or has since "
             "said another amount (`claim_changed`), or this UPI reference was given "
             "before (`reference_already_used`)"
@@ -153,7 +153,7 @@ def answer_received_less(
         "or came to less, with any answer the brand gave. If they had said "
         "neither, it reads as sent and unconfirmed. The brand is told."
     ),
-    responses=_errors("Not confirmed, more than 24 hours ago, or taken back before"),
+    responses=errors("Not confirmed, more than 24 hours ago, or taken back before"),
 )
 @shared_rate_limit(ANSWER_LIMIT, scope=ANSWER_SCOPE, key=per_account)
 def take_back_confirmation(

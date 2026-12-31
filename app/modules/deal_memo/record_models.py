@@ -97,6 +97,9 @@ RECORD_KINDS: tuple[str, ...] = (
     "payment_received_less_withdrawn",
     "payment_less_answered",
     "payment_confirmation_withdrawn",
+    # The brand correcting a mistyped payment reference (D-261): fingerprints of
+    # what it said before and what it says now.
+    "payment_reference_corrected",
 )
 # The entries that open a chain of their own; any other first entry is
 # preceded by `record_started`.

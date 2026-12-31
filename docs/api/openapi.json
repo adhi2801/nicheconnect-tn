@@ -5621,6 +5621,98 @@
         "title": "ContentItemRead",
         "type": "object"
       },
+      "CorrectReferenceRequest": {
+        "additionalProperties": false,
+        "description": "What a mistyped reference should have said.",
+        "properties": {
+          "method": {
+            "description": "How the money was sent",
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "part": {
+            "description": "The reference given when it was marked sent, or the rest's",
+            "enum": [
+              "payment",
+              "rest"
+            ],
+            "title": "Part",
+            "type": "string"
+          },
+          "reference": {
+            "description": "The UPI reference number, the bank UTR, or a note saying how cash was handed over. A UPI reference is 12 digits, a NEFT UTR 16 characters, an RTGS UTR 22.",
+            "examples": [
+              "412345678901"
+            ],
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Reference",
+            "type": "string"
+          },
+          "reference_checked": {
+            "default": false,
+            "description": "True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked",
+            "title": "Reference Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method",
+          "reference",
+          "part"
+        ],
+        "title": "CorrectReferenceRequest",
+        "type": "object"
+      },
+      "CorrectionRead": {
+        "description": "What a reference said before the brand corrected it (D-261).",
+        "properties": {
+          "corrected_at": {
+            "format": "date-time",
+            "title": "Corrected At",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "part": {
+            "enum": [
+              "payment",
+              "rest"
+            ],
+            "title": "Part",
+            "type": "string"
+          },
+          "previous_method": {
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash"
+            ],
+            "title": "Previous Method",
+            "type": "string"
+          },
+          "previous_reference": {
+            "title": "Previous Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "part",
+          "previous_method",
+          "previous_reference",
+          "corrected_at"
+        ],
+        "title": "CorrectionRead",
+        "type": "object"
+      },
       "CreatorCheckRead": {
         "description": "What a brand reads about the creator before agreeing.",
         "properties": {
@@ -11673,11 +11765,12 @@
                 "sign_in_limits_ending",
                 "sign_in_proved",
                 "recovery_codes_made",
-                "recovery_code_used"
+                "recovery_code_used",
+                "payment_reference_corrected"
               ],
               "type": "string"
             },
-            "maxItems": 82,
+            "maxItems": 83,
             "title": "Muted Types",
             "type": "array"
           },
@@ -11811,7 +11904,8 @@
                 "sign_in_limits_ending",
                 "sign_in_proved",
                 "recovery_codes_made",
-                "recovery_code_used"
+                "recovery_code_used",
+                "payment_reference_corrected"
               ],
               "type": "string"
             },
@@ -11919,7 +12013,8 @@
                 "sign_in_limits_ending",
                 "sign_in_proved",
                 "recovery_codes_made",
-                "recovery_code_used"
+                "recovery_code_used",
+                "payment_reference_corrected"
               ],
               "type": "string"
             },
@@ -12102,7 +12197,8 @@
               "sign_in_limits_ending",
               "sign_in_proved",
               "recovery_codes_made",
-              "recovery_code_used"
+              "recovery_code_used",
+              "payment_reference_corrected"
             ],
             "title": "Notification Type",
             "type": "string"
@@ -13762,6 +13858,14 @@
             ],
             "title": "Confirmed At"
           },
+          "corrections": {
+            "description": "What the brand's references said before each correction, oldest first; empty when never corrected. Only corrections: a new answer to 'less arrived' replaces the rest's reference and is not listed",
+            "items": {
+              "$ref": "#/components/schemas/CorrectionRead"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -13967,6 +14071,7 @@
           "rest_method",
           "rest_reference",
           "same_reference",
+          "corrections",
           "has_open_dispute",
           "created_at",
           "updated_at",
@@ -14031,6 +14136,14 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "corrections": {
+            "description": "What the brand's references said before each correction, oldest first; empty when never corrected. Only corrections: a new answer to 'less arrived' replaces the rest's reference and is not listed",
+            "items": {
+              "$ref": "#/components/schemas/CorrectionRead"
+            },
+            "title": "Corrections",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -14224,6 +14337,7 @@
           "rest_method",
           "rest_reference",
           "same_reference",
+          "corrections",
           "has_open_dispute",
           "created_at",
           "updated_at"
@@ -40939,6 +41053,184 @@
           }
         ],
         "summary": "Confirm the payment arrived",
+        "tags": [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/deal-memos/{memo_id}/payment/correct-reference": {
+      "post": {
+        "description": "The brand corrects the method and reference it gave, for the payment or for the rest, until the creator confirms and three times at most. Both sides keep seeing what it said before (`corrections`), and the creator is told. No date, amount or deadline changes, and what the creator says of the money stands. A UPI reference given before is asked about, as when marking a payment sent.",
+        "operationId": "correct_reference_api_v1_deal_memos__memo_id__payment_correct_reference_post",
+        "parameters": [
+          {
+            "description": "The memo's id",
+            "in": "path",
+            "name": "memo_id",
+            "required": true,
+            "schema": {
+              "description": "The memo's id",
+              "format": "uuid",
+              "title": "Memo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+            "in": "header",
+            "name": "Brand-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one.",
+              "title": "Brand-Id"
+            }
+          },
+          {
+            "description": "Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectReferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No access token, or it is invalid or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "This account type cannot use this endpoint"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "No such memo, or it is not yours, or it has no payment record"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Already confirmed, not marked as sent yet, no reference for the rest (`no_rest_to_correct`), the same as before (`correction_changes_nothing`), corrected three times (`no_corrections_left`), or a UPI reference given before (`reference_already_used`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "The method or reference is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Too many requests; see the Retry-After header"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Can't guarantee this request runs only once right now. Safe to retry"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Correct a mistyped payment reference",
         "tags": [
           "payment"
         ]

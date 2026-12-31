@@ -37,9 +37,10 @@ from app.modules.disputes.event_models import DisputeEvent
 from app.modules.disputes.exceptions import DisputeAlreadyClosed, DisputeAlreadyOpen
 from app.modules.disputes.models import Dispute
 from app.modules.notifications.models import Notification
-from app.modules.payment_status import received_less
+from app.modules.payment_status import corrections, received_less
 from app.modules.payment_status import service as payments
 from app.modules.payment_status.exceptions import (
+    NoCorrectionsLeft,
     NothingToAnswer,
     PaymentAlreadyConfirmed,
     PaymentAlreadyMarkedPaid,
@@ -377,6 +378,59 @@ def test_a_confirmation_and_less_at_once_never_both_stand(sent, slow_writes):
         row = session.get(PaymentStatus, payment)
         assert row.confirmed_at is not None
         assert row.received_less_at is None
+
+
+# --- a mistyped reference corrected (D-261) ------------------------------------
+
+
+def correct(payment, reference):
+    return lambda s: corrections.correct(
+        s,
+        s.get(PaymentStatus, payment),
+        part="payment",
+        method="upi",
+        reference=reference,
+        reference_checked=False,
+        now=NOW,
+    )
+
+
+def test_corrections_at_once_each_keep_what_they_replaced(sent, slow_writes):
+    """Four at once on a payment that may have three: one is refused, and the
+    three kept read as a chain, each holding what the one before it wrote."""
+    payment, _ = sent
+    given = [f"41234567800{n}" for n in range(AT_ONCE)]
+
+    results = run_staggered(*((0, correct(payment, one)) for one in given))
+
+    failed = [r for r in results if isinstance(r, Exception)]
+    assert [type(r) for r in failed] == [NoCorrectionsLeft] * (AT_ONCE - 3)
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        kept = corrections.for_payments(session, [row])[payment]
+        assert [one.number for one in kept] == [1, 2, 3]
+        said = [one.previous_reference for one in kept] + [row.reference]
+    assert said[0] == RRN
+    assert len(set(said)) == 4 and set(said[1:]) <= set(given)
+
+
+def test_a_correction_never_lands_on_a_confirmed_payment(sent, slow_writes):
+    payment, _ = sent
+
+    results = run_staggered(
+        (
+            0,
+            lambda s: payments.confirm_received(
+                s, s.get(PaymentStatus, payment), now=NOW
+            ),
+        ),
+        (0.05, correct(payment, "412345678002")),
+    )
+
+    assert isinstance(results[1], PaymentAlreadyConfirmed)
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        assert (row.reference, corrections.for_payments(session, [row])) == (RRN, {})
 
 
 @pytest.fixture

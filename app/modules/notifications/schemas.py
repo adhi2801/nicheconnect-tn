@@ -94,6 +94,7 @@ NotificationType = Literal[
     "sign_in_proved",
     "recovery_codes_made",
     "recovery_code_used",
+    "payment_reference_corrected",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)

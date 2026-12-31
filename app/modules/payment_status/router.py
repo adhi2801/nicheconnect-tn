@@ -29,7 +29,7 @@ from app.modules.deal_memo.dependencies import (
     party_memo,
 )
 from app.modules.disputes import service as disputes
-from app.modules.payment_status import same_reference, service
+from app.modules.payment_status import corrections, same_reference, service
 from app.modules.payment_status.exceptions import PaymentRecordNotFound
 from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.schemas import MarkPaidRequest, PaymentRead, to_read
@@ -85,6 +85,7 @@ def read_of(
         same_reference=same_reference.on_payments(
             db, [payment], limited_since=limited_since
         ).get(payment.id),
+        corrections=corrections.for_payments(db, [payment]).get(payment.id, []),
     )
 
 

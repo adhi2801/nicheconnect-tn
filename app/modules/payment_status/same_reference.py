@@ -154,14 +154,22 @@ def _brands_of(payment_ids: Collection[uuid.UUID]) -> ColumnElement[bool]:
 
 
 def ask_if_used(
-    db: Session, payment: PaymentStatus, *, method: str, reference: str, checked: bool
+    db: Session,
+    payment: PaymentStatus,
+    *,
+    method: str,
+    reference: str,
+    checked: bool,
+    beside: tuple[str | None, str | None] | None = None,
 ) -> None:
     """Refuse a reference the brand already gave for another creator, or for
-    this payment before, until it says it has checked."""
+    this payment before, until it says it has checked. `beside`: the payment's
+    one other reference, when this replaces the first or the rest's (D-261)."""
     number = upi_number(method, reference)
     if number is None or checked:
         return
-    if number in _numbers_of(payment):
+    given = _numbers_of(payment) if beside is None else [upi_number(*beside)]
+    if number in given:
         raise ReferenceAlreadyUsed(
             "You gave this same UPI reference for this payment before. A second "
             "payment has a reference of its own. Check it in your UPI app; if it "

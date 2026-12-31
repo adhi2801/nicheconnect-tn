@@ -50,13 +50,14 @@ SETTLE = timedelta(minutes=10)
 # on a table nothing deletes from (D1).
 DRIFT = 0.01
 PGVECTOR_FLOOR = (0, 8, 2)
-# The seven append-only tables (database.md section 3, item 97's SEALED),
+# The eight append-only tables (database.md section 3, item 97's SEALED),
 # and the one never deleted from (item 52).
 SEALED = frozenset(
     {
         "admin_action",
         "deal_feedback",
         "deal_note",
+        "payment_reference_correction",
         "deal_record_checkpoint",
         "deal_record_entry",
         "deal_record_timestamp",

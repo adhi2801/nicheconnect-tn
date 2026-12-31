@@ -54,6 +54,8 @@ URGENT_TYPES: tuple[str, ...] = (
     "payment_confirmation_withdrawn",
     "payment_less_answered",
     "payment_claims_disputed",
+    # The creator may be looking for the wrong number in their bank app (D-261).
+    "payment_reference_corrected",
     "report_due_soon",
     "report_overdue",
     "content_withheld",

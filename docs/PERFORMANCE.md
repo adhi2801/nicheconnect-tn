@@ -1046,3 +1046,13 @@ The search by itself took 734 ms for one payment without its two indexes, readin
 The figures after were taken with one small read more on each payment than this change makes.
 
 Not measured: a creator with payments from many large brands.
+
+## Correcting a payment reference (D-261, 31 December 2026)
+
+The same brand, data, laptop and scratch script as D-260 above, 40 requests.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /deal-memos/{id}/payment/correct-reference` | 105.8 | 131.4 | 500 |
+
+The figures after for D-260 hold the one read more this adds to each payment and each page of them.

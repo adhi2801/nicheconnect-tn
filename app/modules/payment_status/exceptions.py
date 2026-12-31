@@ -90,6 +90,24 @@ class ReferenceAlreadyUsed(DomainError):
     title = "You have given this UPI reference before; check it, then send it again"
 
 
+class CorrectionChangesNothing(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "correction_changes_nothing"
+    title = "That is what it says already"
+
+
+class NoCorrectionsLeft(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "no_corrections_left"
+    title = "This payment's reference has been corrected as often as it can be"
+
+
+class NoRestToCorrect(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "no_rest_to_correct"
+    title = "No reference was given for the rest of this payment"
+
+
 class ClaimChanged(DomainError):
     # The creator said another amount while the brand was answering this one.
     status_code = HTTPStatus.CONFLICT
