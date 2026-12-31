@@ -33,6 +33,7 @@ from app.modules.deal_memo import service as deal_memos
 from app.modules.deal_memo.exceptions import MemoNotFound
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.record_models import DealRecordEntry
+from app.modules.disputes import service as disputes
 from app.modules.payment_status import same_reference
 from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.exceptions import (
@@ -171,11 +172,12 @@ def confirmation_deadline(payment: PaymentStatus) -> date:
 
 
 def derive_state(
-    payment: PaymentStatus, today: date, *, has_open_dispute: bool = False
+    payment: PaymentStatus, today: date, *, creator_disputes: bool = False
 ) -> str:
     """What this payment record means, as of `today`.
 
-    `has_open_dispute` holds an unsent payment short of `unpaid` (D-027).
+    `creator_disputes`, an open dispute the creator raised, holds an unsent
+    payment short of `unpaid` (D-027); one the brand raised does not (D-263).
     `not_received` and `received_less` are what the creator says about money
     the brand says it sent, never a finding that either is wrong (D-028, D-249).
     """
@@ -191,7 +193,7 @@ def derive_state(
         return PAID
     if today <= payment.due_on:
         return DUE
-    if not has_open_dispute and today >= unpaid_date_for(payment.due_on):
+    if not creator_disputes and today >= unpaid_date_for(payment.due_on):
         return UNPAID
     return LATE
 
@@ -417,6 +419,7 @@ def confirm_received(
     payment.not_received_at = None
     payment.received_less_paise = payment.received_less_at = None
     payment.updated_at = now
+    disputes.money_arrived(db, payment.id, now)
     record.append_for_payment(
         db,
         payment.id,

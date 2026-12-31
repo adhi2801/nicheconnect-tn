@@ -62,7 +62,7 @@ def test_with_no_dispute_named_none_is_assumed():
 def test_a_dispute_keeps_day_fourteen_late():
     today = DUE_ON + timedelta(days=14)
 
-    assert derive_state(payment(), today, has_open_dispute=True) == LATE
+    assert derive_state(payment(), today, creator_disputes=True) == LATE
 
 
 def test_the_creator_has_until_seven_days_after_it_was_marked_sent():

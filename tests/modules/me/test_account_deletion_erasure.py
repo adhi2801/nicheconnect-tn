@@ -916,6 +916,78 @@ def test_a_deal_begun_in_the_wait_holds_it_and_tells_the_owner_once(
     assert run(db, clock).erased == 1
 
 
+def disputed(client, who: User, memo_id: str) -> int:
+    return client.post(
+        f"{MEMOS_URL}/{memo_id}/payment/dispute",
+        json={"reason": "The post was taken down after two days."},
+        headers=who.headers,
+    ).status_code
+
+
+@pytest.mark.parametrize("leaver", ["creator", "brand"])
+def test_a_dispute_raised_after_asking_holds_nobody_back(
+    client, db, clock, brand, creator, leaver
+):
+    memo_id = accepted_memo(client, brand, creator)
+    finish_deal(client, brand, creator, memo_id)
+    leaving, staying = (creator, brand) if leaver == "creator" else (brand, creator)
+    who = person(db, leaving)
+    due(db, who, clock)
+    assert disputed(client, staying, memo_id) == 201
+
+    state = client.get("/api/v1/me/deletion", headers=leaving.headers).json()
+    assert (state["unfinished_deals"], state["unfinished_deal_ids"]) == (0, [])
+    assert run(db, clock).erased == 1
+
+    # The one who stays keeps the dispute, and nobody is told who has left.
+    told = select(func.count()).where(Notification.account_id == who.account_id)
+    before = db.scalar(told)
+    url = f"{MEMOS_URL}/{memo_id}/payment/dispute"
+    added = client.post(
+        f"{url}/entries", json={"note": "Any news?"}, headers=staying.headers
+    )
+    assert added.status_code == 201, added.text
+    closed = client.post(
+        f"{url}/close",
+        json={"outcome": "resolved_withdrawn"},
+        headers=staying.headers,
+    )
+    assert closed.status_code == 200, closed.text
+    assert db.scalar(told) == before
+
+
+def test_a_dispute_open_before_asking_still_refuses_it(client, db, brand, creator):
+    memo_id = accepted_memo(client, brand, creator)
+    finish_deal(client, brand, creator, memo_id)
+    assert disputed(client, brand, memo_id) == 201
+
+    state = client.get("/api/v1/me/deletion", headers=creator.headers).json()
+
+    assert (state["status"], state["unfinished_deal_ids"]) == ("none", [memo_id])
+
+
+def test_money_still_owed_holds_a_brand_whatever_is_disputed(
+    client, db, clock, brand, creator
+):
+    memo_id = accepted_memo(client, brand, creator)
+    proof = client.post(
+        f"{MEMOS_URL}/{memo_id}/proof",
+        json={
+            "content_url": "https://www.instagram.com/reel/C8abc/",
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
+        headers=creator.headers,
+    ).json()
+    client.post(
+        f"{MEMOS_URL}/{memo_id}/proof/{proof['id']}/approve", headers=brand.headers
+    )
+    due(db, person(db, brand), clock)
+    assert disputed(client, creator, memo_id) == 201
+
+    assert run(db, clock).held == 1
+
+
 def test_a_cancelled_deletion_is_left_alone(client, db, clock, creator):
     who = person(db, creator)
     due(db, who, clock)

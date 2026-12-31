@@ -151,7 +151,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
     payment_by_memo = _payments_by_memo(db, ids)
     today = india_date(now)
     payment_ids = {payment.id for payment in payment_by_memo.values()}
-    disputed = disputes.open_payment_ids(db, payment_ids, today)
+    disputed = disputes.open_on(db, payment_ids, today)
     denied_until_late, no_day = late_confirmation.confirmed_late(db, payment_ids)
     approved = {
         memo.id: proof
@@ -169,7 +169,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
             proofs[memo.id],
             payment,
             now,
-            has_open_dispute=payment is not None and payment.id in disputed,
+            has_open_dispute=payment is not None and payment.id in disputed.payments,
             drafts=drafts[memo.id],
         )
         lines.append(
@@ -187,6 +187,9 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
                 seals[memo.id],
                 denied_until_late=payment is not None and payment.id in denied_until_late,
                 day_unknown=payment is not None and payment.id in no_day,
+                creator_disputes=(
+                    payment is not None and payment.id in disputed.by_creator
+                ),
             )
         )
     return CampaignReport(
@@ -347,6 +350,7 @@ def _line(
     seal: Seal,
     denied_until_late: bool,
     day_unknown: bool,
+    creator_disputes: bool,
 ) -> DealLine:
     first_submitted = first_sent_at(proofs)
     # The brand's waiting on drafts moves the due date (item 27).
@@ -398,9 +402,7 @@ def _line(
         payment_state=(
             None
             if payment is None
-            else payments.derive_state(
-                payment, today, has_open_dispute=stage.has_open_dispute
-            )
+            else payments.derive_state(payment, today, creator_disputes=creator_disputes)
         ),
         paid_on_time=paid_on_time,
         results=_results(readings.get(approved.id, []) if approved is not None else []),

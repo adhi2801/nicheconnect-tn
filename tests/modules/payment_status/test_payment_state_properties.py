@@ -56,7 +56,7 @@ def payment(due_on, marked_paid_at=None, confirmed_at=None) -> PaymentStatus:
 
 def walk(row: PaymentStatus, start: date, disputed: bool) -> list[str]:
     return [
-        derive_state(row, start + timedelta(days=n), has_open_dispute=disputed)
+        derive_state(row, start + timedelta(days=n), creator_disputes=disputed)
         for n in range(60)
     ]
 
@@ -108,7 +108,7 @@ def test_a_payment_the_creator_denies_reads_as_not_received_whatever_the_day(
     row = payment(due_on, marked_paid_at=marked)
     row.not_received_at = marked + timedelta(hours=1)
 
-    assert derive_state(row, today, has_open_dispute=disputed) == NOT_RECEIVED
+    assert derive_state(row, today, creator_disputes=disputed) == NOT_RECEIVED
 
 
 @given(

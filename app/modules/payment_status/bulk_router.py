@@ -93,9 +93,7 @@ def mark_paid_in_bulk(
     )
     today = india_date(now)
     recorded_ids = {o.payment.id for o in outcomes if o.payment is not None}
-    disputed = (
-        disputes.open_payment_ids(db, recorded_ids, today) if recorded_ids else set()
-    )
+    disputed = disputes.open_on(db, recorded_ids, today)
 
     shared = same_reference.on_payments(
         db,
@@ -117,7 +115,7 @@ def _result(
     index: int,
     outcome: service.BulkMarkPaidOutcome,
     today: date,
-    disputed: set[uuid.UUID],
+    disputed: disputes.OpenDisputes,
     shared: dict[uuid.UUID, same_reference.SameReference],
 ) -> BulkMarkPaidResult:
     """One row of the answer: recorded with its payment, or refused with why."""
@@ -129,7 +127,8 @@ def _result(
             payment=to_read(
                 outcome.payment,
                 today,
-                has_open_dispute=outcome.payment.id in disputed,
+                has_open_dispute=outcome.payment.id in disputed.payments,
+                creator_disputes=outcome.payment.id in disputed.by_creator,
                 same_reference=shared.get(outcome.payment.id),
                 corrections=[],  # only just marked sent
             ),

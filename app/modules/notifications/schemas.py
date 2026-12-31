@@ -95,6 +95,9 @@ NotificationType = Literal[
     "recovery_codes_made",
     "recovery_code_used",
     "payment_reference_corrected",
+    "dispute_opened",
+    "dispute_entry_added",
+    "dispute_closed",
 ]
 
 ensure_same_values("NotificationType", NotificationType, NOTIFICATION_TYPES)

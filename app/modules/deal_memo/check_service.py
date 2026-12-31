@@ -188,8 +188,9 @@ def dispute_history(
 ) -> DisputeHistory:
     """The agreed deals matching `side`, and how each dispute among them ended.
 
-    One query: every agreed deal with its dispute, if any (one payment record
-    a deal, one dispute a payment record). Who opened a dispute is not read:
+    One query: every agreed deal with its disputes, if any (one payment record
+    a deal, at most one dispute from each side). A deal is counted once, by the
+    one being argued about now or raised last. Who opened a dispute is not read:
     it is a fact about the deal, never a finding about either side (D-028).
     """
     rows = db.execute(
@@ -201,13 +202,16 @@ def dispute_history(
         .where(side, DealMemo.accepted_at.is_not(None))
     ).all()
     outcomes = dict.fromkeys(disputes.DISPUTE_STATES, 0)
-    agreed = 0
-    for _, dispute in rows:
-        agreed += 1
+    raised: dict[uuid.UUID, list[Dispute]] = {}
+    for memo_id, dispute in rows:
+        found = raised.setdefault(memo_id, [])
         if dispute is not None:
-            outcomes[disputes.derive_state(dispute, today)] += 1
+            found.append(dispute)
+    for found in filter(None, raised.values()):
+        current = disputes.current_first(found, today)[0]
+        outcomes[disputes.derive_state(current, today)] += 1
     return DisputeHistory(
-        deals_agreed=agreed,
+        deals_agreed=len(raised),
         went_to_dispute=sum(outcomes.values()),
         outcomes=outcomes,
     )

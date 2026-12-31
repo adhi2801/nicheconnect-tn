@@ -102,9 +102,7 @@ def list_my_payments(
         limited_since=limited_since,
     )
     today = india_date(now)
-    disputed = disputes.open_payment_ids(
-        db, {row.payment.id for row in result.rows}, today
-    )
+    disputed = disputes.open_on(db, {row.payment.id for row in result.rows}, today)
     payments = [row.payment for row in result.rows]
     shared = same_reference.on_payments(db, payments, limited_since=limited_since)
     corrected = corrections.for_payments(db, payments)
@@ -113,7 +111,8 @@ def list_my_payments(
             to_list_item(
                 row,
                 today,
-                has_open_dispute=row.payment.id in disputed,
+                has_open_dispute=row.payment.id in disputed.payments,
+                creator_disputes=row.payment.id in disputed.by_creator,
                 same_reference=shared.get(row.payment.id),
                 corrections=corrected.get(row.payment.id, []),
             )

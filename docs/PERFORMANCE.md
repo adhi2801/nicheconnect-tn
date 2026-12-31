@@ -1056,3 +1056,16 @@ The same brand, data, laptop and scratch script as D-260 above, 40 requests.
 | `POST /deal-memos/{id}/payment/correct-reference` | 105.8 | 131.4 | 500 |
 
 The figures after for D-260 hold the one read more this adds to each payment and each page of them.
+
+## Raising, answering and ending a dispute (D-263, 31 December 2026)
+
+The same data and laptop as D-260 above, 40 deals of different creators; 39 requests each for the first three rows, 19 for the rest. Other work was running on the laptop.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /deal-memos/{id}/payment/dispute` | 84.6 | 106.9 | 500 |
+| `GET .../payment/dispute` | 38.3 | 44.7 | 300 |
+| `POST .../dispute/entries` | 65.8 | 82.5 | 500 |
+| `POST .../dispute/close` | 86.7 | 99.9 | 500 |
+| `POST .../payment/confirm`, ending a dispute | 130.1 | 149.3 | 500 |
+| `DELETE .../payment/confirm`, opening it again | 128.8 | 169.7 | 500 |

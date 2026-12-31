@@ -29,6 +29,8 @@ Threat model (security.md section 4):
   left is an owner who never opens the app for 30 days (E1).
 - **A brand leaving to avoid paying**: refused while the deal is unpaid,
   unconfirmed or disputed, and held at the end if one began meanwhile.
+- **A person kept from leaving** by disputes raised once they have asked:
+  those hold nothing (D-263).
 - **Griefing a deletion**: the placeholders that replace a handle or an
   email are random (`auth.erasure`), so nobody can take one in advance and
   make the erasure fail.
@@ -124,7 +126,12 @@ def _profile_ids(db: Session, account: Account) -> dict[str, uuid.UUID]:
 
 def unfinished_for(db: Session, account: Account, now: datetime) -> list[uuid.UUID]:
     """The ids of the account's deals that would hold its deletion."""
-    return unfinished_deals(db, now, **_profile_ids(db, account))
+    return unfinished_deals(
+        db,
+        now,
+        **_profile_ids(db, account),
+        leaving=account.deletion_requested_at is not None,
+    )
 
 
 def get_state(db: Session, account: Account, now: datetime) -> DeletionState:
@@ -351,9 +358,9 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
         return None
 
     if isinstance(profile, Brand):
-        unfinished = unfinished_deals(db, now, brand_id=profile.id)
+        unfinished = unfinished_deals(db, now, brand_id=profile.id, leaving=True)
     elif isinstance(profile, Creator):
-        unfinished = unfinished_deals(db, now, creator_id=profile.id)
+        unfinished = unfinished_deals(db, now, creator_id=profile.id, leaving=True)
     else:
         unfinished = []
     if unfinished:

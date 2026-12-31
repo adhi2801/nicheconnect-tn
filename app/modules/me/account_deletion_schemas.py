@@ -66,7 +66,8 @@ class AccountDeletionRead(BaseModel):
             "payment dispute open, or approved work not yet confirmed as paid. "
             "Not one whose money you, its creator, say has not arrived, unless a "
             "dispute about it is open. Asking is refused while any is, and an "
-            "erasure is held by one begun meanwhile"
+            "erasure is held by one begun meanwhile. Once you have asked, a "
+            "dispute alone holds nothing"
         )
     )
     unfinished_deal_ids: list[uuid.UUID] = Field(

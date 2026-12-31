@@ -4,7 +4,11 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.core.clock import india_date
+from app.modules.auth.models.brand import Brand
+from app.modules.payment_status import reliability
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
@@ -92,15 +96,6 @@ def test_the_other_side_has_seven_days_to_answer(client, deal):
 
     opened_on = body["created_at"][:10]
     assert body["response_due_on"] > opened_on
-
-
-def test_a_payment_can_only_be_disputed_once(client, deal):
-    raise_dispute(client, deal)
-
-    again = raise_dispute(client, deal, who="brand")
-
-    assert again.status_code == 409
-    assert again.json()["code"] == "dispute_already_open"
 
 
 def test_a_reason_that_says_nothing_is_refused(client, deal):
@@ -285,7 +280,7 @@ def test_closing_it_lands_on_the_timeline(client, deal):
     body = client.post(
         f"{dispute_url(deal['memo_id'])}/close",
         json={"outcome": "resolved_paid"},
-        headers=deal["brand"].headers,
+        headers=deal["creator"].headers,
     ).json()
 
     assert body["timeline"][-1]["kind"] == "closed"
@@ -296,7 +291,7 @@ def test_nothing_is_added_after_it_is_settled(client, deal):
     client.post(
         f"{dispute_url(deal['memo_id'])}/close",
         json={"outcome": "resolved_paid"},
-        headers=deal["brand"].headers,
+        headers=deal["creator"].headers,
     )
 
     response = client.post(
@@ -337,8 +332,14 @@ def test_thirty_days_of_silence_reads_as_unresolved(client, deal):
 # --- what it does to the payment ------------------------------------------
 
 
-def test_an_open_dispute_holds_the_payment_short_of_unpaid(client, db, clock):
-    """A payment being argued about is not a payment nobody will discuss."""
+@pytest.mark.parametrize(
+    ("opener", "state", "marked_unpaid"), [("creator", "late", 0), ("brand", "unpaid", 1)]
+)
+def test_only_the_creators_dispute_holds_the_payment_short_of_unpaid(
+    client, db, clock, opener, state, marked_unpaid
+):
+    """A brand that has not paid cannot hold its own record at late (D-263).
+    The payment, the brand's list, the campaign report and its record agree."""
     brand = brand_user(db, clock)
     creator = creator_user(db, clock)
     memo_id = accepted_memo(client, brand, creator)
@@ -351,14 +352,24 @@ def test_an_open_dispute_holds_the_payment_short_of_unpaid(client, db, clock):
     client.post(
         f"{MEMOS_URL}/{memo_id}/payment/dispute",
         json={"reason": REASON},
-        headers=creator.headers,
+        headers={"creator": creator, "brand": brand}[opener].headers,
     )
     clock.advance(timedelta(days=25))
 
     payment = client.get(f"{MEMOS_URL}/{memo_id}/payment", headers=creator.headers).json()
 
     assert payment["has_open_dispute"] is True
-    assert payment["state"] == "late"
+    assert payment["state"] == state
+    [row] = client.get("/api/v1/payments/mine", headers=brand.headers).json()["items"]
+    assert (row["has_open_dispute"], row["state"]) == (True, state)
+    campaign_id = row["campaign_id"]
+    [line] = client.get(
+        f"/api/v1/campaigns/{campaign_id}/report", headers=brand.headers
+    ).json()["deals"]
+    assert (line["has_open_dispute"], line["payment_state"]) == (True, state)
+    brand_id = db.scalar(select(Brand.id).where(Brand.account_id == brand.account_id))
+    record = reliability.for_brand(db, brand_id, india_date(clock.now))
+    assert record.deals_unpaid == marked_unpaid
 
 
 # --- cost ------------------------------------------------------------------

@@ -11,7 +11,7 @@ what the two sides say happened.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
@@ -58,16 +58,6 @@ _COMMON_ERRORS: ResponseDocs = {
 }
 
 
-def disputed(db: Session, payment: PaymentStatus, today: date) -> bool:
-    """Whether somebody is actively arguing about this payment.
-
-    `today` is passed in rather than read from the machine, so a test that
-    moves time forward moves this with it (testing.md section 4).
-    """
-    dispute = disputes.get_for_payment(db, payment.id)
-    return dispute is not None and disputes.is_open(dispute, today)
-
-
 def read_of(
     db: Session,
     payment: PaymentStatus,
@@ -78,10 +68,12 @@ def read_of(
     """One payment as its two sides read it. Only the reading route can be
     reached by a limited sign-in, so only it says when that began."""
     today = india_date(now)
+    disputed = disputes.open_on(db, {payment.id}, today)
     return to_read(
         payment,
         today,
-        has_open_dispute=disputed(db, payment, today),
+        has_open_dispute=payment.id in disputed.payments,
+        creator_disputes=payment.id in disputed.by_creator,
         same_reference=same_reference.on_payments(
             db, [payment], limited_since=limited_since
         ).get(payment.id),
@@ -175,7 +167,8 @@ def mark_paid(
         "The creator confirms the full amount reached them. Check the bank app "
         "first: a screenshot can be faked. It can be taken back once, within 24 "
         "hours (`DELETE`, the same path): what you last said of the money, "
-        "that it never came or came to less, then stands again. Only the creator on "
+        "that it never came or came to less, then stands again. A dispute you raised "
+        "about it ends as paid. Only the creator on "
         "the deal can do this, and only after the brand has marked it sent."
     ),
     responses={

@@ -33,7 +33,7 @@ from app.modules.disputes.schemas import (
     DisputeEntryCreate,
     DisputeEventRead,
     DisputeOpen,
-    DisputeRead,
+    DisputeWithOther,
     to_event_read,
     to_read,
 )
@@ -77,19 +77,29 @@ def _memo_and_payment(
     return memo, payment
 
 
-def _rendered(db: Session, dispute: Dispute, today: date) -> DisputeRead:
-    return to_read(
-        dispute, service.derive_state(dispute, today), service.timeline(db, dispute)
-    )
+def _rendered(db: Session, dispute: Dispute, today: date) -> DisputeWithOther:
+    """This dispute, with the other side's about the same payment, if any."""
+    others = [
+        one
+        for one in service.all_for_payment(db, dispute.payment_status_id, today)
+        if one.id != dispute.id
+    ]
+    entries = service.timelines(db, [dispute, *others])
+    shown, *other = [
+        to_read(one, service.derive_state(one, today), entries[one.id])
+        for one in (dispute, *others)
+    ]
+    return DisputeWithOther(**shown.model_dump(), other=other[0] if other else None)
 
 
 @router.post(
     "/{memo_id}/payment/dispute",
     status_code=status.HTTP_201_CREATED,
-    response_model=DisputeRead,
+    response_model=DisputeWithOther,
     summary="Raise a dispute about this payment",
     description=(
-        "Either side may raise one: a creator saying the money never came, "
+        "Either side may raise one, once for each payment, and not while the other "
+        "side's is open: a creator saying the money never came, "
         "or a brand saying the work was not what was agreed. Your reason "
         "becomes the first entry on the timeline. The other side has seven "
         "days to put their account on the record, and after thirty days with "
@@ -99,7 +109,9 @@ def _rendered(db: Session, dispute: Dispute, today: date) -> DisputeRead:
     ),
     responses={
         **_COMMON_ERRORS,
-        409: problem_doc("This payment already has a dispute"),
+        409: problem_doc(
+            "You raised one on this payment already, or the other side's is open"
+        ),
         422: problem_doc("The reason is missing or too short"),
     },
 )
@@ -111,8 +123,8 @@ def open_dispute(
     account: CurrentAccount,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
-) -> DisputeRead:
-    """Raise it. Either party, once per payment."""
+) -> DisputeWithOther:
+    """Raise it. Either party, once each per payment."""
     _, payment = _memo_and_payment(db, request, memo_id, account)
     dispute = service.open_for_payment(
         db, payment.id, opened_by=account.role, reason=body.reason, now=now
@@ -124,12 +136,13 @@ def open_dispute(
 
 @router.get(
     "/{memo_id}/payment/dispute",
-    response_model=DisputeRead,
+    response_model=DisputeWithOther,
     summary="Read the dispute and its timeline",
     description=(
         "Both sides see the same record, including what the other one wrote. "
         "The order entries were made in is usually the only thing two people "
-        "afterwards agree on, so it is preserved exactly."
+        "afterwards agree on, so it is preserved exactly. When each side has raised "
+        "one, the one being argued about now is shown, with the other in `other`."
     ),
     responses=_COMMON_ERRORS,
 )
@@ -140,11 +153,12 @@ def read_dispute(
     account: CurrentAccount,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
-) -> DisputeRead:
+) -> DisputeWithOther:
     """Either party may read it. Nobody else can."""
     _, payment = _memo_and_payment(db, request, memo_id, account)
-    dispute = service.get_or_404(db, payment.id)
-    return _rendered(db, dispute, india_date(now))
+    today = india_date(now)
+    current = service.for_payment_or_404(db, payment.id, today)[0]
+    return _rendered(db, current, today)
 
 
 @router.post(
@@ -154,9 +168,11 @@ def read_dispute(
     summary="Put something on the record",
     description=(
         "Add your account of what happened, a link that supports it, or "
-        "both. Late entries are accepted, including after the seven days and "
+        "both. It goes on the dispute being argued about now, unless "
+        "`dispute_id` names the other side's or your earlier one. Late entries are accepted, including after the seven days and "
         "after the thirty: a late account is still an account. Nothing can "
-        "be added once an outcome has been agreed."
+        "be added once the dispute is closed. The other side is told, once a "
+        "day for entries in a row."
     ),
     responses={
         **_COMMON_ERRORS,
@@ -178,7 +194,7 @@ def add_entry(
         raise NothingToRecord()
 
     _, payment = _memo_and_payment(db, request, memo_id, account)
-    dispute = service.get_or_404(db, payment.id)
+    dispute = service.to_add_to(db, payment.id, body.dispute_id, india_date(now))
     # The side that did not raise it is answering; the side that did is
     # adding to what they already said.
     kind = "response" if account.role != dispute.opened_by else "evidence"
@@ -196,16 +212,23 @@ def add_entry(
 
 @router.post(
     "/{memo_id}/payment/dispute/close",
-    response_model=DisputeRead,
+    response_model=DisputeWithOther,
     summary="Record how the dispute ended",
     description=(
-        "Either side may close it, at any point, including long after the "
-        "thirty days. Most of these end with a phone call, and the record "
+        "Only the side that raised it may close it, at any point, including long "
+        "after the thirty days; the other side adds an entry instead. That the "
+        "money arrived (`resolved_paid`) is the creator's to say, and confirming "
+        "the payment says it for them. Most of these end with a phone call, and the record "
         "should be allowed to catch up with what really happened. None of "
         "the outcomes says who was right."
     ),
     responses={
         **_COMMON_ERRORS,
+        403: problem_doc(
+            "You are not a party to this deal, you did not raise this dispute "
+            "(`dispute_not_yours_to_close`), or only the creator can say the money "
+            "arrived (`only_the_creator_says_paid`)"
+        ),
         409: problem_doc("This dispute has already been closed"),
         422: problem_doc("That is not an outcome we record"),
     },
@@ -218,10 +241,10 @@ def close_dispute(
     account: CurrentAccount,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
-) -> DisputeRead:
-    """Either party may close it."""
+) -> DisputeWithOther:
+    """Whoever raised it may close it."""
     _, payment = _memo_and_payment(db, request, memo_id, account)
-    dispute = service.get_or_404(db, payment.id)
+    dispute = service.to_close(db, payment.id, account.role, india_date(now))
     service.close(
         db,
         dispute,

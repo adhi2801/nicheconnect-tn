@@ -151,7 +151,8 @@ def answer_received_less(
         "For 24 hours after confirming, and once for each payment, the creator "
         "can take it back. What they last said stands again: that it never came, "
         "or came to less, with any answer the brand gave. If they had said "
-        "neither, it reads as sent and unconfirmed. The brand is told."
+        "neither, it reads as sent and unconfirmed. A dispute of theirs that the "
+        "confirmation ended is no longer closed. The brand is told."
     ),
     responses=errors("Not confirmed, more than 24 hours ago, or taken back before"),
 )

@@ -644,6 +644,13 @@ def test_a_confirmation_is_taken_back_once_however_many_ask(sent, slow_writes):
 # --- raising a dispute ----------------------------------------------------
 
 
+def dispute_on(session, payment_id) -> Dispute:
+    """The only dispute on this payment."""
+    return session.scalars(
+        select(Dispute).where(Dispute.payment_status_id == payment_id)
+    ).one()
+
+
 def test_only_one_of_four_simultaneous_disputes_is_created(payment):
     """Before the unique index's error was translated, three of these came
     back as HTTP 500 saying something went wrong on our side — which was
@@ -676,6 +683,21 @@ def test_a_race_never_leaves_two_disputes_on_one_payment(payment):
         ).all()
 
     assert len(rows) == 1
+
+
+def test_both_sides_raising_one_at_once_leaves_one_open(payment, slow_record):
+    """The key allows one from each side, so only the payment's lock makes the
+    second see the first's (D-263)."""
+    sides = ["brand", "creator"]
+    results = run_at_once(
+        lambda s: disputes.open_for_payment(
+            s, payment, opened_by=sides.pop(), reason="x" * 40, now=NOW
+        ),
+        2,
+    )
+
+    won, refused, unexpected = split(results, DisputeAlreadyOpen)
+    assert (won, refused, unexpected) == (1, 1, [])
 
 
 # --- closing a dispute, and adding to one (review finding, PR #11) ---------------
@@ -739,9 +761,9 @@ def test_only_one_of_four_simultaneous_closes_wins(payment, slow_record):
     results = run_at_once(
         lambda s: disputes.close(
             s,
-            disputes.get_for_payment(s, payment),
+            dispute_on(s, payment),
             outcome=outcomes.pop(),
-            actor_role="brand",
+            actor_role="creator",
             now=NOW,
         ),
         AT_ONCE,
@@ -755,6 +777,69 @@ def test_only_one_of_four_simultaneous_closes_wins(payment, slow_record):
     assert [e.kind for e in events].count("closed") == 1
 
 
+@pytest.mark.parametrize("closes_first", [True, False])
+def test_confirming_while_closing_ends_it_once(payment, slow_record, closes_first):
+    """Both end the creator's dispute: the confirmation holds the payment, then
+    takes the dispute; the close takes the dispute, then the deal. Neither
+    waits on the other for ever, and whichever is second finds it ended."""
+    with SessionLocal() as session:
+        paid = session.get_one(PaymentStatus, payment)
+        paid.method, paid.reference, paid.marked_paid_at = "upi", RRN, NOW
+        session.commit()
+    open_dispute(payment)
+
+    def confirm(s):
+        return payments.confirm_received(s, s.get_one(PaymentStatus, payment), now=NOW)
+
+    def close(s):
+        found = dispute_on(s, payment)
+        return disputes.close(
+            s, found, outcome="resolved_withdrawn", actor_role="creator", now=NOW
+        )
+
+    confirmed, closed = run_staggered(
+        (0.05 if closes_first else 0.0, confirm), (0.0 if closes_first else 0.05, close)
+    )
+
+    assert isinstance(confirmed, PaymentStatus), confirmed
+    assert isinstance(closed, Dispute if closes_first else DisputeAlreadyClosed), closed
+    assert [e.kind for e in closed_events(payment)].count("closed") == 1
+    with SessionLocal() as session:
+        ended = dispute_on(session, payment)
+        assert ended.outcome == (
+            "resolved_withdrawn" if closes_first else "resolved_paid"
+        )
+
+
+def test_taking_it_back_while_adding_an_entry_waits_its_turn(payment, slow_record):
+    """Each takes the dispute before the deal's record: the other way round for
+    either and the two would wait on each other for ever."""
+    with SessionLocal() as session:
+        paid = session.get_one(PaymentStatus, payment)
+        paid.method, paid.reference, paid.marked_paid_at = "upi", RRN, NOW
+        session.commit()
+    open_dispute(payment)
+    with SessionLocal() as session:
+        paid = session.get_one(PaymentStatus, payment)
+        payments.confirm_received(session, paid, now=NOW)
+
+    def take_back(s):
+        return received_less.take_back_confirmation(
+            s, s.get_one(PaymentStatus, payment), now=NOW
+        )
+
+    def add(s):
+        found = dispute_on(s, payment)
+        return disputes.add_entry(s, found, actor_role="brand", now=NOW, note="Sent.")
+
+    back, added = run_staggered((0.0, take_back), (0.05, add))
+
+    assert isinstance(back, PaymentStatus), back
+    assert isinstance(added, DisputeEvent), added
+    kinds = sorted(event.kind for event in closed_events(payment))
+    assert kinds == ["closed", "evidence", "evidence", "opened"]
+
+
 def test_nothing_is_added_to_a_dispute_after_it_closes(payment, slow_record):
     """An entry that read "still open" just before a close committed used to
     land after it, so the finished record grew a new entry."""
@@ -762,10 +847,10 @@ def test_nothing_is_added_to_a_dispute_after_it_closes(payment, slow_record):
     jobs = ["close", "entry", "entry", "entry"]
 
     def one(s):
-        dispute = disputes.get_for_payment(s, payment)
+        dispute = dispute_on(s, payment)
         if jobs.pop() == "close":
             return disputes.close(
-                s, dispute, outcome="resolved_paid", actor_role="brand", now=NOW
+                s, dispute, outcome="resolved_paid", actor_role="creator", now=NOW
             )
         return disputes.add_entry(
             s,
@@ -811,7 +896,7 @@ def test_entries_added_at_once_each_land_once_and_the_record_still_verifies(
     results = run_at_once(
         lambda s: disputes.add_entry(
             s,
-            disputes.get_for_payment(s, payment),
+            dispute_on(s, payment),
             actor_role="creator",
             now=NOW,
             note=notes.pop(),
@@ -1018,7 +1103,7 @@ def test_a_batch_and_a_dispute_entry_on_one_deal_both_land_in_one_chain(
     def entry(s):
         return disputes.add_entry(
             s,
-            disputes.get_for_payment(s, payment_id),
+            dispute_on(s, payment_id),
             actor_role="creator",
             now=NOW,
             note="Said on the record while the batch runs.",

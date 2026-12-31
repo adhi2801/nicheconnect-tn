@@ -13,6 +13,11 @@ either side can cancel or decline it in one step.
 A creator who says the money never came is not held by that deal (D-249):
 only confirming money they never got would free them. It still holds the
 brand, and an open dispute about it still holds both.
+
+Once the deletion is asked for, a dispute holds nothing by itself (D-263): only
+the side that raised one may end it, so a brand could keep a creator who is
+owed nothing from leaving, thirty days a deal. One raised before is over by the
+time the thirty days of waiting are, and asking is refused while one is open.
 """
 
 import uuid
@@ -36,8 +41,12 @@ def unfinished_deals(
     *,
     brand_id: uuid.UUID | None = None,
     creator_id: uuid.UUID | None = None,
+    leaving: bool = False,
 ) -> list[uuid.UUID]:
-    """The ids of the brand's or the creator's unfinished deals. Four queries at most."""
+    """The ids of the brand's or the creator's unfinished deals. Four queries at most.
+
+    `leaving` says they have already asked to delete their account.
+    """
     statement = select(DealMemo).join(
         Application, Application.id == DealMemo.application_id
     )
@@ -55,7 +64,7 @@ def unfinished_deals(
         (
             memo.id
             for memo in memos
-            if _holds(stages[memo.id], creator=creator_id is not None)
+            if _holds(stages[memo.id], creator=creator_id is not None, leaving=leaving)
         ),
         key=str,
     )
@@ -97,8 +106,8 @@ def hold_deals(db: Session, brand_id: uuid.UUID) -> None:
     ).all()
 
 
-def _holds(at: stage.DealStage, *, creator: bool) -> bool:
-    if at.has_open_dispute:
+def _holds(at: stage.DealStage, *, creator: bool, leaving: bool = False) -> bool:
+    if at.has_open_dispute and not leaving:
         return True
     if creator and at.not_received:
         return False

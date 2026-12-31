@@ -1,7 +1,7 @@
 """Every downgrade that would destroy unrecoverable data refuses while it exists.
 
 database.md section 6: losing such data must be a deliberate act, never a
-side effect of a rollback. Forty-four migrations refuse. Until 14 October 2026 each
+side effect of a rollback. Forty-five migrations refuse. Until 14 October 2026 each
 refusal had been proven only by hand, in the session that wrote it
 (database.md gap 6, item 98); a later edit to one could have let a rollback
 drop a deal's record or a person's block without anyone noticing.
@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
+from app.modules.disputes.models import Dispute
 from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import accepted_memo, brand_user, creator_user
@@ -81,6 +82,7 @@ REFUSING = {
     "3c9e5a71d0b8": "who handed a brand over, which keeps their debts with them",
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
     "d7a3c5e9f012": "payment references corrected, and their sealed entries",
+    "f6c1a9d4e257": "payments both sides have disputed",
     "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
@@ -1126,3 +1128,31 @@ def test_corrected_payment_references(client, db, clock, held):
 
     refused = refusal(db, "d7a3c5e9f012")
     assert f"{corrected} corrected payment references, and {sealed} sealed" in refused
+
+
+def test_a_payment_both_sides_have_disputed(client, db, clock):
+    before = count(
+        db,
+        "SELECT count(*) FROM (SELECT 1 FROM dispute"
+        " GROUP BY payment_status_id HAVING count(*) > 1) AS two",
+    )
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    payment = PaymentStatus(
+        deal_memo_id=uuid.UUID(memo_id), amount_paise=800_000, due_on=clock.now.date()
+    )
+    db.add(payment)
+    db.flush()
+    for side in ("brand", "creator"):
+        db.add(
+            Dispute(
+                payment_status_id=payment.id,
+                opened_by=side,
+                reason="The work and the money do not match.",
+                response_due_on=clock.now.date(),
+            )
+        )
+    db.flush()
+
+    assert f"{before + 1} payment(s) have a dispute from each side" in refusal(
+        db, "f6c1a9d4e257"
+    )

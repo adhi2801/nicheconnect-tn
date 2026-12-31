@@ -162,6 +162,11 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "recovery_code_used",
     # The brand corrected a payment reference (D-261): look for that one.
     "payment_reference_corrected",
+    # To the other side of a deal, about a dispute: raised, added to (once a day
+    # for entries in a row) or closed (D-263).
+    "dispute_opened",
+    "dispute_entry_added",
+    "dispute_closed",
 )
 MAX_DETAILS_LENGTH = 2000
 

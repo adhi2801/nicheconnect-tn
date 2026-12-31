@@ -207,7 +207,7 @@ def stages_for(
             select(PaymentStatus).where(PaymentStatus.deal_memo_id.in_(ids))
         )
     }
-    disputed = disputes.open_payment_ids(
+    disputed = disputes.open_on(
         db, {payment.id for payment in payments.values()}, india_date(now)
     )
     drafts: dict[uuid.UUID, list[ContentDraft]] = defaultdict(list)
@@ -223,7 +223,9 @@ def stages_for(
             proofs[memo.id],
             payments.get(memo.id),
             now,
-            has_open_dispute=(memo.id in payments and payments[memo.id].id in disputed),
+            has_open_dispute=(
+                memo.id in payments and payments[memo.id].id in disputed.payments
+            ),
             drafts=drafts[memo.id],
         )
         for memo in memos

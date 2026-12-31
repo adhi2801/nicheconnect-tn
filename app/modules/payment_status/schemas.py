@@ -247,8 +247,8 @@ class PaymentRead(BaseModel):
             "to 'less arrived' replaces the rest's reference and is not listed"
         )
     )
-    # A payment being argued about is held at `late` rather than hardening
-    # into `unpaid` (D-027), so the UI can say why.
+    # One the creator raised holds the payment at `late` rather than letting it
+    # harden into `unpaid` (D-027); one the brand raised does not (D-263).
     has_open_dispute: bool
     created_at: datetime
     updated_at: datetime
@@ -259,6 +259,7 @@ def to_read(
     today: date,
     *,
     has_open_dispute: bool = False,
+    creator_disputes: bool = False,
     same_reference: SameReference | None,
     corrections: list[PaymentReferenceCorrection],
 ) -> PaymentRead:
@@ -269,7 +270,7 @@ def to_read(
         amount_paise=payment.amount_paise,
         currency=payment.currency,
         due_on=payment.due_on,
-        state=derive_state(payment, today, has_open_dispute=has_open_dispute),
+        state=derive_state(payment, today, creator_disputes=creator_disputes),
         days_overdue=days_overdue(payment, today),
         method=payment.method,
         reference=payment.reference,
@@ -315,7 +316,7 @@ class BrandReliabilityRead(BaseModel):
     (`deals_not_received`). One the brand marked sent after its due date also
     counts, as not on time, because the brand itself dates it late; so does one
     never marked sent, as old as an unpaid one and held short of `deals_unpaid`
-    only by an open dispute.
+    only by a dispute the creator has open.
 
     A payment the creator denied, and confirmed only more than three days after
     it was marked sent, is in `deals_paid` and is not on time.
@@ -498,6 +499,7 @@ def to_list_item(
     today: date,
     *,
     has_open_dispute: bool,
+    creator_disputes: bool,
     same_reference: SameReference | None,
     corrections: list[PaymentReferenceCorrection],
 ) -> PaymentListItem:
@@ -506,6 +508,7 @@ def to_list_item(
             row.payment,
             today,
             has_open_dispute=has_open_dispute,
+            creator_disputes=creator_disputes,
             same_reference=same_reference,
             corrections=corrections,
         ).model_dump(),

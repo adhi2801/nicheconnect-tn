@@ -372,7 +372,7 @@ def test_each_dispute_is_counted_by_how_it_ended_never_by_who_raised_it(
     closed = client.post(
         f"{MEMOS_URL}/{settled}/payment/dispute/close",
         json={"outcome": "resolved_paid"},
-        headers=brand.headers,
+        headers=other_creator.headers,
     )
     assert closed.status_code == 200, closed.text
     clock.advance(timedelta(days=31))
@@ -541,3 +541,28 @@ def test_a_long_history_costs_the_same_queries_as_a_short_one(
     none, short, long = history(0), history(1), history(5)
 
     assert none < short == long, (none, short, long)
+
+
+def test_a_deal_both_sides_disputed_is_one_deal_counted_by_the_current_one(
+    client, clock, unlimited, brand, creator
+):
+    memo_id = marked_paid(client, brand, creator)
+    url = f"{MEMOS_URL}/{memo_id}/payment/dispute"
+    for who, ended in ((brand, True), (creator, False)):
+        raised = client.post(url, json={"reason": REASON}, headers=who.headers)
+        assert raised.status_code == 201, raised.text
+        if ended:
+            client.post(
+                f"{url}/close",
+                json={"outcome": "resolved_withdrawn"},
+                headers=who.headers,
+            )
+        clock.advance(timedelta(minutes=1))
+
+    asked = sent_memo(client, brand, creator)
+    for reader, about in ((creator, "about_brand"), (brand, "about_creator")):
+        assert read(client, asked, reader)[about]["disputes"] == {
+            "deals_agreed": 1,
+            "went_to_dispute": 1,
+            "outcomes": NO_DISPUTES | {"open": 1},
+        }

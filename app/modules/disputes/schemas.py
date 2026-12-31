@@ -85,6 +85,10 @@ class DisputeEntryCreate(BaseModel):
 
     note: Note | None = None
     evidence_url: EvidenceUrl | None = None
+    dispute_id: uuid.UUID | None = Field(
+        default=None,
+        description="Which dispute it is for, when each side has raised one",
+    )
 
 
 class DisputeClose(BaseModel):
@@ -123,6 +127,12 @@ class DisputeRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     timeline: list[DisputeEventRead]
+
+
+class DisputeWithOther(DisputeRead):
+    other: DisputeRead | None = Field(
+        description="The other side's dispute about the same payment, if both raised one"
+    )
 
 
 def to_event_read(event: DisputeEvent) -> DisputeEventRead:

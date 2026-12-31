@@ -14,7 +14,7 @@ class DisputeNotFound(DomainError):
 class DisputeAlreadyOpen(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "dispute_already_open"
-    title = "This payment already has a dispute"
+    title = "You cannot raise a dispute on this payment now"
 
 
 class DisputeAlreadyClosed(DomainError):
@@ -27,6 +27,18 @@ class NotADisputeParty(DomainError):
     status_code = HTTPStatus.FORBIDDEN
     code = "not_a_dispute_party"
     title = "Only the two sides of this deal can use this dispute"
+
+
+class NotYoursToClose(DomainError):
+    status_code = HTTPStatus.FORBIDDEN
+    code = "dispute_not_yours_to_close"
+    title = "Only the side that raised a dispute can close it"
+
+
+class OnlyTheCreatorSaysPaid(DomainError):
+    status_code = HTTPStatus.FORBIDDEN
+    code = "only_the_creator_says_paid"
+    title = "Only the creator can say the money arrived"
 
 
 class UnknownDisputeOutcome(DomainError):

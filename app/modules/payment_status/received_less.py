@@ -23,6 +23,7 @@ from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo import service as deal_memos
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.record_models import DealRecordEntry
+from app.modules.disputes import service as disputes
 from app.modules.notifications import service as notifications
 from app.modules.notifications.models import Notification
 from app.modules.payment_status import same_reference
@@ -174,8 +175,11 @@ def take_back_confirmation(
     payment.confirmed_at = None
     _stands_again(db, payment)
     payment.updated_at = now
+    ended = disputes.ended_by_confirming(db, payment.id)
     _seal(db, payment, CONFIRMATION_WITHDRAWN, "creator", now, {})
     _tell(db, payment, to="brand", what=CONFIRMATION_WITHDRAWN, now=now)
+    if ended is not None:
+        disputes.open_again(db, ended, now)
     if payment.received_less_at is not None and payment.brand_answer == PAID_IN_FULL:
         # Its denial stands again too, perhaps beside another brand's.
         db.flush()

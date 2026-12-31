@@ -12,6 +12,7 @@ then say `open` long after both parties had walked away.
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
@@ -26,12 +27,15 @@ from app.core.export import (
     build_section,
 )
 from app.modules.deal_memo import record_service as record
+from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes.event_models import DisputeEvent
 from app.modules.disputes.exceptions import (
     DisputeAlreadyClosed,
     DisputeAlreadyOpen,
     DisputeNotFound,
     NotADisputeParty,
+    NotYoursToClose,
+    OnlyTheCreatorSaysPaid,
     UnknownDisputeOutcome,
 )
 from app.modules.disputes.models import (
@@ -70,6 +74,13 @@ EVENT_EXPORT_FIELDS = allow(
     "updated_at",
 )
 
+PAID = "resolved_paid"
+# What the reopened dispute says, on the timeline and in the sealed record.
+REOPENED_NOTE = (
+    "The creator took back their confirmation that the money arrived, so this "
+    "dispute is no longer closed."
+)
+
 OPEN = "open"
 UNRESOLVED = "unresolved"
 
@@ -103,9 +114,9 @@ def derive_state(dispute: Dispute, today: date) -> str:
 def is_open(dispute: Dispute, today: date) -> bool:
     """Still live: raised, not settled, not yet timed out.
 
-    This is what holds a payment at `late` instead of letting it harden into
-    `unpaid` (D-027): a payment somebody is actively arguing about is not
-    the same as a payment nobody will discuss.
+    Raised by the creator, this is what holds a payment at `late` instead of
+    letting it harden into `unpaid` (D-027, D-263): a payment the creator is
+    actively arguing about is not the same as one nobody will discuss.
     """
     return derive_state(dispute, today) == OPEN
 
@@ -122,28 +133,54 @@ def check_outcome(outcome: str) -> str:
     return outcome
 
 
-def get_for_payment(db: Session, payment_id: uuid.UUID) -> Dispute | None:
-    return db.scalars(
-        select(Dispute).where(Dispute.payment_status_id == payment_id)
-    ).first()
+def current_first(disputes: list[Dispute], today: date) -> list[Dispute]:
+    """A payment's disputes, at most one from each side, the one being argued
+    about now first: open before ended, and the newer before the older."""
+    return sorted(
+        disputes,
+        key=lambda d: (is_open(d, today), d.created_at, d.opened_by),
+        reverse=True,
+    )
 
 
-def open_payment_ids(
-    db: Session, payment_ids: set[uuid.UUID], today: date
-) -> set[uuid.UUID]:
+def all_for_payment(db: Session, payment_id: uuid.UUID, today: date) -> list[Dispute]:
+    found = db.scalars(select(Dispute).where(Dispute.payment_status_id == payment_id))
+    return current_first(list(found), today)
+
+
+@dataclass(frozen=True)
+class OpenDisputes:
+    """The payments somebody is arguing about, and those the creator is."""
+
+    payments: frozenset[uuid.UUID] = frozenset()
+    # Only these hold an unsent payment short of `unpaid` (D-263): a brand that
+    # has not paid would otherwise hold its own record by raising one.
+    by_creator: frozenset[uuid.UUID] = frozenset()
+
+
+def open_on(db: Session, payment_ids: set[uuid.UUID], today: date) -> OpenDisputes:
     """Which of these payments have a live dispute, in one query.
 
     Used by the payment record and the brand's reliability record, so that
-    neither hardens a disputed payment into non-payment.
+    neither hardens a payment the creator is disputing into non-payment.
     """
     if not payment_ids:
-        return set()
-    disputes = db.scalars(
-        select(Dispute).where(
-            Dispute.payment_status_id.in_(payment_ids), Dispute.outcome.is_(None)
+        return OpenDisputes()
+    live = [
+        dispute
+        for dispute in db.scalars(
+            select(Dispute).where(
+                Dispute.payment_status_id.in_(payment_ids), Dispute.outcome.is_(None)
+            )
         )
-    ).all()
-    return {dispute.payment_status_id for dispute in disputes if is_open(dispute, today)}
+        if is_open(dispute, today)
+    ]
+    return OpenDisputes(
+        payments=frozenset(d.payment_status_id for d in live),
+        by_creator=frozenset(
+            d.payment_status_id for d in live if d.opened_by == "creator"
+        ),
+    )
 
 
 def _add_event(
@@ -177,17 +214,35 @@ def open_for_payment(
     reason: str,
     now: datetime,
 ) -> Dispute:
-    """Raise a dispute about a payment. Either side may.
+    """Raise a dispute about a payment. Either side may, once, and not while the
+    other side's is open: until then both accounts belong on that one. So nobody
+    can use up the other's right to raise one by raising theirs first (D-263).
 
     The reason is written onto the timeline as its first entry, so the
     record reads as one story from the beginning rather than starting
     halfway through.
     """
-    check_party(opened_by)
-    if get_for_payment(db, payment_id) is not None:
-        raise DisputeAlreadyOpen()
+    from app.modules.payment_status.models import PaymentStatus
 
+    check_party(opened_by)
+    # The payment first, so that two sides raising one at once take turns: the
+    # key below stops one side's second, not the other side's first.
+    db.scalars(
+        select(PaymentStatus.id).where(PaymentStatus.id == payment_id).with_for_update()
+    ).one()
     opened_on = india_date(now)
+    for earlier in all_for_payment(db, payment_id, opened_on):
+        if earlier.opened_by == opened_by:
+            db.rollback()
+            raise DisputeAlreadyOpen(
+                "You have raised yours on this payment already: each side has one."
+            )
+        if is_open(earlier, opened_on):
+            db.rollback()
+            raise DisputeAlreadyOpen(
+                "The other side's dispute is open. Add your account to it; you can "
+                "raise your own once it has ended."
+            )
     dispute = Dispute(
         payment_status_id=payment_id,
         opened_by=opened_by,
@@ -198,11 +253,9 @@ def open_for_payment(
     )
     db.add(dispute)
     try:
-        # Two taps on a bad connection both pass the check above. The unique
-        # index on payment_status_id stops the second, and without this its
-        # error would reach the caller as a 500 saying something went wrong
-        # on our side — which is untrue, and is exactly what makes a client
-        # retry. Proven: four at once produced three 500s.
+        # The lock above makes two taps take turns. If one ever got past it,
+        # the unique key would stop it, and this keeps its error from reaching
+        # the caller as a 500, which is exactly what makes a client retry.
         db.flush()
     except IntegrityError as error:
         db.rollback()
@@ -219,7 +272,41 @@ def open_for_payment(
             "reason_sha256": record.fingerprint(reason),
         },
     )
+    _tell_other_side(db, dispute, opened_by, "dispute_opened", now)
     return dispute
+
+
+def _tell_other_side(
+    db: Session, dispute: Dispute, actor_role: str, notice: str, now: datetime
+) -> None:
+    """The side that did not act hears of it (D-263)."""
+    from app.modules.deal_memo import service as deal_memos
+    from app.modules.payment_status.models import PaymentStatus
+
+    payment = db.get_one(PaymentStatus, dispute.payment_status_id)
+    memo = db.get_one(DealMemo, payment.deal_memo_id)
+    other = "creator" if actor_role == "brand" else "brand"
+    deal_memos.notify_party(db, memo, to=other, notification_type=notice, now=now)
+
+
+def _already_told_today(
+    db: Session, dispute: Dispute, actor_role: str, now: datetime
+) -> bool:
+    """Whether the newest entry is this side's too, from the same day.
+
+    Many entries in a row are one notice a day, or a dispute would be a way
+    to ring someone's phone fifty times (trust-and-safety.md, harassment by
+    volume). An answer from the other side starts it again.
+    """
+    newest = db.scalars(
+        select(DisputeEvent)
+        .where(DisputeEvent.dispute_id == dispute.id)
+        .order_by(DisputeEvent.created_at.desc(), DisputeEvent.id.desc())
+        .limit(1)
+    ).one()
+    return newest.actor_role == actor_role and india_date(
+        newest.created_at
+    ) == india_date(now)
 
 
 def _lock_and_reread(db: Session, dispute: Dispute) -> None:
@@ -256,7 +343,7 @@ def add_entry(
     Allowed after the response window has passed, and after the dispute has
     timed out: a late account is still an account, and refusing it would
     make the record less true rather than more orderly. It is not allowed
-    once an outcome has been agreed, because that record is finished.
+    once the dispute is closed, because that record is finished.
     """
     check_party(actor_role)
     _lock_and_reread(db, dispute)
@@ -264,6 +351,34 @@ def add_entry(
         db.rollback()
         raise DisputeAlreadyClosed()
 
+    event = _put_on_record(
+        db,
+        dispute,
+        actor_role=actor_role,
+        kind=kind,
+        note=note,
+        evidence_url=evidence_url,
+        now=now,
+    )
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+def _put_on_record(
+    db: Session,
+    dispute: Dispute,
+    *,
+    actor_role: str,
+    kind: str,
+    note: str | None,
+    evidence_url: str | None,
+    now: datetime,
+    reopened: bool = False,
+) -> DisputeEvent:
+    """One entry on a locked dispute, sealed in the deal's record, and the
+    other side told: of a reopening always, as of a new dispute."""
+    told = _already_told_today(db, dispute, actor_role, now)
     event = _add_event(
         db,
         dispute,
@@ -287,10 +402,13 @@ def add_entry(
             "evidence_url_sha256": (
                 record.fingerprint(evidence_url) if evidence_url else None
             ),
+            **({"reopened": True} if reopened else {}),
         },
     )
-    db.commit()
-    db.refresh(event)
+    if reopened:
+        _tell_other_side(db, dispute, actor_role, "dispute_opened", now)
+    elif not told:
+        _tell_other_side(db, dispute, actor_role, "dispute_entry_added", now)
     return event
 
 
@@ -303,11 +421,13 @@ def close(
     now: datetime,
     note: str | None = None,
 ) -> Dispute:
-    """Record how it ended.
+    """Record how it ended. Only the side that raised it may (D-263).
 
-    Either side may close it, including long after it timed out, because
-    most of these end with a phone call and the record should be allowed to
-    catch up with what really happened (D-028).
+    Including long after it timed out, because most of these end with a phone
+    call and the record should be allowed to catch up with what really
+    happened (D-028). If the other side could, a complaint would end when the
+    one complained of said so. That the money arrived is the creator's word
+    alone, as on the payment itself (D-027).
     """
     check_party(actor_role)
     check_outcome(outcome)
@@ -315,7 +435,86 @@ def close(
     if dispute.outcome is not None:
         db.rollback()
         raise DisputeAlreadyClosed()
+    if actor_role != dispute.opened_by:
+        db.rollback()
+        raise NotYoursToClose(
+            "Add your account to the dispute instead: the other side sees it, "
+            "and can close it."
+        )
+    if outcome == PAID and actor_role != "creator":
+        db.rollback()
+        raise OnlyTheCreatorSaysPaid(
+            "Mark the payment as sent, and the creator confirms it. To end your own "
+            "dispute, withdraw it or say you settled it between you."
+        )
+    _end(db, dispute, outcome=outcome, actor_role=actor_role, now=now, note=note)
+    db.commit()
+    db.refresh(dispute)
+    return dispute
 
+
+def money_arrived(db: Session, payment_id: uuid.UUID, now: datetime) -> None:
+    """The creator confirmed the payment, so a dispute they raised about it is
+    over. One the brand raised is about something else, and stays. The caller
+    commits, with the confirmation.
+    """
+    dispute = creators_own(db, payment_id)
+    if dispute is not None and dispute.outcome is None:
+        _end(db, dispute, outcome=PAID, actor_role="creator", now=now, note=None)
+
+
+def ended_by_confirming(db: Session, payment_id: uuid.UUID) -> Dispute | None:
+    """The creator's dispute that ended with the money arriving, locked; else None.
+
+    Apart from `open_again` so that whoever takes a confirmation back locks the
+    dispute before the deal's record, in the order every other path does.
+    """
+    dispute = creators_own(db, payment_id)
+    return dispute if dispute is not None and dispute.outcome == PAID else None
+
+
+def open_again(db: Session, dispute: Dispute, now: datetime) -> None:
+    """The creator took their confirmation back, so the dispute it ended is no
+    longer closed, or they could never raise it, each side having one for a
+    payment. Its thirty days are not started again: they count from when it was
+    raised. The caller commits.
+    """
+    dispute.outcome = dispute.closed_at = None
+    _put_on_record(
+        db,
+        dispute,
+        actor_role="creator",
+        kind="evidence",
+        note=REOPENED_NOTE,
+        evidence_url=None,
+        now=now,
+        reopened=True,
+    )
+
+
+def creators_own(db: Session, payment_id: uuid.UUID) -> Dispute | None:
+    """The dispute the creator raised about this payment, locked and read again."""
+    dispute = db.scalars(
+        select(Dispute).where(
+            Dispute.payment_status_id == payment_id, Dispute.opened_by == "creator"
+        )
+    ).one_or_none()
+    if dispute is None:
+        return None
+    _lock_and_reread(db, dispute)
+    return dispute
+
+
+def _end(
+    db: Session,
+    dispute: Dispute,
+    *,
+    outcome: str,
+    actor_role: str,
+    now: datetime,
+    note: str | None,
+) -> None:
+    """Close a locked, open dispute, seal it, and tell the other side."""
     dispute.outcome = outcome
     dispute.closed_at = now
     dispute.updated_at = now
@@ -339,27 +538,50 @@ def close(
         note=note or outcome.replace("_", " "),
         now=now,
     )
-    db.commit()
-    db.refresh(dispute)
-    return dispute
+    _tell_other_side(db, dispute, actor_role, "dispute_closed", now)
 
 
-def timeline(db: Session, dispute: Dispute) -> list[DisputeEvent]:
-    """Every entry, oldest first. The order is the point."""
-    return list(
-        db.scalars(
-            select(DisputeEvent)
-            .where(DisputeEvent.dispute_id == dispute.id)
-            .order_by(DisputeEvent.created_at, DisputeEvent.id)
-        ).all()
-    )
+def timelines(
+    db: Session, disputes: list[Dispute]
+) -> dict[uuid.UUID, list[DisputeEvent]]:
+    """Every entry of each, oldest first, in one query. The order is the point."""
+    entries: dict[uuid.UUID, list[DisputeEvent]] = {one.id: [] for one in disputes}
+    for event in db.scalars(
+        select(DisputeEvent)
+        .where(DisputeEvent.dispute_id.in_(entries))
+        .order_by(DisputeEvent.created_at, DisputeEvent.id)
+    ):
+        entries[event.dispute_id].append(event)
+    return entries
 
 
-def get_or_404(db: Session, payment_id: uuid.UUID) -> Dispute:
-    dispute = get_for_payment(db, payment_id)
-    if dispute is None:
+def for_payment_or_404(db: Session, payment_id: uuid.UUID, today: date) -> list[Dispute]:
+    """The payment's disputes, the current one first; at least one."""
+    found = all_for_payment(db, payment_id, today)
+    if not found:
         raise DisputeNotFound()
-    return dispute
+    return found
+
+
+def to_add_to(
+    db: Session, payment_id: uuid.UUID, dispute_id: uuid.UUID | None, today: date
+) -> Dispute:
+    """The one an entry is for: the one named, or else the current one, or the
+    other while that one is closed and the other is not."""
+    found = for_payment_or_404(db, payment_id, today)
+    if dispute_id is None:
+        return next((one for one in found if one.outcome is None), found[0])
+    for dispute in found:
+        if dispute.id == dispute_id:
+            return dispute
+    raise DisputeNotFound()
+
+
+def to_close(db: Session, payment_id: uuid.UUID, role: str, today: date) -> Dispute:
+    """This side's own, whatever the other side has raised since; or else the
+    current one, which `close` refuses to someone who did not raise it."""
+    found = for_payment_or_404(db, payment_id, today)
+    return next((dispute for dispute in found if dispute.opened_by == role), found[0])
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:

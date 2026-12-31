@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from app.modules.disputes import service
 from app.modules.disputes.exceptions import (
@@ -43,6 +44,20 @@ def dispute(**overrides) -> Dispute:
     }
     fields.update(overrides)
     return Dispute(**fields)
+
+
+def test_the_database_takes_one_from_each_side_and_no_more(db):
+    payment = make_payment(db)
+    for side in ("brand", "creator"):
+        db.add(dispute(payment_status_id=payment.id, opened_by=side))
+    db.flush()
+
+    with (
+        pytest.raises(IntegrityError, match="uq_dispute_payment_side"),
+        db.begin_nested(),
+    ):
+        db.add(dispute(payment_status_id=payment.id, opened_by="creator"))
+        db.flush()
 
 
 # --- reading the state ----------------------------------------------------
@@ -110,7 +125,7 @@ def test_an_open_dispute_holds_a_payment_short_of_unpaid(db):
 
     long_after = date(2026, 11, 1)
     without = payments.derive_state(payment, long_after)
-    with_dispute = payments.derive_state(payment, long_after, has_open_dispute=True)
+    with_dispute = payments.derive_state(payment, long_after, creator_disputes=True)
 
     assert without == payments.UNPAID
     assert with_dispute == payments.LATE
@@ -129,17 +144,21 @@ def test_a_timed_out_dispute_stops_holding_the_payment(db):
     assert service.is_open(raised, date(2026, 11, 1)) is False
 
 
-def test_open_payment_ids_finds_live_disputes_in_one_query(db):
+def test_live_disputes_are_found_with_whose_they_are(db):
     argued = make_payment(db)
+    brands = make_payment(db)
     quiet = make_payment(db)
     service.open_for_payment(
         db, argued.id, opened_by="creator", reason=REASON, now=OPENED
     )
+    service.open_for_payment(db, brands.id, opened_by="brand", reason=REASON, now=OPENED)
     db.commit()
 
-    found = service.open_payment_ids(db, {argued.id, quiet.id}, date(2026, 9, 20))
+    asked = {argued.id, brands.id, quiet.id}
+    found = service.open_on(db, asked, date(2026, 9, 20))
 
-    assert found == {argued.id}
+    assert found.payments == {argued.id, brands.id}
+    assert found.by_creator == {argued.id}
 
 
 def test_a_closed_dispute_is_not_counted_as_live(db):
@@ -148,11 +167,11 @@ def test_a_closed_dispute_is_not_counted_as_live(db):
         db, payment.id, opened_by="creator", reason=REASON, now=OPENED
     )
     db.commit()
-    service.close(db, raised, outcome="resolved_paid", actor_role="brand", now=OPENED)
+    service.close(db, raised, outcome="resolved_paid", actor_role="creator", now=OPENED)
 
-    found = service.open_payment_ids(db, {payment.id}, date(2026, 9, 20))
+    found = service.open_on(db, {payment.id}, date(2026, 9, 20))
 
-    assert found == set()
+    assert found == service.OpenDisputes()
 
 
 # --- raising one ----------------------------------------------------------
@@ -176,7 +195,7 @@ def test_the_reason_becomes_the_first_entry_on_the_timeline(db):
     )
     db.commit()
 
-    entries = service.timeline(db, raised)
+    entries = service.timelines(db, [raised])[raised.id]
 
     assert len(entries) == 1
     assert entries[0].kind == "opened"
@@ -210,11 +229,11 @@ def test_a_second_tap_that_got_past_the_check_is_refused_not_a_500(db, monkeypat
     )
     db.commit()
     # The second request checked before the first one's row existed.
-    monkeypatch.setattr(service, "get_for_payment", lambda db, payment_id: None)
+    monkeypatch.setattr(service, "all_for_payment", lambda db, payment_id, today: [])
 
     with pytest.raises(DisputeAlreadyOpen):
         service.open_for_payment(
-            db, payment.id, opened_by="brand", reason=REASON, now=OPENED
+            db, payment.id, opened_by="creator", reason=REASON, now=OPENED
         )
 
 
@@ -247,7 +266,7 @@ def test_both_sides_can_put_their_account_on_the_record(db):
         kind="response",
     )
 
-    entries = service.timeline(db, raised)
+    entries = service.timelines(db, [raised])[raised.id]
     assert [entry.actor_role for entry in entries] == ["creator", "brand"]
     assert entries[1].evidence_url == "https://example.com/proof.png"
 
@@ -268,7 +287,7 @@ def test_the_timeline_is_in_the_order_things_were_said(db):
             now=OPENED + timedelta(days=day),
         )
 
-    entries = service.timeline(db, raised)
+    entries = service.timelines(db, [raised])[raised.id]
 
     assert [entry.created_at for entry in entries] == sorted(
         entry.created_at for entry in entries
@@ -301,7 +320,7 @@ def test_nothing_is_added_after_it_is_settled(db):
         db, payment.id, opened_by="creator", reason=REASON, now=OPENED
     )
     db.commit()
-    service.close(db, raised, outcome="resolved_paid", actor_role="brand", now=OPENED)
+    service.close(db, raised, outcome="resolved_paid", actor_role="creator", now=OPENED)
 
     with pytest.raises(DisputeAlreadyClosed):
         service.add_entry(
@@ -341,11 +360,11 @@ def test_closing_it_lands_on_the_timeline(db):
         db,
         raised,
         outcome="resolved_paid",
-        actor_role="brand",
+        actor_role="creator",
         now=OPENED + timedelta(days=1),
     )
 
-    assert service.timeline(db, raised)[-1].kind == "closed"
+    assert service.timelines(db, [raised])[raised.id][-1].kind == "closed"
 
 
 def test_it_cannot_be_closed_twice(db):
@@ -354,7 +373,7 @@ def test_it_cannot_be_closed_twice(db):
         db, payment.id, opened_by="creator", reason=REASON, now=OPENED
     )
     db.commit()
-    service.close(db, raised, outcome="resolved_paid", actor_role="brand", now=OPENED)
+    service.close(db, raised, outcome="resolved_paid", actor_role="creator", now=OPENED)
 
     with pytest.raises(DisputeAlreadyClosed):
         service.close(

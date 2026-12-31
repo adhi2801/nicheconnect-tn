@@ -71,7 +71,7 @@ def test_the_due_date_itself_is_not_late():
 
 def test_a_dispute_holds_it_at_late_rather_than_unpaid():
     """D-027: `unpaid` is for silence. A disputed payment is not silence."""
-    state = service.derive_state(payment(), UNPAID_ON, has_open_dispute=True)
+    state = service.derive_state(payment(), UNPAID_ON, creator_disputes=True)
 
     assert state == service.LATE
 

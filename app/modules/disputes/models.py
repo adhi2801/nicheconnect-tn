@@ -37,6 +37,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -67,10 +68,13 @@ REASON_MAX_LENGTH = 2000
 
 
 class Dispute(Base):
-    """One dispute per payment record."""
+    """What one side disputes about a payment: at most one from each (D-263)."""
 
     __tablename__ = "dispute"
     __table_args__ = (
+        UniqueConstraint(
+            "payment_status_id", "opened_by", name="uq_dispute_payment_side"
+        ),
         CheckConstraint(
             f"opened_by IN {tuple(DISPUTE_PARTIES)}", name="opened_by_allowed"
         ),
@@ -103,13 +107,12 @@ class Dispute(Base):
         primary_key=True,
         server_default=text("gen_random_uuid()"),
     )
-    # One per payment record. RESTRICT: a dispute about money must never
+    # RESTRICT: a dispute about money must never
     # disappear as a side effect of deleting something else.
     payment_status_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("payment_status.id", ondelete="RESTRICT"),
         nullable=False,
-        unique=True,
     )
     opened_by: Mapped[str] = mapped_column(String(8), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)

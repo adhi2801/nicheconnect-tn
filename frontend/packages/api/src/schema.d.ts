@@ -2657,12 +2657,12 @@ export interface paths {
         put?: never;
         /**
          * Confirm the payment arrived
-         * @description The creator confirms the full amount reached them. Check the bank app first: a screenshot can be faked. It can be taken back once, within 24 hours (`DELETE`, the same path): what you last said of the money, that it never came or came to less, then stands again. Only the creator on the deal can do this, and only after the brand has marked it sent.
+         * @description The creator confirms the full amount reached them. Check the bank app first: a screenshot can be faked. It can be taken back once, within 24 hours (`DELETE`, the same path): what you last said of the money, that it never came or came to less, then stands again. A dispute you raised about it ends as paid. Only the creator on the deal can do this, and only after the brand has marked it sent.
          */
         post: operations["confirm_received_api_v1_deal_memos__memo_id__payment_confirm_post"];
         /**
          * Take back a confirmation made by mistake
-         * @description For 24 hours after confirming, and once for each payment, the creator can take it back. What they last said stands again: that it never came, or came to less, with any answer the brand gave. If they had said neither, it reads as sent and unconfirmed. The brand is told.
+         * @description For 24 hours after confirming, and once for each payment, the creator can take it back. What they last said stands again: that it never came, or came to less, with any answer the brand gave. If they had said neither, it reads as sent and unconfirmed. A dispute of theirs that the confirmation ended is no longer closed. The brand is told.
          */
         delete: operations["take_back_confirmation_api_v1_deal_memos__memo_id__payment_confirm_delete"];
         options?: never;
@@ -2699,13 +2699,13 @@ export interface paths {
         };
         /**
          * Read the dispute and its timeline
-         * @description Both sides see the same record, including what the other one wrote. The order entries were made in is usually the only thing two people afterwards agree on, so it is preserved exactly.
+         * @description Both sides see the same record, including what the other one wrote. The order entries were made in is usually the only thing two people afterwards agree on, so it is preserved exactly. When each side has raised one, the one being argued about now is shown, with the other in `other`.
          */
         get: operations["read_dispute_api_v1_deal_memos__memo_id__payment_dispute_get"];
         put?: never;
         /**
          * Raise a dispute about this payment
-         * @description Either side may raise one: a creator saying the money never came, or a brand saying the work was not what was agreed. Your reason becomes the first entry on the timeline. The other side has seven days to put their account on the record, and after thirty days with nothing agreed it is recorded as unresolved — which is a fact about the dispute, not a finding about either of you. NicheConnect TN does not decide who is right.
+         * @description Either side may raise one, once for each payment, and not while the other side's is open: a creator saying the money never came, or a brand saying the work was not what was agreed. Your reason becomes the first entry on the timeline. The other side has seven days to put their account on the record, and after thirty days with nothing agreed it is recorded as unresolved — which is a fact about the dispute, not a finding about either of you. NicheConnect TN does not decide who is right.
          */
         post: operations["open_dispute_api_v1_deal_memos__memo_id__payment_dispute_post"];
         delete?: never;
@@ -2725,7 +2725,7 @@ export interface paths {
         put?: never;
         /**
          * Record how the dispute ended
-         * @description Either side may close it, at any point, including long after the thirty days. Most of these end with a phone call, and the record should be allowed to catch up with what really happened. None of the outcomes says who was right.
+         * @description Only the side that raised it may close it, at any point, including long after the thirty days; the other side adds an entry instead. That the money arrived (`resolved_paid`) is the creator's to say, and confirming the payment says it for them. Most of these end with a phone call, and the record should be allowed to catch up with what really happened. None of the outcomes says who was right.
          */
         post: operations["close_dispute_api_v1_deal_memos__memo_id__payment_dispute_close_post"];
         delete?: never;
@@ -2745,7 +2745,7 @@ export interface paths {
         put?: never;
         /**
          * Put something on the record
-         * @description Add your account of what happened, a link that supports it, or both. Late entries are accepted, including after the seven days and after the thirty: a late account is still an account. Nothing can be added once an outcome has been agreed.
+         * @description Add your account of what happened, a link that supports it, or both. It goes on the dispute being argued about now, unless `dispute_id` names the other side's or your earlier one. Late entries are accepted, including after the seven days and after the thirty: a late account is still an account. Nothing can be added once the dispute is closed. The other side is told, once a day for entries in a row.
          */
         post: operations["add_entry_api_v1_deal_memos__memo_id__payment_dispute_entries_post"];
         delete?: never;
@@ -3587,7 +3587,7 @@ export interface paths {
         put?: never;
         /**
          * Delete my account, 30 days from now
-         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
+         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. Once you have asked, a dispute alone holds nothing. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
          */
         post: operations["delete_my_account_api_v1_me_deletion_post"];
         /**
@@ -4610,7 +4610,7 @@ export interface components {
             unfinished_deal_ids: string[];
             /**
              * Unfinished Deals
-             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile
+             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile. Once you have asked, a dispute alone holds nothing
              */
             unfinished_deals: number;
         };
@@ -6105,7 +6105,7 @@ export interface components {
          *     (`deals_not_received`). One the brand marked sent after its due date also
          *     counts, as not on time, because the brand itself dates it late; so does one
          *     never marked sent, as old as an unpaid one and held short of `deals_unpaid`
-         *     only by an open dispute.
+         *     only by a dispute the creator has open.
          *
          *     A payment the creator denied, and confirmed only more than three days after
          *     it was marked sent, is in `deals_paid` and is not on time.
@@ -8441,6 +8441,11 @@ export interface components {
          * @description Adding to the record. A note, a link, or both — but not nothing.
          */
         DisputeEntryCreate: {
+            /**
+             * Dispute Id
+             * @description Which dispute it is for, when each side has raised one
+             */
+            dispute_id?: string | null;
             /** Evidence Url */
             evidence_url?: string | null;
             /** Note */
@@ -8563,6 +8568,52 @@ export interface components {
              * @enum {string}
              */
             opened_by: "brand" | "creator";
+            /** Outcome */
+            outcome: ("resolved_paid" | "resolved_withdrawn" | "resolved_informally") | null;
+            /**
+             * Payment Status Id
+             * Format: uuid
+             */
+            payment_status_id: string;
+            /**
+             * Response Due On
+             * Format: date
+             */
+            response_due_on: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "unresolved" | "resolved_paid" | "resolved_withdrawn" | "resolved_informally";
+            /** Timeline */
+            timeline: components["schemas"]["DisputeEventRead"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DisputeWithOther */
+        DisputeWithOther: {
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Opened By
+             * @enum {string}
+             */
+            opened_by: "brand" | "creator";
+            /** @description The other side's dispute about the same payment, if both raised one */
+            other: components["schemas"]["DisputeRead"] | null;
             /** Outcome */
             outcome: ("resolved_paid" | "resolved_withdrawn" | "resolved_informally") | null;
             /**
@@ -10076,7 +10127,7 @@ export interface components {
              * Muted Types
              * @description Kept in the app only, never sent. Urgent types are refused.
              */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Quiet From
              * @description A time of day in Tamil Nadu, to the minute (`22:00`). Both ends or neither; a window may cross midnight.
@@ -10100,7 +10151,7 @@ export interface components {
          */
         NotificationPreferencesRead: {
             /** Always Sent */
-            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
+            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Digest
              * @enum {string}
@@ -10114,7 +10165,7 @@ export interface components {
              */
             is_default: boolean;
             /** Muted Types */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Quiet From
              * @description HH:MM, Tamil Nadu time
@@ -10159,7 +10210,7 @@ export interface components {
              * Notification Type
              * @enum {string}
              */
-            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected";
+            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed";
             /** Read At */
             read_at: string | null;
         };
@@ -28600,7 +28651,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DisputeRead"];
+                    "application/json": components["schemas"]["DisputeWithOther"];
                 };
             };
             /** @description No access token, or it is invalid or expired */
@@ -28699,7 +28750,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DisputeRead"];
+                    "application/json": components["schemas"]["DisputeWithOther"];
                 };
             };
             /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
@@ -28750,7 +28801,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description This payment already has a dispute. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description You raised one on this payment already, or the other side's is open. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28817,7 +28868,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DisputeRead"];
+                    "application/json": components["schemas"]["DisputeWithOther"];
                 };
             };
             /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
@@ -28839,7 +28890,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description You are not a party to this deal */
+            /** @description You are not a party to this deal, you did not raise this dispute (`dispute_not_yours_to_close`), or only the creator can say the money arrived (`only_the_creator_says_paid`) */
             403: {
                 headers: {
                     [name: string]: unknown;

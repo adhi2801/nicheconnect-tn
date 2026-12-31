@@ -167,6 +167,9 @@ NOTICE_ACTS: Final[dict[str, str]] = {
     "payment_not_received": "payments",
     "payment_received_less": "payments",
     "payment_confirmation_withdrawn": "payments",
+    "dispute_opened": "payments",
+    "dispute_entry_added": "payments",
+    "dispute_closed": "payments",
     "content_withheld": "profile",
     "content_restored": "profile",
 }
@@ -206,6 +209,9 @@ NAMED_TO_CREATORS: Final[frozenset[str]] = frozenset(
         "payment_marked_paid",
         "payment_less_answered",
         "payment_reference_corrected",
+        "dispute_opened",
+        "dispute_entry_added",
+        "dispute_closed",
     }
 )
 

@@ -223,17 +223,23 @@ def test_a_deal_with_no_payment_yet_has_nothing_to_answer(client, db, clock):
     assert early.take_back().status_code == 404
 
 
-@pytest.mark.parametrize("opener", ["brand", "creator"])
 @pytest.mark.parametrize(
-    "outcome", ["resolved_paid", "resolved_withdrawn", "resolved_informally"]
+    ("opener", "outcome"),
+    [
+        ("brand", "resolved_withdrawn"),
+        ("brand", "resolved_informally"),
+        ("creator", "resolved_paid"),
+        ("creator", "resolved_withdrawn"),
+        ("creator", "resolved_informally"),
+    ],
 )
-def test_no_dispute_raised_or_closed_by_the_brand_stops_or_ends_it(deal, opener, outcome):
+def test_no_dispute_raised_or_closed_stops_or_ends_it(deal, opener, outcome):
     """A deal has one dispute. While the answer hung on it, a brand that raised
     it first kept the creator from ever answering."""
     deal.mark_paid()
     deal.dispute(getattr(deal, opener))
     assert deal.not_received().status_code == 200
-    deal.close(deal.brand, outcome)
+    deal.close(getattr(deal, opener), outcome)
 
     assert deal.state() == "not_received"
     assert deal.record()["deals_not_received"] == 1

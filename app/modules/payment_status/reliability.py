@@ -53,6 +53,7 @@ paid. The brand handed over keeps its own record whole.
 
 import statistics
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 
@@ -231,14 +232,14 @@ def build_record(
     payments: list[PaymentStatus],
     brand_id: uuid.UUID,
     today: date,
-    disputed: set[uuid.UUID] | None = None,
+    disputed: Collection[uuid.UUID] | None = None,
     creator_of: dict[uuid.UUID, uuid.UUID] | None = None,
     denied_until_late: set[uuid.UUID] | None = None,
     day_unknown: set[uuid.UUID] | None = None,
 ) -> ReliabilityRecord:
     """Work the record out from payment rows. Pure, so it is easy to trust.
 
-    `disputed` holds the payments somebody is actively arguing about, which
+    `disputed` holds the payments the creator is actively arguing about, which
     are held short of `unpaid`: a payment under dispute is not the same as a
     payment nobody will discuss, and marking a brand as a non-payer while the
     matter is live would be us taking a side (D-028). It still counts among
@@ -258,7 +259,7 @@ def build_record(
     states = [
         (
             payment,
-            derive_state(payment, today, has_open_dispute=payment.id in argued_about),
+            derive_state(payment, today, creator_disputes=payment.id in argued_about),
         )
         for payment in payments
     ]
@@ -361,7 +362,7 @@ def for_brands(
     for brand_id, payment, creator_id in _carried_payments(db, brand_ids):
         by_brand[brand_id].append(payment)
         creator_of[payment.id] = creator_id
-    disputed = disputes.open_payment_ids(db, set(creator_of), today)
+    disputed = disputes.open_on(db, set(creator_of), today).by_creator
     denied, no_day = late_confirmation.confirmed_late(db, set(creator_of))
     return {
         brand_id: build_record(
