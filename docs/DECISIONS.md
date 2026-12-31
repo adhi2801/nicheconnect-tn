@@ -3527,3 +3527,17 @@ Newest entries at the bottom.
   3. A report in `docs/reports/` (`.md`, `.markdown` or `.txt`) is a postmortem by its file name (one that starts with the word, or with the date and then the word), its title or four of the template's headings. One kept anywhere else, or that shares none of these, is not found.
   4. **A draft is held to all but the review,** where it says "not yet", and nothing stops one staying a draft for ever. A limit in days would be a new rule for both founders.
   5. No postmortem exists yet, since nothing is deployed, so only the sample has been read. Nothing checks that one was written within 5 working days, or at all: no list of incidents exists to compare with.
+
+## D-264: A login survives a lost reply: one retry of a refresh, within 30 seconds
+- Date: 2026-12-31
+- Approved by: Adhi ("yes"), then again on the same day knowing the cost in point 2, with the website trying again by itself after 12 seconds and admins left out. Erode Harish's yes to the line of `docs/standards/security.md`: given on 31 December 2026, relayed by Adhi
+- Context: item 168, and D-218 point 5. A refresh swaps the old token for a new one. When the reply was lost on a weak connection, the app sent the old token again, which read as a stolen one (D-008), and the person was logged out.
+- Options considered: A) accept the old token once more within 30 seconds, only while nobody has used its replacement; B) keep ending the login; C) keep the reply and give the same one again.
+- Chosen: A.
+- Reason: B logs out honest people on the weakest networks. C means keeping a working token where it can be read, and today only its hash is stored. Okta and WorkOS allow 30 seconds by default (search results, 31 December 2026); on top of their window, ours is for one retry and closes the moment the new token is used.
+- Consequences / follow-ups:
+  1. **The retry spends the lost token too,** so one login still has one working token. If the first reply did arrive, whoever holds it ends the login at their next refresh.
+  2. **What it costs:** a thief who sends a copied token within 30 seconds of the owner's refresh gets a working login until the owner next opens the app, when both are ended: about 15 minutes while it is open, and at most the login's 30 days (D-174) if it never is. The other way round, a thief who goes first, with the owner refreshing within 30 seconds, keeps only an access token, for up to 15 minutes, and is caught only if they refresh. Before, each ended the login at once.
+  3. **An admin has no retry:** a copy of theirs does the most harm, and they can log in again.
+  4. **The website asks again by itself.** Its server waited 30 seconds for a renewal, by which time the window had closed. It now gives up after 12 and sends the same request once more, waiting 20 (replaces the 30 in D-218 point 1; the browser's 45 stays). Twelve is our own number: the backend cuts a statement at 5. It asks again after no answer, never after a refusal or a "busy". The phone apps must do the same when they are built. **It can still end a login in two rare cases,** and the person signs in again: the first request is held up on the way and reaches the backend after the second was answered; or the first is answered between 12 and 30 seconds, which the old single wait would have kept, and the second is lost as well.
+  5. A token spent by a retry earns no window of its own, so retries cannot follow one another. A second retry, a late one, or one after the new token was used ends the login, as before. No table or column changes.

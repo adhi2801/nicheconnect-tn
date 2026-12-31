@@ -156,6 +156,28 @@ def test_one_vouched_for_is_given_its_pass_at_its_next_renewal_and_once(
     assert again["account_pass"] is None
 
 
+def test_a_pass_lost_with_its_reply_is_given_again_at_the_retry(
+    client, clock, old_phone, new_phone
+):
+    assert (
+        say(client, old_phone, new_phone, shown_on(client, new_phone)).status_code < 300
+    )
+    clock.advance(timedelta(minutes=1))
+
+    def renew(token: str) -> dict:
+        answer = client.post("/api/v1/auth/refresh", json={"refresh_token": token})
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    first = renew(new_phone.refresh_token)
+    again = renew(new_phone.refresh_token)  # the same request, sent again
+
+    account_id = uuid.UUID(first["account"]["id"])
+    assert account_pass.holds(account_id, first["account_pass"], clock.now)
+    assert account_pass.holds(account_id, again["account_pass"], clock.now)
+    assert renew(again["refresh_token"])["account_pass"] is None
+
+
 def test_the_number_is_shown_only_on_the_new_phone(client, old_phone, new_phone):
     """Nor said by a wrong try; the old phone sees which one is limited."""
     number = shown_on(client, new_phone)

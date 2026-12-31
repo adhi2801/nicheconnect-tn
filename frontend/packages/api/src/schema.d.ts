@@ -943,7 +943,7 @@ export interface paths {
         put?: never;
         /**
          * Get a new access token with a refresh token
-         * @description Swaps a refresh token for a new access token and a new refresh token. The old refresh token stops working. Presenting an already-used token means it was copied, so every session from that login is ended and the user must log in again. Limit: 30 requests per minute per IP address.
+         * @description Swaps a refresh token for a new access token and a new refresh token. The old refresh token stops working. If the reply is lost, send the same request once more within 30 seconds: it answers with another new pair, and the refresh token that was lost stops working. An admin has no such retry. Any other use of an already-used token means it was copied, so every session from that login is ended and the user must log in again. Limit: 30 requests per minute per IP address.
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;

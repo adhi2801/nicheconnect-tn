@@ -322,3 +322,35 @@ def test_an_acknowledgement_at_the_moment_of_a_refresh_is_carried_on(
             )
         ).one()
         assert live.sign_in_acknowledged_at is not None
+
+
+@pytest.mark.parametrize(("at_once", "answered", "alive"), [(2, 2, 1), (4, 2, 0)])
+def test_one_token_sent_many_times_at_once_leaves_one_login_at_most(
+    signed_in, slow_refresh, at_once, answered, alive
+):
+    """Two are a refresh and its one retry; a third is a copy, and ends it (168)."""
+    account_id, refresh_token = signed_in
+    answers: list[bool] = []
+    errors: list[BaseException] = []
+    start = threading.Barrier(at_once)
+
+    def refresh() -> None:
+        try:
+            with SessionLocal() as session:
+                start.wait()
+                login.refresh_session(session, refresh_token, LATER)
+            answers.append(True)
+        except InvalidToken:
+            answers.append(False)
+        except BaseException as exc:  # pragma: no cover - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=refresh) for _ in range(at_once)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert answers.count(True) == answered
+    assert _live_sessions(account_id) == alive

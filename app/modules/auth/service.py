@@ -771,12 +771,51 @@ def issue_session(
     )
 
 
+# How long after a refresh its old token is still taken for a lost reply rather
+# than a copy (item 168). Okta's and WorkOS's default.
+REFRESH_RETRY_WINDOW = timedelta(seconds=30)
+
+
+def _unread_replacement(
+    db: Session, spent: AuthSession, now: datetime
+) -> AuthSession | None:
+    """What a just-used token was swapped for, if its reply may have been lost.
+
+    Only within REFRESH_RETRY_WINDOW, and only while that is the one session
+    made since: a second retry, or one after the new token was used, finds two,
+    which is two people holding one login. A token spent by a retry is marked
+    ended, and earns no window of its own, or retries could follow each other
+    for ever. The caller has the account's sessions locked, and refuses this
+    one if it was ended.
+    """
+    if spent.used_at is None or spent.revoked_at is not None:
+        return None
+    # Either way round: of two sent together, the later may be answered first.
+    if abs(now - spent.used_at) > REFRESH_RETRY_WINDOW:
+        return None
+    since = db.scalars(
+        select(AuthSession)
+        .where(
+            AuthSession.family_id == spent.family_id,
+            AuthSession.created_at >= spent.used_at,
+            AuthSession.id != spent.id,
+        )
+        .limit(2)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    return since[0] if len(since) == 1 else None
+
+
 def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResult:
     """Swap a refresh token for a new pair of tokens (D-008).
 
     Rotation: the old token is marked used and a new one joins the same family.
     Presenting an already-used token means it was copied, so the whole family
-    is revoked and the caller must log in again.
+    is revoked and the caller must log in again. Except once, straight after,
+    and never for an admin:
+    the reply was probably lost, so the token nobody received is swapped in its
+    place, and is spent too: whoever does hold it ends the login by using it.
     Raises InvalidToken for unknown, expired, revoked or reused tokens.
     """
     token_hash = hash_refresh_token(refresh_token)
@@ -800,6 +839,16 @@ def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResu
         db.rollback()
         raise InvalidToken()
 
+    account = db.get_one(Account, account_id)
+    presented_at_first = auth_session.created_at
+    # Never for an admin: a copy of theirs does the most harm (D-264).
+    unread = (
+        None if account.role == "admin" else _unread_replacement(db, auth_session, now)
+    )
+    if unread is not None:
+        logger.info("auth.refresh_token_retried family_id=%s", unread.family_id)
+        auth_session = unread
+
     if auth_session.used_at is not None:
         # Token reuse: assume theft and end every session in the family.
         _revoke_family(db, auth_session, now)
@@ -811,7 +860,6 @@ def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResu
         db.rollback()
         raise InvalidToken()
 
-    account = db.get_one(Account, auth_session.account_id)
     authenticated_at = logged_in_at(db, auth_session.family_id)
     # When this token ends on its own: as it was issued, never past the
     # login's 30 days (D-174), which rows issued before the limit can.
@@ -847,6 +895,8 @@ def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResu
 
     auth_session.used_at = now
     auth_session.updated_at = now
+    if unread is not None:
+        auth_session.revoked_at = now  # no retry of a retry
     if account.suspended_at is not None:
         # A suspension ends every session; this catches any it missed.
         _revoke_family(db, auth_session, now)
@@ -882,7 +932,7 @@ def refresh_session(db: Session, refresh_token: str, now: datetime) -> LoginResu
         newly_trusted=(
             not result.limited
             and proven_at is not None
-            and auth_session.created_at <= proven_at
+            and presented_at_first <= proven_at
         ),
     )
 

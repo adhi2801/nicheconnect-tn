@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BROWSER_TIME_LIMIT_MS, REFRESH_BROWSER_TIME_LIMIT_MS, REFRESH_SERVER_TIME_LIMIT_MS, SERVER_TIME_LIMIT_MS, createApi, fetchWithin, isTimeLimit } from "@colyv/api";
+import { BROWSER_TIME_LIMIT_MS, REFRESH_BROWSER_TIME_LIMIT_MS, REFRESH_FIRST_TRY_MS, REFRESH_SECOND_TRY_MS, SERVER_TIME_LIMIT_MS, createApi, fetchWithin, isTimeLimit } from "@colyv/api";
 // Not part of the package's public face (callers use fetchWithin), so read from its file.
 import { withTimeLimit } from "../../../../packages/api/src/time-limit.ts";
-import { askBackend, backendUrl, unanswered } from "./server/backend.ts";
+import { askBackend, askToRenew, backendUrl, unanswered } from "./server/backend.ts";
 
 // A call with no signed address, as a server with no keys makes.
 const bare = (path: string) => ({ url: `${backendUrl()}${path}`, headers: new Headers() });
@@ -29,8 +29,55 @@ test("the server gives up before the browser does, and the browser within ten se
 });
 
 test("a renewal waits far longer than other calls, and the browser longer than the server, so its new cookie always arrives", () => {
-  assert.ok(REFRESH_SERVER_TIME_LIMIT_MS >= 3 * SERVER_TIME_LIMIT_MS);
-  assert.ok(REFRESH_BROWSER_TIME_LIMIT_MS >= REFRESH_SERVER_TIME_LIMIT_MS + 10_000);
+  const bothTries = REFRESH_FIRST_TRY_MS + REFRESH_SECOND_TRY_MS;
+  assert.ok(bothTries >= 3 * SERVER_TIME_LIMIT_MS);
+  assert.ok(REFRESH_BROWSER_TIME_LIMIT_MS >= bothTries + 10_000);
+  // The backend takes a used token once more within 30 seconds (D-264): the second try must be there well before.
+  assert.ok(REFRESH_FIRST_TRY_MS <= 15_000);
+});
+
+// Runs `work` against a backend that treats each call in turn as `turns` says, and gives back the bodies it was sent.
+async function against(turns: ("silent" | "cut" | number)[], work: () => Promise<void>): Promise<string[]> {
+  const sent: string[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (part) => (body += part));
+    req.on("end", () => {
+      const turn = turns[sent.push(body) - 1];
+      if (turn === "cut") req.socket.destroy();
+      else if (typeof turn === "number") res.writeHead(turn).end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  process.env.API_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    await work();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    delete process.env.API_URL;
+  }
+  return sent;
+}
+const renew = (): Promise<Response> => askToRenew(bare("/api/v1/auth/refresh"), { refresh_token: "same" }, 300, 300);
+
+for (const lost of ["silent", "cut"] as const) {
+  test(`a renewal whose answer was lost (${lost}) is sent once more, the same`, async () => {
+    const sent = await against([lost, 200], async () => assert.equal((await renew()).status, 200));
+    assert.deepEqual(sent, ['{"refresh_token":"same"}', '{"refresh_token":"same"}']);
+  });
+}
+
+for (const answer of [200, 401, 503]) {
+  test(`a renewal that was answered ${answer} is never sent again`, async () => {
+    const sent = await against([answer, 200], async () => assert.equal((await renew()).status, answer));
+    assert.equal(sent.length, 1);
+  });
+}
+
+test("a renewal is given up after two silences, never sent a third time", async () => {
+  const sent = await against(["silent", "silent", 200], async () => assert.rejects(renew(), isTimeLimit));
+  assert.equal(sent.length, 2);
 });
 
 test("a backend that sends its headers and then stalls is cut off by the same limit, not left to hang", async () => {

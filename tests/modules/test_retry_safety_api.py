@@ -76,10 +76,11 @@ SIGN_IN_POSTS = {
     # Nothing more happens.
     "/logout": "auth/test_refresh_service.py::test_logout_twice_keeps_the_first_time",
     "/returns/lock": "me/test_return_lock_api.py::test_tapping_twice_is_one_lock",
-    # NOT safe to send again: a used token reads as a stolen one, and the login
-    # ends (D-008). A short grace window is owed (D-218, point 5; item 168).
+    # Safe once, within 30 seconds, for a lost reply (item 168); after that a
+    # used token reads as a stolen one, and the login ends (D-008).
     "/refresh": (
-        "auth/test_refresh_service.py::test_reusing_an_old_token_kills_the_whole_family"
+        "auth/test_refresh_service.py"
+        "::test_a_lost_reply_is_asked_for_again_and_the_login_carries_on"
     ),
 }
 # Writes deliberately never replayed, each with its reason:

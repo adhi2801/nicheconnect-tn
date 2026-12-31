@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 const port = Number(process.env.PORT ?? 8098);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, GET, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "Retry-After, X-Request-ID, WWW-Authenticate" };
 
-let n, valid, used, reuseDetected, refreshCalls, lastForwardedFor, signedAddresses, refreshDelayMs, tokens, scenario, calls;
+let n, valid, used, retry, reuseDetected, refreshCalls, lastForwardedFor, signedAddresses, refreshDelayMs, tokens, scenario, calls;
 // Checks the person's signed address as app/core/client_ip.py does (D-231): the same message and key, so a route that signs
 // for the wrong path, or forwards the browser's X-Forwarded-For, shows here.
 const signedAddress = (req) => {
@@ -23,7 +23,7 @@ const noteCaller = (req) => {
   signedAddresses[req.url] = signedAddress(req);
 };
 const defaults = () => ({ attention: "items", profile: "found", totals: "money", unread: 3, busyOnce: false, deals: "full", names: true });
-const reset = () => { n = 0; valid = new Map(); used = new Set(); tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; signedAddresses = {}; refreshDelayMs = 0; scenario = defaults(); calls = {}; };
+const reset = () => { n = 0; valid = new Map(); used = new Set(); retry = null; tokens = new Map(); reuseDetected = false; refreshCalls = 0; lastForwardedFor = null; signedAddresses = {}; refreshDelayMs = 0; scenario = defaults(); calls = {}; };
 reset();
 
 const send = (res, status, body, extra = {}) => { res.writeHead(status, { ...cors, "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...extra }); res.end(body === undefined ? undefined : JSON.stringify(body)); };
@@ -164,11 +164,20 @@ createServer((req, res) => {
       if (scenario.refresh === "busy") return fail(res, 503, "service_busy", { "Retry-After": "1" });
       if (refreshDelayMs) await new Promise((r) => setTimeout(r, refreshDelayMs));
       const token = body.refresh_token;
+      // As the real one (D-264): the last token used is taken once more while its replacement is unused.
+      if (token === retry?.token && valid.has(retry.replacement)) {
+        const role = valid.get(retry.replacement);
+        valid.delete(retry.replacement); used.add(retry.replacement); retry = null;
+        return send(res, 200, grant(role, false));
+      }
       if (used.has(token)) { reuseDetected = true; valid.clear(); return fail(res, 401, "refresh_reused"); }
       const role = valid.get(token);
       if (!role) return fail(res, 401, "refresh_invalid");
       valid.delete(token); used.add(token);
-      return send(res, 200, grant(role, false));
+      const granted = grant(role, false);
+      retry = { token, replacement: granted.refresh_token };
+      if (scenario.refresh === "lost") return req.socket.destroy(); // swapped, and the answer never arrives
+      return send(res, 200, granted);
     }
     if (req.url === "/api/v1/auth/logout") { noteCaller(req); valid.delete(body.refresh_token); res.writeHead(204, cors); return res.end(); }
     fail(res, 404, "not_found");

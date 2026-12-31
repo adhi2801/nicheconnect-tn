@@ -52,8 +52,8 @@ export function startSession(grant: Granted): void {
   channel?.postMessage({ type: "signedIn", session });
 }
 
-// One tab renews at a time, so the backend never sees the same refresh token twice (it would treat that as a stolen copy and end
-// every session). Within a tab, callers share one request; across tabs, a lock makes them take turns, and a tab that waited
+// One tab renews at a time, so the backend never sees the same refresh token from two of them (it would treat that as a stolen
+// copy and end every session). Within a tab, callers share one request; across tabs, a lock makes them take turns, and a tab that waited
 // uses the token another tab already fetched.
 async function withLock<T>(task: () => Promise<T>): Promise<T> {
   return typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request("colyv-refresh", task) : task();

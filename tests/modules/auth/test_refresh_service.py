@@ -8,7 +8,13 @@ from app.modules.auth.exceptions import InvalidToken
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_phone_change import AccountPhoneChange
 from app.modules.auth.models.auth_session import AuthSession
-from app.modules.auth.service import logout, refresh_session, request_otp, verify_otp
+from app.modules.auth.service import (
+    REFRESH_RETRY_WINDOW,
+    logout,
+    refresh_session,
+    request_otp,
+    verify_otp,
+)
 from app.modules.auth.tokens import (
     decode_access_token,
     hash_refresh_token,
@@ -103,6 +109,172 @@ def test_reusing_an_old_token_kills_the_whole_family(db):
     with pytest.raises(InvalidToken):
         refresh_session(db, current.refresh_token, LATER + timedelta(minutes=2))
     assert all(s.revoked_at is not None for s in sessions_for(db, login.account_id))
+
+
+# --- a lost reply (item 168) ------------------------------------------------
+
+
+def ended(db, login) -> bool:
+    return all(s.revoked_at is not None for s in sessions_for(db, login.account_id))
+
+
+@pytest.mark.parametrize("after", [timedelta(0), REFRESH_RETRY_WINDOW])
+def test_a_lost_reply_is_asked_for_again_and_the_login_carries_on(db, after):
+    login = log_in(db)
+    lost = refresh_session(db, login.refresh_token, LATER)
+
+    again = refresh_session(db, login.refresh_token, LATER + after)
+
+    assert again.refresh_token != lost.refresh_token
+    following = LATER + timedelta(minutes=14)
+    refresh_session(db, again.refresh_token, following)
+    assert not ended(db, login)
+
+
+def test_an_admin_has_no_retry(db):
+    login = log_in(db)
+    account = db.get_one(Account, login.account_id)
+    account.role = "admin"
+    for session in sessions_for(db, login.account_id):
+        session.second_factor_at = FIXED_NOW
+    db.commit()
+    refresh_session(db, login.refresh_token, LATER)
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, LATER + timedelta(seconds=1))
+
+    assert ended(db, login)
+
+
+def test_a_retry_too_late_ends_the_login(db):
+    login = log_in(db)
+    refresh_session(db, login.refresh_token, LATER)
+    late = LATER + REFRESH_RETRY_WINDOW + timedelta(microseconds=1)
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, late)
+
+    assert ended(db, login)
+
+
+def test_a_second_retry_ends_the_login(db):
+    login = log_in(db)
+    refresh_session(db, login.refresh_token, LATER)
+    refresh_session(db, login.refresh_token, LATER + timedelta(seconds=5))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, LATER + timedelta(seconds=10))
+
+    assert ended(db, login)
+
+
+def test_a_retry_after_the_new_token_was_used_ends_the_login(db):
+    """The reply did arrive, so whoever holds the old token copied it."""
+    login = log_in(db)
+    current = refresh_session(db, login.refresh_token, LATER)
+    refresh_session(db, current.refresh_token, LATER + timedelta(seconds=5))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, LATER + timedelta(seconds=10))
+
+    assert ended(db, login)
+
+
+def test_a_thief_inside_the_window_is_found_at_the_owner_s_next_refresh(db):
+    login = log_in(db)
+    owner = refresh_session(db, login.refresh_token, LATER)
+    thief = refresh_session(db, login.refresh_token, LATER + timedelta(seconds=20))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, owner.refresh_token, LATER + timedelta(minutes=14))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, thief.refresh_token, LATER + timedelta(minutes=15))
+    assert ended(db, login)
+
+
+def test_the_owner_soon_after_a_thief_ends_the_login_too(db):
+    """The retry spends the owner's token, and a spent token earns no window
+    of its own: without that the two could follow each other for ever."""
+    login = log_in(db)
+    owner = refresh_session(db, login.refresh_token, LATER)
+    refresh_session(db, login.refresh_token, LATER + timedelta(seconds=20))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, owner.refresh_token, LATER + timedelta(seconds=45))
+
+    assert ended(db, login)
+
+
+def test_two_sent_together_may_be_answered_the_other_way_round(db):
+    login = log_in(db)
+    refresh_session(db, login.refresh_token, LATER)
+
+    refresh_session(db, login.refresh_token, LATER - timedelta(milliseconds=5))
+
+    assert not ended(db, login)
+
+
+def test_a_token_used_at_the_moment_it_was_made_can_be_retried(db):
+    login = log_in(db)
+    refresh_session(db, login.refresh_token, FIXED_NOW)
+
+    refresh_session(db, login.refresh_token, FIXED_NOW)
+
+    assert not ended(db, login)
+
+
+def test_a_retry_never_brings_back_a_login_that_was_ended(db):
+    login = log_in(db)
+    lost = refresh_session(db, login.refresh_token, LATER)
+    logout(db, lost.refresh_token, LATER + timedelta(seconds=5))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, LATER + timedelta(seconds=10))
+
+    assert ended(db, login)
+
+
+def test_a_retry_leaves_one_live_session_and_the_login_s_own_age(db):
+    login = log_in(db)
+    refresh_session(db, login.refresh_token, LATER)
+    again = refresh_session(db, login.refresh_token, LATER + timedelta(seconds=5))
+
+    live = [s for s in sessions_for(db, login.account_id) if s.used_at is None]
+    assert [s.token_hash for s in live] == [hash_refresh_token(again.refresh_token)]
+    access = decode_access_token(again.access_token, LATER + timedelta(seconds=5))
+    first = decode_access_token(login.access_token, FIXED_NOW)
+    assert access.authenticated_at == first.authenticated_at
+
+
+def test_another_login_s_new_token_is_no_replacement(db):
+    login, other = log_in(db), log_in(db)
+    current = refresh_session(db, login.refresh_token, LATER)
+    refresh_session(db, current.refresh_token, LATER + timedelta(seconds=1))
+    refresh_session(db, other.refresh_token, LATER + timedelta(seconds=2))
+
+    with pytest.raises(InvalidToken):
+        refresh_session(db, login.refresh_token, LATER + timedelta(seconds=3))
+
+    assert ended(db, login)
+    assert not ended(db, other)
+
+
+def test_a_second_login_refreshing_does_not_spoil_a_retry(db):
+    """One person's phone and laptop, both renewing in the same half minute."""
+    phone = fake_phone()
+    laptop_at = FIXED_NOW + timedelta(minutes=2)
+    code = request_otp(db, phone, FIXED_NOW, address=None).code
+    login = verify_otp(db, phone, code, "creator", FIXED_NOW)
+    code = request_otp(db, phone, laptop_at, address=None).code
+    laptop = verify_otp(db, phone, code, "creator", laptop_at)
+    assert laptop.account_id == login.account_id
+    refresh_session(db, login.refresh_token, LATER)
+    refresh_session(db, laptop.refresh_token, LATER + timedelta(seconds=1))
+
+    refresh_session(db, login.refresh_token, LATER + timedelta(seconds=2))
+
+    assert not ended(db, login)
 
 
 def test_unknown_token_is_rejected(db):

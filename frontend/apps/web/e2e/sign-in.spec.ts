@@ -108,6 +108,19 @@ test("a renewal slower than other calls' limit still lands, and never looks like
   expect((await state()).reuseDetected).toBe(false);
 });
 
+test("a renewal whose answer is lost is asked for again, and the person stays signed in", async ({ page }) => {
+  await signIn(page);
+  const before = (await state()).refreshCalls;
+  await fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify({ refresh: "lost" }) });
+  await page.reload();
+  await signedIn(page);
+  expect((await state()).refreshCalls).toBe(before + 2);
+  await fetch(`${MOCK}/__scenario`, { method: "POST", body: "{}" });
+  await page.reload(); // the cookie the second try set must be the one that works now
+  await signedIn(page);
+  expect((await state()).reuseDetected).toBe(false);
+});
+
 test("a cookie that cannot be checked says so and offers a retry, instead of sending the person to sign in", async ({ page }) => {
   await signIn(page);
   await fetch(`${MOCK}/__scenario`, { method: "POST", body: JSON.stringify({ refresh: "busy" }) });

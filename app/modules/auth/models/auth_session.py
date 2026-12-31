@@ -20,7 +20,8 @@ from app.modules.auth.models.account_return import AccountReturn
 
 # Refresh-token sessions (D-008, D-011). Each refresh rotates the token: the
 # old row gets used_at, and a new row joins the same family. Presenting a
-# token whose row already has used_at means theft: revoke the whole family.
+# token whose row already has used_at means theft: revoke the whole family,
+# but for one retry of a lost reply (`service.REFRESH_RETRY_WINDOW`).
 # Only a SHA-256 of the token is stored, never the token itself.
 
 

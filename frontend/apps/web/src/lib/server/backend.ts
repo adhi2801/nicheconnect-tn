@@ -1,6 +1,6 @@
 // Server-side helpers for the session routes under app/api/session. The browser never receives the refresh token:
 // it lives in an httpOnly cookie that only these routes read (docs/standards/frontend.md section 10).
-import { SERVER_TIME_LIMIT_MS, fetchWithin, isTimeLimit, type components } from "@colyv/api";
+import { REFRESH_FIRST_TRY_MS, REFRESH_SECOND_TRY_MS, SERVER_TIME_LIMIT_MS, fetchWithin, isTimeLimit, type components } from "@colyv/api";
 import { addressHeaders } from "./client-address.ts";
 
 export type LoginTokens = components["schemas"]["LoginTokens"];
@@ -60,6 +60,19 @@ export const unavailable = (): Response => {
  */
 export const askBackend = (call: BackendCall, body: unknown, ms: number = SERVER_TIME_LIMIT_MS): Promise<Response> =>
   fetchWithin(ms, call.url, { method: "POST", headers: call.headers, body: JSON.stringify(body), cache: "no-store" });
+
+/**
+ * Renews a sign-in, asking once more when no full answer came: the backend may have swapped the token and its answer been
+ * lost, and it takes the old one once again within 30 seconds (D-264). Any answer at all, a refusal or "busy" included, is
+ * the answer. A second silence is thrown: pass it to `unanswered`.
+ */
+export async function askToRenew(call: BackendCall, body: unknown, firstMs = REFRESH_FIRST_TRY_MS, secondMs = REFRESH_SECOND_TRY_MS): Promise<Response> {
+  try {
+    return await askBackend(call, body, firstMs);
+  } catch {
+    return askBackend(call, body, secondMs);
+  }
+}
 
 /** The backend gave no answer. Too slow is a 504: it may have acted, so it is not retried as "busy"; unreachable is "busy". */
 export const unanswered = (error: unknown): Response => (isTimeLimit(error) ? problem(504, "backend_timeout") : unavailable());

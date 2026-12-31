@@ -14,13 +14,16 @@ export const BROWSER_TIME_LIMIT_MS = 10_000;
 export const SERVER_TIME_LIMIT_MS = 8_000;
 
 /**
- * Renewing a sign-in is the exception. The backend swaps the refresh token as it answers, so giving up after it swapped
- * would lose the new token; the next renewal, sending the old one, would look like a stolen copy and end the login on
- * every device (app/modules/auth/service.py). So the website's server waits far longer for it, past anything the backend
- * takes while it is working, and the browser longer still, so the server's answer, carrying the new cookie, always
- * arrives. They are still limits: a backend that never answers ends in words, not a skeleton for ever.
+ * Renewing a sign-in is the exception. The backend swaps the refresh token as it answers, so a lost answer loses the new
+ * token. It takes the old one once more within 30 seconds (D-264); later than that it reads as a stolen copy, and the
+ * login ends on every device. So the website's server gives up on the first try early enough for a second to land inside
+ * those 30 seconds, and waits longer for the second, which is the last. The browser waits longer than both together, so
+ * it never gives up on the server's answer, which carries the new cookie. If both answers are lost, the login may still
+ * end. They are still limits: a backend that never answers ends
+ * in words, not a skeleton for ever.
  */
-export const REFRESH_SERVER_TIME_LIMIT_MS = 30_000;
+export const REFRESH_FIRST_TRY_MS = 12_000;
+export const REFRESH_SECOND_TRY_MS = 20_000;
 export const REFRESH_BROWSER_TIME_LIMIT_MS = 45_000;
 
 /** The name a time limit's abort carries, so a caller can tell "too slow" from "no connection". */

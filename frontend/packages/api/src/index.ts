@@ -3,7 +3,7 @@ import type { paths } from "./schema";
 import { BROWSER_TIME_LIMIT_MS, wholeAnswer, withTimeLimit } from "./time-limit.ts";
 
 export type { paths, components } from "./schema";
-export { BROWSER_TIME_LIMIT_MS, REFRESH_BROWSER_TIME_LIMIT_MS, REFRESH_SERVER_TIME_LIMIT_MS, SERVER_TIME_LIMIT_MS, TIME_LIMIT, fetchWithin, isTimeLimit } from "./time-limit.ts";
+export { BROWSER_TIME_LIMIT_MS, REFRESH_BROWSER_TIME_LIMIT_MS, REFRESH_FIRST_TRY_MS, REFRESH_SECOND_TRY_MS, SERVER_TIME_LIMIT_MS, TIME_LIMIT, fetchWithin, isTimeLimit } from "./time-limit.ts";
 
 export type ApiOptions = {
   /** How long a request may take, its answer's body included, before it fails as a time limit. */
