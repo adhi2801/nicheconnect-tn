@@ -18,13 +18,13 @@ from app.modules.auth.models.account import Account
 from app.modules.deal_memo.check_router import READ_LIMIT
 from app.modules.profiles.connection_models import ConnectedAccount
 from tests.deal_flow import (
-    LINK,
     MEMOS_URL,
     User,
     accepted_memo,
     brand_user,
     creator_user,
     finish_deal,
+    link_for,
 )
 from tests.factories import create_account, fake_rrn
 from tests.modules.admin.test_takedowns_api import creator_id_of, withhold
@@ -110,7 +110,11 @@ def approved(client: TestClient, brand: User, creator: User) -> str:
     memo_id = accepted_memo(client, brand, creator)
     proof_id = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
-        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        json={
+            "content_url": link_for(memo_id),
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
         headers=creator.headers,
     ).json()["id"]
     done = client.post(

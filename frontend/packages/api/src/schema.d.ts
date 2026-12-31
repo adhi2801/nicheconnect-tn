@@ -2877,7 +2877,7 @@ export interface paths {
         put?: never;
         /**
          * Submit proof of the work
-         * @description The creator gives the public link to the live post, files uploaded through `POST .../proof/uploads`, or both. Each file's fingerprint is sealed into the deal record with the proof. Submitting also marks that work has started, which decides how a later cancellation counts. One submission waits for review at a time.
+         * @description The creator gives the public link to the live post, files uploaded through `POST .../proof/uploads`, or both. Each file's fingerprint is sealed into the deal record with the proof. Submitting also marks that work has started, which decides how a later cancellation counts. One submission waits for review at a time. A post or file the creator gave on another deal is asked about first (`proof_already_used`).
          */
         post: operations["submit_proof_api_v1_deal_memos__memo_id__proof_post"];
         delete?: never;
@@ -11323,6 +11323,12 @@ export interface components {
             format: "post" | "reel" | "story" | "video" | "other";
             /** Note */
             note?: string | null;
+            /**
+             * Reuse Checked
+             * @description Send true after `proof_already_used`, once the creator has looked: the post or file is on another of their deals, and the brand is told that it is, never which
+             * @default false
+             */
+            reuse_checked: boolean;
         };
         /**
          * ProofFileSummary
@@ -11452,6 +11458,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Used On Another Deal
+             * @description The creator had already given this post, or one of these files, as proof on another deal. Not wrong by itself: two brands can agree to share a post. Never says which deal. A cropped or re-saved copy is not noticed. Null on a limited sign-in when no deal it may see has the post: an older one might (D-267)
+             */
+            used_on_another_deal?: boolean | null;
         };
         /**
          * ProofReadingChecks
@@ -29998,7 +30009,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description The memo is not accepted, proof is already waiting, or a file has not finished uploading. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description The memo is not accepted, proof is already waiting, a file has not finished uploading, or the post or a file is on another of your deals. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;

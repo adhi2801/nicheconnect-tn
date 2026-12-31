@@ -1069,3 +1069,14 @@ The same data and laptop as D-260 above, 40 deals of different creators; 39 requ
 | `POST .../dispute/close` | 86.7 | 99.9 | 500 |
 | `POST .../payment/confirm`, ending a dispute | 130.1 | 149.3 | 500 |
 | `DELETE .../payment/confirm`, opening it again | 128.8 | 169.7 | 500 |
+
+## Sending and reading proof, with the check for a reuse (D-267, 1 January 2027)
+
+A creator with 601 deals and over 500 proofs, far more than a real one, in a database of 105,041 deals. 39 requests each after the first, on the development laptop with other work running.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /deal-memos/{id}/proof` | 214.4 | 237.8 | 500 |
+| `GET /deal-memos/{id}/proof` | 92.9 | 115.5 | 300 |
+
+The check takes about 57 ms at that size, and a proof sent runs it twice.

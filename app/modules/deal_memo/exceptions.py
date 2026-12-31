@@ -184,6 +184,13 @@ class ProofNeedsEvidence(DomainError):
     title = "A proof needs a link to the post, at least one file, or both"
 
 
+class ProofAlreadyUsed(DomainError):
+    # Asked once, never refused for good (D-267).
+    status_code = HTTPStatus.CONFLICT
+    code = "proof_already_used"
+    title = "You gave this as proof on another deal; check it, then send it again"
+
+
 class ProofReadingNotFound(DomainError):
     # A file not on this proof gets the same answer: nothing about other
     # deals' files is confirmed.

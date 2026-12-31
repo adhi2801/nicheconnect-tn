@@ -11,7 +11,14 @@ from sqlalchemy import event, select
 from app.db.session import engine
 from app.modules.auth.models.creator import Creator
 from app.modules.deal_memo.delivery_router import READ_LIMIT
-from tests.deal_flow import LINK, MEMOS_URL, User, accepted_memo, brand_user, creator_user
+from tests.deal_flow import (
+    MEMOS_URL,
+    User,
+    accepted_memo,
+    brand_user,
+    creator_user,
+    link_for,
+)
 
 
 def record_url(creator_id) -> str:
@@ -27,7 +34,11 @@ def delivered_deal(client: TestClient, brand: User, creator: User, **memo_fields
     memo_id = accepted_memo(client, brand, creator, **memo_fields)
     proof_id = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
-        json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
+        json={
+            "content_url": link_for(memo_id),
+            "format": "reel",
+            "disclosure_confirmed": True,
+        },
         headers=creator.headers,
     ).json()["id"]
     approved = client.post(

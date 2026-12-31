@@ -17,11 +17,12 @@ from app.core.rate_limit import per_account, rate_limit, shared_rate_limit
 from app.core.storage import FileStore, get_file_store
 from app.core.text_flags import FieldFlag, field_flags
 from app.db.session import get_db
-from app.modules.auth.dependencies import CurrentAccount, get_now
+from app.modules.auth.dependencies import CurrentAccount, LimitedSince, get_now
 from app.modules.campaigns.dependencies import CurrentCreatorProfile
 from app.modules.deal_memo import (
     proof_file_service,
     proof_reading_service,
+    proof_reuse,
     proof_rules,
     proof_service,
 )
@@ -123,6 +124,16 @@ class ProofCreate(BaseModel):
     format: ProofFormat
     note: Annotated[str | None, Field(max_length=NOTE_MAX_LENGTH)] = None
     disclosure_confirmed: bool = False
+    reuse_checked: Annotated[
+        bool,
+        Field(
+            description=(
+                "Send true after `proof_already_used`, once the creator has "
+                "looked: the post or file is on another of their deals, and the "
+                "brand is told that it is, never which"
+            )
+        ),
+    ] = False
 
     @model_validator(mode="after")
     def some_evidence(self) -> ProofCreate:
@@ -349,6 +360,16 @@ class ProofRead(BaseModel):
             "uses up none of the brand's requests (D-252)"
         ),
     )
+    used_on_another_deal: bool | None = Field(
+        default=None,
+        description=(
+            "The creator had already given this post, or one of these files, as "
+            "proof on another deal. Not wrong by itself: two brands can agree to "
+            "share a post. Never says which deal. A cropped or re-saved copy is "
+            "not noticed. Null on a limited sign-in when no deal it may see has the "
+            "post: an older one might (D-267)"
+        ),
+    )
     content_removed_on: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -368,19 +389,48 @@ class ProofRead(BaseModel):
         )
 
 
+def _reuse_said(
+    proof: DeliverableProof, reused: set[uuid.UUID], limited_since: datetime | None
+) -> bool | None:
+    """Null, not False, to a sign-in that may not see every deal (AU1)."""
+    if proof.id in reused:
+        return True
+    return False if limited_since is None else None
+
+
 def _read(
     memo: DealMemo,
     proof: DeliverableProof,
     history: Sequence[DeliverableProof],
     now: datetime,
+    *,
+    limited_since: datetime | None,
+    reused: set[uuid.UUID],
 ) -> ProofRead:
     can_ask = proof_rules.may_ask_for_changes(memo, proof, history, now)
     return ProofRead.model_validate(proof).model_copy(
         update={
             "changes_can_be_asked": can_ask,
+            "used_on_another_deal": _reuse_said(proof, reused, limited_since),
             "sent_back_unopened": proof.status == "revision_requested"
             and proof.revision_note is None
             and proof_rules.cannot_be_opened(proof),
+        }
+    )
+
+
+def _decided(
+    db: Session,
+    memo: DealMemo,
+    proof: DeliverableProof,
+    limited_since: datetime | None,
+) -> ProofRead:
+    """A proof the brand has just answered."""
+    return ProofRead.model_validate(proof).model_copy(
+        update={
+            "used_on_another_deal": _reuse_said(
+                proof, proof_reuse.used_before(db, memo, limited_since), limited_since
+            )
         }
     )
 
@@ -446,13 +496,14 @@ def start_proof_upload(
         "through `POST .../proof/uploads`, or both. Each file's fingerprint is "
         "sealed into the deal record with the proof. Submitting also marks "
         "that work has started, which decides how a later cancellation counts. "
-        "One submission waits for review at a time."
+        "One submission waits for review at a time. A post or file the creator gave "
+        "on another deal is asked about first (`proof_already_used`)."
     ),
     responses={
         **_COMMON_ERRORS,
         409: problem_doc(
-            "The memo is not accepted, proof is already waiting, or a file has "
-            "not finished uploading"
+            "The memo is not accepted, proof is already waiting, a file has not "
+            "finished uploading, or the post or a file is on another of your deals"
         ),
         422: problem_doc(
             "A field is missing or invalid, there is neither a link nor a file, "
@@ -468,10 +519,11 @@ def submit_proof(
     body: ProofCreate,
     memo: DeliveryMemo,
     creator: CurrentCreatorProfile,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> ProofRead:
-    fields = body.model_dump(exclude={"file_ids"})
+    fields = body.model_dump(exclude={"file_ids", "reuse_checked"})
     if body.file_ids:
         # The store is asked for only when there are files, so a link-only
         # proof still works on a server whose uploads are unavailable.
@@ -483,12 +535,22 @@ def submit_proof(
             store=get_file_store(),
             file_ids=body.file_ids,
             uploader_account_id=creator.account_id,
+            reuse_checked=body.reuse_checked,
+            limited_since=limited_since,
         )
     else:
-        proof = proof_service.submit_proof(db, memo, fields, now)
+        proof = proof_service.submit_proof(
+            db,
+            memo,
+            fields,
+            now,
+            reuse_checked=body.reuse_checked,
+            limited_since=limited_since,
+        )
     response.headers["Location"] = f"/api/v1/deal-memos/{memo.id}/proof/{proof.id}"
     history = proof_service.list_for_memo(db, memo, now)
-    return _read(memo, proof, history, now)
+    reused = proof_reuse.used_before(db, memo, limited_since)
+    return _read(memo, proof, history, now, limited_since=limited_since, reused=reused)
 
 
 @router.get(
@@ -508,12 +570,17 @@ def list_proof(
     request: Request,
     memo_id: MemoId,
     account: CurrentAccount,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> list[ProofRead]:
     memo = party_memo(db, request, memo_id, account)
     history = proof_service.list_for_memo(db, memo, now)
-    return [_read(memo, proof, history, now) for proof in history]
+    reused = proof_reuse.used_before(db, memo, limited_since)
+    return [
+        _read(memo, proof, history, now, limited_since=limited_since, reused=reused)
+        for proof in history
+    ]
 
 
 @router.get(
@@ -621,11 +688,14 @@ def approve_proof(
     request: Request,
     proof_id: ProofId,
     memo: BrandMemo,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> ProofRead:
     proof = proof_service.get_for_memo(db, memo, proof_id, now)
-    return ProofRead.model_validate(proof_service.approve_proof(db, memo, proof, now))
+    return _decided(
+        db, memo, proof_service.approve_proof(db, memo, proof, now), limited_since
+    )
 
 
 @router.post(
@@ -652,10 +722,14 @@ def request_revision(
     body: RevisionRequest,
     proof_id: ProofId,
     memo: BrandMemo,
+    limited_since: LimitedSince,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> ProofRead:
     proof = proof_service.get_for_memo(db, memo, proof_id, now)
-    return ProofRead.model_validate(
-        proof_service.request_revision(db, memo, proof, body.note, now)
+    return _decided(
+        db,
+        memo,
+        proof_service.request_revision(db, memo, proof, body.note, now),
+        limited_since,
     )
