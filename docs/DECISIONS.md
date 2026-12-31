@@ -3420,3 +3420,14 @@ Newest entries at the bottom.
   7. Not measured: how many Tamil Nadu creators have only an ID with their number. The interviews ask it.
   8. **Erode Harish's yes** to the lines this changes in `docs/standards/legal.md` and `docs/standards/database.md`, which belong to both founders: given on 30 December 2026, relayed by Adhi ("yes he said").
   9. Proven by: every form of the number, and every name without one, tried by generated examples against the API's rule, and the same pattern read by Postgres (`test_upi_id_properties.py`); the migration's own SQL run over good and bad rows (`test_upi_id_migration.py`); the full backend suite in four lanes on 30 December 2026. Eight rules removed on purpose are each caught; one, that the part after the `@` is not read, was missed until a test was added for it. One independent review found eight faults, all fixed, and read the change again.
+
+## D-259: Four website packages raised, for the nine advisories that turned the morning security scan red
+- Date: 2026-12-31
+- Approved by: Adhi, in session, 31 December 2026: "carry on", to "Do you approve pushing the four package updates (`ws`, `js-yaml`, `glob`, `minimatch`) to `main`", asked with the downside in option A. Reviewed by Adhi only; no second person.
+- Context: nine advisories published on 30 and 31 December 2026 failed the daily scan (D-247): `ws` (GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, all high), `js-yaml` (GHSA-2xrw-5p2q-h55j, high) and `glob` (GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v and GHSA-ph72-6qx5-m2gq, medium; GHSA-w4g8-mp59-hhc3, low). Only the linter and Lighthouse CI use them; none reaches a browser.
+- Options considered: A) pin the first release of each that fixes all of its advisories: `ws` 8.23.4, `js-yaml` 4.3.3, `glob` 15.0.14, with `minimatch` from 11.0.25 to 11.0.26, the oldest that `glob` accepts. Its downside: `glob` goes up a major version, which `@sentry/bundler-plugins`, inside Lighthouse, does not ask for yet; B) `glob` 14.0.9, and accept the two advisories 14 has no fix for; C) list all nine as accepted.
+- Chosen: A.
+- Reason: security fixes do not wait (D-047), and a fix exists for all nine. The four releases had been out 6 to 25 days.
+- Consequences / follow-ups:
+  1. `frontend/pnpm-workspace.yaml` and the lockfile. Remove each override when every tree that asks for the package resolves a fixed release.
+  2. Proven by, 31 December 2026: the scan of every advisory and `pnpm audit` find none; lint, unit tests, the production build and 136 browser tests pass; one Lighthouse run on the built site completes.

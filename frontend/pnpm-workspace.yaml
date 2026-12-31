@@ -13,9 +13,11 @@ allowBuilds:
 # the shared matcher cache; fixed in 11.0.10), under D-047's rule that
 # security fixes do not wait. Raised to 11.0.25 on 30 December 2026 for
 # GHSA-p9q2-3w37-w9wr (medium: a crafted pattern takes superlinear time to
-# compile; fixed in 11.0.25, D-253). Remove when it asks for a fixed 11.
+# compile; fixed in 11.0.25, D-253), and to 11.0.26 on 31 December 2026,
+# the oldest that glob 15.0.14 below accepts (D-259). Remove when it asks for
+# a fixed 11.
 # Lighthouse CI also reaches minimatch 11 (lighthouse > @sentry/node >
-# @sentry/bundler-plugins > glob), so every minimatch 11 resolves to 11.0.25;
+# @sentry/bundler-plugins > glob), so every minimatch 11 resolves to 11.0.26;
 # remove that line when the audit passes without it.
 #
 # cross-spawn 7.0.x (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0) is reached only by
@@ -28,12 +30,26 @@ allowBuilds:
 # all fixed in 6.2.4. @puppeteer/browsers asks for proxy-agent 8, which
 # Lighthouse's tree still resolves to 6; both are pinned here. Remove when
 # @lhci/cli's own tree resolves them.
+#
+# Nine advisories published on 30 and 31 December 2026 (D-259), each pinned at
+# the first release that fixes all of its package's, and none of them in the
+# site a browser loads:
+# - ws 8.23.4 (GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234,
+#   GHSA-w7p6-25gg-jppr, all high): Lighthouse CI, through puppeteer.
+# - js-yaml 4.3.3 (GHSA-2xrw-5p2q-h55j, high): the linter and Lighthouse CI.
+# - glob 15.0.14 (GHSA-w4g8-mp59-hhc3 low, and three moderate): Lighthouse CI,
+#   through @sentry/bundler-plugins 11, which still asks for 14; the last of
+#   the four is fixed only in 15.
+# Remove each when every tree that asks for it resolves a fixed release.
 overrides:
-  "@typescript-eslint/typescript-estree>minimatch": "11.0.25"
-  "minimatch@11": "11.0.25"
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.26"
+  "minimatch@11": "11.0.26"
   "basic-ftp": "6.2.6"
   "cross-spawn": "7.1.2"
   "proxy-agent": "8.0.3"
+  "ws@8": "8.23.4"
+  "js-yaml@4": "4.3.3"
+  "glob@14": "15.0.14"
 # The dependency audit (D-198) fails a push on an advisory it brings in, and
 # every morning on any, unless it is listed here (D-247).
 # GHSA-c6wh-w8c3-cv3g (glob up to 14.0.5, moderate): an absolute "ignore"
