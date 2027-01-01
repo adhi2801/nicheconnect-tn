@@ -95,7 +95,7 @@ def test_me_returns_the_signed_in_account(client, sender, db):
     assert body["role"] == "brand"
     account = db.get(Account, login["account"]["id"])
     assert body["phone"] == account.phone
-    assert body["created_at"].startswith("2026-")
+    assert datetime.fromisoformat(body["created_at"]) == account.created_at
 
 
 def test_two_accounts_each_see_only_themselves(client, sender):
