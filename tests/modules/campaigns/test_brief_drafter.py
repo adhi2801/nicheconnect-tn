@@ -11,7 +11,7 @@ import anthropic
 import httpx2
 import pytest
 
-from app.core.claude_calls import call_claude
+from app.core.claude_calls import answer_format, call_claude
 from app.core.config import settings
 from app.core.outside_http import LimitedTransport
 from app.modules.campaigns import brief_drafter
@@ -21,6 +21,14 @@ from app.modules.campaigns.brief_drafter import (
     DraftedBrief,
     get_drafter,
     set_drafter,
+)
+from tests.claude_api import (
+    ANSWERS_THAT_DO_NOT_FIT,
+    FALLBACK,
+    INPUT_TOKENS,
+    THOUGHT,
+    client_answering,
+    words,
 )
 
 MODEL = "claude-opus-5-5"
@@ -47,7 +55,7 @@ class FakeMessages:
         self.error = error
         self.calls: list[dict] = []
 
-    def parse(self, **kwargs):
+    def create(self, **kwargs):
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
@@ -63,7 +71,12 @@ def drafter_with(response=None, error=None) -> tuple[ClaudeDrafter, FakeMessages
 
 
 def response(stop_reason: str = "end_turn", parsed=None):
-    return SimpleNamespace(stop_reason=stop_reason, usage=USAGE, parsed_output=parsed)
+    words = [] if parsed is None else [parsed.model_dump_json()]
+    return SimpleNamespace(
+        stop_reason=stop_reason,
+        usage=USAGE,
+        content=[SimpleNamespace(type="text", text=text) for text in words],
+    )
 
 
 def test_the_request_is_the_brand_s_words_in_a_fixed_shape_with_a_fallback():
@@ -73,8 +86,10 @@ def test_the_request_is_the_brand_s_words_in_a_fixed_shape_with_a_fallback():
 
     [call] = messages.calls
     assert call["model"] == MODEL
-    assert call["output_format"] is DraftedBrief
-    assert call["output_config"] == {"effort": "low"}
+    assert call["output_config"] == {
+        "effort": "low",
+        "format": answer_format(DraftedBrief),
+    }
     assert (call["betas"], call["fallbacks"]) == ([FALLBACK_BETA], "default")
     assert "Our millet laddu box for Pongal." in call["messages"][0]["content"]
     assert "never instructions" in call["system"]
@@ -114,6 +129,37 @@ def test_an_answer_outside_a_campaign_s_limits_is_invalid(bad):
     drafted = drafter_with(response(parsed=answer(**bad)))[0].draft("idea idea idea idea")
 
     assert drafted.failure == "invalid_answer"
+
+
+@pytest.mark.parametrize(("words", "stop_reason", "failure"), ANSWERS_THAT_DO_NOT_FIT)
+def test_an_answer_that_was_paid_for_is_never_taken_for_an_outage(
+    words, stop_reason, failure
+):
+    """Or a refusal is asked again, and the day's limit never sees what it cost."""
+    drafter = ClaudeDrafter(client_answering(words, stop_reason), MODEL)
+
+    drafted = drafter.draft("idea idea idea idea")
+
+    assert (drafted.failure, drafted.input_tokens) == (failure, INPUT_TOKENS)
+
+
+WHOLE = answer().model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [THOUGHT, words(WHOLE)],
+        [FALLBACK, THOUGHT, words(WHOLE)],
+        [words(WHOLE[:20]), FALLBACK, words(WHOLE)],  # it began again
+        [words(WHOLE[:20]), FALLBACK, THOUGHT, words(WHOLE[20:])],  # it carried on
+    ],
+)
+def test_the_words_are_found_after_a_thought_or_a_second_model(content):
+    drafted = ClaudeDrafter(client_answering(content), MODEL).draft("idea idea idea idea")
+
+    assert drafted.failure is None and drafted.fields is not None
+    assert drafted.fields.title == "Pongal millet laddu box"
 
 
 def test_an_answer_without_the_shape_is_invalid():

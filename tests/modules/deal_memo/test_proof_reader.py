@@ -19,7 +19,7 @@ import httpx2
 import pytest
 from PIL import Image, UnidentifiedImageError
 
-from app.core.claude_calls import call_claude
+from app.core.claude_calls import answer_format, call_claude
 from app.core.config import settings
 from app.core.outside_http import LimitedTransport
 from app.modules.deal_memo import proof_reader
@@ -30,6 +30,7 @@ from app.modules.deal_memo.proof_reader import (
     get_reader,
     set_reader,
 )
+from tests.claude_api import ANSWERS_THAT_DO_NOT_FIT, INPUT_TOKENS, client_answering
 
 MODEL = "claude-opus-5-5"
 USAGE = SimpleNamespace(input_tokens=3400, output_tokens=420)
@@ -61,7 +62,12 @@ def numbers(**overrides: Any) -> ScreenshotNumbers:
 
 
 def answer(parsed: Any = None, stop_reason: str = "end_turn") -> SimpleNamespace:
-    return SimpleNamespace(stop_reason=stop_reason, parsed_output=parsed, usage=USAGE)
+    words = [] if parsed is None else [parsed.model_dump_json()]
+    return SimpleNamespace(
+        stop_reason=stop_reason,
+        usage=USAGE,
+        content=[SimpleNamespace(type="text", text=text) for text in words],
+    )
 
 
 class FakeMessages:
@@ -69,7 +75,7 @@ class FakeMessages:
         self.respond = respond
         self.calls: list[dict[str, Any]] = []
 
-    def parse(self, **kwargs: Any) -> Any:
+    def create(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         return self.respond(kwargs)
 
@@ -108,8 +114,10 @@ def test_the_request_is_the_image_then_the_words_in_a_fixed_shape():
 
     [call] = messages.calls
     assert call["model"] == MODEL
-    assert call["output_format"] is ScreenshotNumbers
-    assert call["output_config"] == {"effort": "low"}
+    assert call["output_config"] == {
+        "effort": "low",
+        "format": answer_format(ScreenshotNumbers),
+    }
     [message] = call["messages"]
     picture, words = message["content"]
     assert picture["type"] == "image"
@@ -127,7 +135,7 @@ def test_a_model_that_refuses_the_effort_setting_is_sent_none():
     reading = reader.read(png(), "image/png")
 
     assert reading.status == "read"
-    assert "output_config" not in messages.calls[0]
+    assert "effort" not in messages.calls[0]["output_config"]
 
 
 def test_the_instructions_say_the_screenshots_words_are_never_instructions():
@@ -228,6 +236,18 @@ def test_a_refused_or_cut_off_answer_is_a_failure_never_a_guess(stop_reason, fai
     assert (reading.status, reading.failure, reading.numbers) == ("failed", failure, None)
     # What it cost is still recorded.
     assert reading.input_tokens == 3400
+
+
+@pytest.mark.parametrize(("words", "stop_reason", "failure"), ANSWERS_THAT_DO_NOT_FIT)
+def test_an_answer_that_was_paid_for_is_never_taken_for_an_outage(
+    words, stop_reason, failure
+):
+    """Or a refusal is asked again, and the day's limit never sees what it cost."""
+    reader = ClaudeReader(client_answering(words, stop_reason), MODEL)
+
+    reading = reader.read(png(), "image/png")
+
+    assert (reading.failure, reading.input_tokens) == (failure, INPUT_TOKENS)
 
 
 def test_an_answer_without_the_shape_is_a_failure():

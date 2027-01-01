@@ -167,6 +167,28 @@ def test_the_day_s_ceiling_stops_the_job(client, db, clock, drafter, monkeypatch
     assert brief_service.run(db, drafter, clock.now).drafted == 1
 
 
+@pytest.mark.parametrize(
+    ("failure", "tokens", "stopped"),
+    [("max_tokens", 900, [False, False, True]), ("api_error", None, [False] * 3)],
+)
+def test_every_paid_try_at_a_draft_counts_towards_the_day_s_ceiling(
+    client, db, clock, monkeypatch, failure, tokens, stopped
+):
+    """Two paid tries at one draft are two; an outage nobody is charged for is not."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "brief_drafting_daily_limit", 2)
+    fake = FakeDrafter(*[Drafted(None, failure, "fake", tokens, tokens)] * 3)
+    set_drafter(fake)
+    try:
+        ask(client, brand_user(db, clock))
+        runs = [brief_service.run(db, fake, clock.now) for _ in range(3)]
+    finally:
+        set_drafter(None)
+
+    assert [done.stopped_at_limit for done in runs] == stopped
+
+
 def test_a_share_cut_back_sends_nothing_more_from_brands_now_outside_it(
     client, db, clock, drafter, monkeypatch
 ):

@@ -241,6 +241,37 @@ def test_numbers_that_cannot_be_true_together_are_flagged(client, db, clock, dea
     assert reading_for(db, file_id).numbers_consistent is False
 
 
+@pytest.mark.parametrize(
+    ("platform", "agree"), [("instagram", False), ("youtube", None), (None, None)]
+)
+def test_more_reached_than_impressions_is_only_impossible_on_instagram(platform, agree):
+    """YouTube counts no impression for a viewer sent from another site."""
+    assert numbers_agree({"reach": 500, "impressions": 400}, (), platform) is agree
+
+
+def test_an_honest_youtube_creator_is_not_accused(client, db, clock, deal):
+    _, creator, memo_id = deal
+    [file_id] = cleaned(client, db, clock, creator, memo_id)
+    numbers = {"views": 9_000, "reach": 5_000, "impressions": 3_000}
+
+    run(db, clock, FakeReader(numbers=numbers, platform="youtube"))
+
+    assert reading_for(db, file_id).numbers_consistent is True
+
+
+def test_an_honest_rounded_count_is_not_called_impossible(client, db, clock, deal):
+    _, creator, memo_id = deal
+    [file_id] = cleaned(client, db, clock, creator, memo_id)
+
+    run(
+        db,
+        clock,
+        FakeReader(numbers={"views": 12_300, "reach": 12_345}, abbreviated=("views",)),
+    )
+
+    assert reading_for(db, file_id).numbers_consistent is True
+
+
 def test_with_nothing_to_compare_a_check_stays_empty_not_passed(client, db, clock, deal):
     _, creator, memo_id = deal
     [file_id] = cleaned(client, db, clock, creator, memo_id)
@@ -406,6 +437,43 @@ def test_reading_stops_at_the_daily_limit(client, db, clock, deal, monkeypatch):
     assert run(db, clock, reader).read == 1
 
 
+def test_every_try_at_a_file_counts_towards_the_daily_limit(
+    client, db, clock, deal, monkeypatch
+):
+    """Each is paid for, so three tries at one file are three, not one."""
+    _, creator, memo_id = deal
+    cleaned(client, db, clock, creator, memo_id)
+    monkeypatch.setattr(settings, "proof_reading_daily_limit", 2)
+    reader = failure("max_tokens")
+
+    for _ in range(2):
+        run(db, clock, reader)
+        clock.advance(reading_service.RETRY_AFTER)
+
+    assert run(db, clock, reader).stopped_at_limit is True
+    assert len(reader.images) == 2
+
+
+def test_an_outage_does_not_spend_the_day_s_limit(client, db, clock, deal, monkeypatch):
+    """No answer came, so nothing was charged: one file tried three times is one."""
+    _, creator, memo_id = deal
+    cleaned(client, db, clock, creator, memo_id)
+    monkeypatch.setattr(settings, "proof_reading_daily_limit", 2)
+    down = FakeReader(
+        status="failed",
+        failure="api_error",
+        numbers=None,
+        input_tokens=0,
+        output_tokens=0,
+    )
+    for _ in range(3):
+        assert run(db, clock, down).stopped_at_limit is False
+        clock.advance(reading_service.RETRY_AFTER)
+
+    assert len(down.images) == 3
+    assert reading_service.readings_in_last_day(db, clock.now) == 1
+
+
 def test_a_file_another_run_is_reading_is_left_to_it(client, db, clock, deal):
     _, creator, memo_id = deal
     [file_id] = cleaned(client, db, clock, creator, memo_id)
@@ -478,7 +546,6 @@ def test_the_handle_in_a_channel_link(platform, url, handle):
     [
         ({"views": 100, "likes": 10, "reach": 80}, True),
         ({"views": 100, "likes": 101}, False),
-        ({"reach": 500, "impressions": 400}, False),
         ({"reach": 500, "views": 400}, False),
         ({"views": 100}, None),
         ({}, None),
@@ -486,6 +553,38 @@ def test_the_handle_in_a_channel_link(platform, url, handle):
 )
 def test_which_numbers_can_be_true_together(numbers, agree):
     assert numbers_agree(numbers) is agree
+
+
+@pytest.mark.parametrize(
+    ("numbers", "shortened", "agree"),
+    [
+        # 12.3K views may be 12,399; 12,400 is the last it is given.
+        ({"views": 12_300, "reach": 12_345}, ["views"], True),
+        ({"views": 12_300, "reach": 12_400}, ["views"], True),
+        ({"views": 12_300, "reach": 12_401}, ["views"], False),
+        # The same two numbers, both shown in full, cannot both be true.
+        ({"views": 12_300, "reach": 12_345}, [], False),
+        # 1.3K likes may have been 1,250, rounded up.
+        ({"views": 1_250, "likes": 1_300}, ["likes"], True),
+        ({"views": 1_199, "likes": 1_300}, ["likes"], False),
+        ({"views": 0, "likes": 1}, ["views"], True),
+        ({"views": 0, "likes": 2}, ["views"], False),
+        # 10K is at most 10,999 and never excuses 1 view; 1L may be 1,99,999.
+        ({"views": 10_000, "reach": 10_999}, ["views"], True),
+        ({"views": 10_000, "reach": 11_001}, ["views"], False),
+        ({"views": 1, "likes": 10_000}, ["likes"], False),
+        ({"views": 100_000, "reach": 199_999}, ["views"], True),
+        ({"views": 1_000_000, "reach": 1_999_999}, ["views"], True),
+        ({"views": 1_230_000, "reach": 1_240_001}, ["views"], False),
+        # Both shortened: each has its own rounding.
+        ({"views": 1_200, "likes": 1_400}, ["views", "likes"], True),
+        ({"views": 1_200, "likes": 1_500}, ["views", "likes"], False),
+        # Shortening one count excuses no other.
+        ({"views": 12_300, "reach": 12_345, "likes": 9}, ["likes"], False),
+    ],
+)
+def test_a_count_shown_shortened_is_given_its_rounding(numbers, shortened, agree):
+    assert numbers_agree(numbers, shortened) is agree
 
 
 def test_a_run_whose_budget_is_spent_reads_nothing_and_leaves_it_due(

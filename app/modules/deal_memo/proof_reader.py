@@ -31,9 +31,15 @@ from datetime import date
 from typing import Any, Literal, Protocol
 
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.claude_calls import ClaudeCall, call_claude, claude_http_client
+from app.core.claude_calls import (
+    ClaudeCall,
+    answer_format,
+    call_claude,
+    claude_http_client,
+    read_answer,
+)
 from app.core.config import settings
 from app.modules.deal_memo.proof_cleaning_service import PILLOW_FORMATS
 
@@ -169,7 +175,7 @@ def effort_options(model: str) -> dict[str, Any]:
     """The effort setting, for the models that take one."""
     if model in MODELS_WITHOUT_EFFORT:
         return {}
-    return {"output_config": {"effort": READER_EFFORT}}
+    return {"effort": READER_EFFORT}
 
 
 def clean_handle(handle: str | None) -> str | None:
@@ -262,8 +268,10 @@ class ClaudeReader:
             "model": self.model,
             "max_tokens": MAX_TOKENS,
             "system": SYSTEM_PROMPT,
-            "output_format": ScreenshotNumbers,
-            **effort_options(self.model),
+            "output_config": {
+                **effort_options(self.model),
+                "format": answer_format(ScreenshotNumbers),
+            },
             "messages": [
                 {
                     "role": "user",
@@ -285,19 +293,18 @@ class ClaudeReader:
         }
         try:
             response = self._call(
-                lambda timeout: self._client.messages.parse(**request, timeout=timeout)
+                lambda timeout: self._client.messages.create(**request, timeout=timeout)
             )
-        except anthropic.APIError, ValidationError:
+        except anthropic.APIError:
             # The tries are already spent within the call's limit
-            # (app.core.claude_calls); an answer that does not fit the shape
-            # is the same failure to us.
+            # (app.core.claude_calls).
             return self._failed("api_error")
         if response.stop_reason == "refusal":
             return self._failed("refusal", response.usage)
         if response.stop_reason == "max_tokens":
             return self._failed("max_tokens", response.usage)
-        parsed = response.parsed_output
-        if not isinstance(parsed, ScreenshotNumbers):
+        parsed = read_answer(response, ScreenshotNumbers)
+        if parsed is None:
             return self._failed("invalid_answer", response.usage)
         return to_reading(parsed, self.model, response.usage)
 

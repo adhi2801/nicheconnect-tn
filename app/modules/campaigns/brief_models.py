@@ -56,7 +56,7 @@ class CampaignBriefDraft(Base):
         Index(
             "ix_campaign_brief_draft_requested_by_account_id", "requested_by_account_id"
         ),
-        # The daily ceiling counts drafts made in the last 24 hours.
+        # The daily ceiling counts tries made in the last 24 hours.
         Index(
             "ix_campaign_brief_draft_drafted_at",
             "drafted_at",

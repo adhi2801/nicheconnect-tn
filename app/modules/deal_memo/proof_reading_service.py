@@ -8,7 +8,8 @@ are plain rules, no AI:
 - **The post date falls inside the deal**: on or after the day the memo was
   accepted, and not after today (in Tamil Nadu).
 - **The numbers agree with each other**: likes, comments, saves, shares and
-  reach never above views, reach never above impressions.
+  reach never above views, reach never above impressions on Instagram, allowing for the
+  rounding of a count shown shortened (12.3K).
 - **What the creator claimed** about that channel (followers, average views)
   is copied in beside the reading, so a later profile edit cannot change the
   comparison.
@@ -30,11 +31,12 @@ bill.
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
@@ -119,8 +121,36 @@ def handle_from_profile_url(platform: str, url: str) -> str | None:
     return None
 
 
-def numbers_agree(numbers: dict[str, int]) -> bool | None:
-    """Whether the counts are possible together; None with no pair to compare."""
+def _rounded_by(number: int) -> int:
+    """How far the true count may be from one shown shortened.
+
+    12.3K may stand for anything up to 12,399, or from 12,250 if the app
+    rounds; the last figure shown is one unit of this. Below a lakh that is
+    never more than a thousand (10K); from there 1L and 100K look the same once
+    read, so the widest is allowed.
+    """
+    unit = 1
+    while number and number % (unit * 10) == 0:
+        unit *= 10
+    return min(unit, 1_000) if number < 100_000 else unit
+
+
+def numbers_agree(
+    numbers: dict[str, int],
+    abbreviated: Sequence[str] = (),
+    platform: str | None = None,
+) -> bool | None:
+    """Whether the counts are possible together; None with no pair to compare.
+
+    A count shown shortened is given the benefit of its rounding: 12,345
+    reached beside 12.3K views is no contradiction, and a wrong accusation is
+    worse than a miss.
+
+    Reach is held against impressions on Instagram only. YouTube counts an
+    impression where it shows a thumbnail itself, never on other sites or apps
+    (YouTube Help, "Check your YouTube thumbnail impressions", 1 January 2027),
+    so people sent from a WhatsApp link are viewers with no impression.
+    """
     pairs = [
         (small, big)
         for small, big in (
@@ -131,11 +161,19 @@ def numbers_agree(numbers: dict[str, int]) -> bool | None:
             ("reach", "views"),
             ("reach", "impressions"),
         )
-        if small in numbers and big in numbers
+        if small in numbers
+        and big in numbers
+        and (big != "impressions" or platform == "instagram")
     ]
     if not pairs:
         return None
-    return all(numbers[small] <= numbers[big] for small, big in pairs)
+    spare = {
+        metric: _rounded_by(numbers[metric]) if metric in abbreviated else 0
+        for metric in numbers
+    }
+    return all(
+        numbers[small] - spare[small] <= numbers[big] + spare[big] for small, big in pairs
+    )
 
 
 def check_reading(
@@ -157,7 +195,9 @@ def check_reading(
     return Checks(
         handle_matches=handle_matches,
         date_within_deal=date_within_deal,
-        numbers_consistent=numbers_agree(reading.numbers or {}),
+        numbers_consistent=numbers_agree(
+            reading.numbers or {}, reading.abbreviated, reading.platform
+        ),
         stated_followers=channel.followers if channel else None,
         stated_average_views=channel.average_views if channel else None,
     )
@@ -197,10 +237,15 @@ def due(now: datetime) -> ColumnElement[bool]:
 
 
 def readings_in_last_day(db: Session, now: datetime) -> int:
+    """Tries, not files, of those that reached the model: each of them is paid for.
+
+    A file whose last try got no answer counts once, or an outage would spend the
+    day's allowance on calls that are usually not charged for. All of a file's tries count on
+    the day of its last. A try may be up to three calls (`core.claude_calls`).
+    """
+    tries = case((ProofFileReading.input_tokens > 0, ProofFileReading.attempts), else_=1)
     count = db.scalar(
-        select(func.count(ProofFileReading.id)).where(
-            ProofFileReading.read_at > now - timedelta(days=1)
-        )
+        select(func.sum(tries)).where(ProofFileReading.read_at > now - timedelta(days=1))
     )
     return int(count or 0)
 

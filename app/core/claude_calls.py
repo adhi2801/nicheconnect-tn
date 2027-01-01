@@ -19,14 +19,22 @@ Instead:
   every try is cut to the time the whole call has left
   (`app.core.outside_http`): an answer trickled a byte at a time ends at the
   150 s like any other.
+
+The SDK's `parse` checks an answer's shape before handing it over, and raises if
+it does not fit, as one cut off halfway or a refusal in words never does. So each
+caller uses `create` with `answer_format` and reads it with `read_answer`, which
+keeps why the answer stopped and what it cost: it was charged for, and a refusal
+is final.
 """
 
 import random
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Any
 
 import httpx2
+from pydantic import BaseModel, ValidationError
 
 from app.core.deadline import Clock, Deadline
 from app.core.outside_http import limited_client, within
@@ -46,6 +54,32 @@ TRIES = 3
 BASE_DELAY_SECONDS = 1.0
 RETRY_STATUSES = frozenset({408, 429})
 CONNECT_LIMIT_SECONDS = 3.0
+
+
+def answer_format(shape: type[BaseModel]) -> dict[str, Any]:
+    """`output_config.format` for an answer in this shape, as `parse` would send it."""
+    import anthropic
+
+    return {"type": "json_schema", "schema": anthropic.transform_schema(shape)}
+
+
+def read_answer[M: BaseModel](message: Any, shape: type[M]) -> M | None:
+    """The answer's words in the shape asked for, or None when they do not fit it.
+
+    A `fallback` block is where a second model took over. Its words alone are the
+    answer if it began again, and all of them together if it carried on.
+    """
+    words, since_fallback = "", ""
+    for block in message.content:
+        if block.type == "fallback":
+            since_fallback = ""
+        elif block.type == "text":
+            words += block.text
+            since_fallback += block.text
+    for text in (since_fallback, words):
+        with suppress(ValidationError):
+            return shape.model_validate_json(text)
+    return None
 
 
 def is_retryable(error: Exception) -> bool:

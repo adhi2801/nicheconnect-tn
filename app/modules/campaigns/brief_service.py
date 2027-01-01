@@ -12,8 +12,8 @@ nothing here creates or changes a campaign.
   draft is claimed with a Postgres advisory lock on a connection of its own,
   the model is called with no transaction open, and the result is written in
   one short transaction, only if the draft still waits.
-- **A ceiling on the bill**: drafts stop at `brief_drafting_daily_limit` a
-  day, across every brand; at most three wait per brand at once.
+- **A ceiling on the bill**: drafting stops at `brief_drafting_daily_limit`
+  tries a day, across every brand; at most three wait per brand at once.
 - A failed call is tried again up to three times; a refusal or an answer
   that does not fit is final.
 - Drafts are kept a week, then deleted by the job.
@@ -29,7 +29,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import case, delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.core import rollout
@@ -135,12 +135,20 @@ def get(
 
 
 def drafted_in_last_day(db: Session, now: datetime) -> int:
+    """Tries, not drafts, of those that reached the model: each of them is paid for.
+
+    Counted as screenshots are (`proof_reading_service.readings_in_last_day`). A
+    draft deleted after its week, or with its brand, is no longer counted.
+    """
+    tries = case(
+        (CampaignBriefDraft.input_tokens > 0, CampaignBriefDraft.attempts), else_=1
+    )
     count = db.scalar(
-        select(func.count()).where(
+        select(func.sum(tries)).where(
             CampaignBriefDraft.drafted_at > now - timedelta(days=1)
         )
     )
-    return count or 0
+    return int(count or 0)
 
 
 def save(db: Session, draft_id: uuid.UUID, drafted: Drafted, now: datetime) -> str:

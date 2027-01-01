@@ -23,7 +23,13 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from app.core.claude_calls import ClaudeCall, call_claude, claude_http_client
+from app.core.claude_calls import (
+    ClaudeCall,
+    answer_format,
+    call_claude,
+    claude_http_client,
+    read_answer,
+)
 from app.core.config import settings
 from app.core.taxonomy import MAX_NICHES, Niche
 from app.modules.campaigns.models import (
@@ -169,29 +175,30 @@ class ClaudeDrafter:
             "model": self.model,
             "max_tokens": MAX_TOKENS,
             "system": SYSTEM_PROMPT,
-            "output_format": DraftedBrief,
-            "output_config": {"effort": DRAFTER_EFFORT},
+            "output_config": {
+                "effort": DRAFTER_EFFORT,
+                "format": answer_format(DraftedBrief),
+            },
             "betas": [FALLBACK_BETA],
             "fallbacks": "default",
             "messages": [{"role": "user", "content": USER_PROMPT.format(idea=idea)}],
         }
         try:
             response = self._call(
-                lambda timeout: self._client.beta.messages.parse(
+                lambda timeout: self._client.beta.messages.create(
                     **request, timeout=timeout
                 )
             )
-        except anthropic.APIError, ValidationError:
+        except anthropic.APIError:
             # The tries are already spent within the call's limit
-            # (app.core.claude_calls); an answer that does not fit the shape
-            # is the same failure to us.
+            # (app.core.claude_calls).
             return self._failed("api_error")
         if response.stop_reason == "refusal":
             return self._failed("refusal", response.usage)
         if response.stop_reason == "max_tokens":
             return self._failed("max_tokens", response.usage)
-        answer = response.parsed_output
-        if not isinstance(answer, DraftedBrief):
+        answer = read_answer(response, DraftedBrief)
+        if answer is None:
             return self._failed("invalid_answer", response.usage)
         try:
             fields = to_fields(answer)

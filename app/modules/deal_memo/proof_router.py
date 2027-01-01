@@ -233,7 +233,8 @@ class ProofReadingChecks(BaseModel):
     numbers_consistent: bool | None = Field(
         description=(
             "Likes, comments, saves, shares and reach are not above views, "
-            "and reach is not above impressions"
+            "and, on Instagram, reach is not above impressions, allowing for the "
+            "rounding of a count shown shortened (12.3K)"
         )
     )
 

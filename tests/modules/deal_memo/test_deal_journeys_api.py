@@ -13,7 +13,7 @@ from app.core import storage
 from tests.deal_flow import MEMOS_URL, accepted_memo, brand_user, creator_user
 from tests.factories import create_account
 from tests.modules.admin.test_takedowns_api import brand_id_of, creator_id_of, withhold
-from tests.modules.auth.test_suspension_api import suspend
+from tests.modules.auth.test_suspension_api import restore, suspend
 from tests.modules.deal_memo.test_proof_file_links_api import clean, png, proof_with
 from tests.modules.me import test_team_api as team
 from tests.modules.me import test_team_piece2_api as piece2
@@ -165,7 +165,10 @@ def test_work_waiting_at_a_hand_over_is_the_new_owners_alone(deal):
         ("/payment/mark-paid", CASH),
     ]:
         refused = deal.call("former", "POST", path, **body)
-        assert refused.json()["code"] in ("brand_profile_required", "memo_not_found")
+        assert (refused.status_code, refused.json()["code"]) == (
+            409,
+            "brand_profile_required",
+        )
 
 
 def test_a_suspended_brand_still_owes_and_its_creator_can_still_say_so(deal):
@@ -182,7 +185,7 @@ def test_a_suspended_brand_still_owes_and_its_creator_can_still_say_so(deal):
     deal.confirm()
 
 
-def test_a_suspended_creators_work_can_still_be_seen_and_paid_for(deal):
+def test_a_suspended_creator_is_still_paid_and_confirms_once_back(deal):
     deal.send_work()
     suspend(deal.db, deal.creator.account_id)
 
@@ -190,3 +193,9 @@ def test_a_suspended_creators_work_can_still_be_seen_and_paid_for(deal):
     deal.approve()
     deal.pay()
     assert not deal.finished()
+    refused = deal.call("creator", "POST", "/payment/confirm")
+    assert refused.status_code == 403, refused.text
+
+    restore(deal.db, deal.creator.account_id)
+    deal.confirm()
+    assert deal.finished()

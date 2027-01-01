@@ -244,13 +244,13 @@ class Settings(BaseSettings):
     proof_reader_model: str = Field(
         default="claude-opus-5-5", pattern=r"^claude-[a-z0-9]+(-[a-z0-9]+)*$"
     )
-    # The most screenshots read in any 24 hours: a ceiling on the bill if
+    # The most tries at reading a screenshot in any 24 hours: a ceiling on the bill if
     # something loops. The job stops at it; no request ever waits on it.
     proof_reading_daily_limit: int = Field(default=300, ge=1, le=10_000)
     # A campaign brief drafted from a brand's own words (item 40, D-156). Off
     # until the validation pack confirms a brand's text may go to a processor
     # outside India (legal.md section 3.1). On, it needs the key, checked at
-    # startup. The ceiling is on drafts made in any 24 hours, a cap on the bill.
+    # startup. The ceiling is on tries made in any 24 hours, a cap on the bill.
     brief_drafting_enabled: bool = False
     brief_drafter_model: str = Field(
         default="claude-opus-5-5", pattern=r"^claude-[a-z0-9]+(-[a-z0-9]+)*$"
