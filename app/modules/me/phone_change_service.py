@@ -53,6 +53,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Literal
 
 from sqlalchemy import select
@@ -61,6 +62,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.export import ExportedSection, allow, build_section
+from app.core.job_runs import on_its_own
 from app.modules.auth import login_age, passkeys, phone_changes, return_service, sides
 from app.modules.auth import service as login
 from app.modules.auth import step_up_service as step_ups
@@ -442,7 +444,14 @@ def run_changes(
     outcomes: list[Outcome | None] = []
     for change_id in due:
         with session_factory() as db:
-            outcomes.append(make_change(db, change_id, now))
+            outcomes.append(
+                on_its_own(
+                    "phone_change",
+                    change_id,
+                    partial(make_change, db, change_id, now),
+                    None,
+                )
+            )
     run = ChangeRun(
         due=len(due),
         made=outcomes.count("made"),

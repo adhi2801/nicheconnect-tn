@@ -26,6 +26,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, time
+from functools import partial
 
 from sqlalchemy import (
     ColumnElement,
@@ -44,6 +45,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.clock import IST, india_date
 from app.core.export import ExportedSection, allow, build_section
+from app.core.job_runs import on_its_own
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
@@ -186,7 +188,12 @@ def send_due(
         )
     notified = 0
     for send_id in due:
-        notified += send_one(session_factory, send_id, now)
+        notified += on_its_own(
+            "campaign_alert",
+            send_id,
+            partial(send_one, session_factory, send_id, now),
+            0,
+        )
     logger.info("campaign_alerts.run sends=%d notified=%d", len(due), notified)
     return AlertRun(sends=len(due), notified=notified)
 

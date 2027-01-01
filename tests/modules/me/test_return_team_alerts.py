@@ -12,6 +12,7 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_return import AccountReturn, AccountReturnAlert
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.brand_team import BrandMember
+from app.modules.me import return_team_alerts
 from app.modules.me.return_team_alerts import TeamAlertRun, tell_teams
 from app.modules.notifications.models import Notification
 from app.modules.notifications.preference_models import URGENT_TYPES
@@ -229,3 +230,24 @@ def test_a_member_of_several_brands_is_told_of_in_each_at_no_query_each(
         return len(counted)
 
     assert statements(1) == statements(4)
+
+
+def test_one_that_breaks_is_passed_over_and_the_rest_are_told(
+    db, clock, owner, admin, finance, monkeypatch
+):
+    """The oldest is taken first, so it would else be taken again and again."""
+    comes_back(db, clock, finance)
+    clock.advance(timedelta(minutes=1))
+    comes_back(db, clock, admin)
+    notices = return_team_alerts._notices
+
+    def breaks(session, about):
+        if about == finance.account_id:
+            raise RuntimeError("an error nobody planned for")
+        return notices(session, about)
+
+    monkeypatch.setattr(return_team_alerts, "_notices", breaks)
+    assert run(db, clock) == TeamAlertRun(told=1)
+    monkeypatch.setattr(return_team_alerts, "_notices", notices)
+
+    assert run(db, clock) == TeamAlertRun(told=1)

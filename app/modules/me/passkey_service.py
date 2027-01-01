@@ -27,12 +27,14 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from app.core.export import ExportedSection, allow, build_section
+from app.core.job_runs import on_its_own
 from app.modules.auth import login_age, passkeys, sides
 from app.modules.auth import service as login
 from app.modules.auth import step_up_service as step_ups
@@ -311,7 +313,9 @@ def run_resets(
     made = cancelled = 0
     for reset_id in ids:
         with session_factory() as db:
-            outcome = _settle(db, reset_id, now)
+            outcome = on_its_own(
+                "passkey_reset", reset_id, partial(_settle, db, reset_id, now), None
+            )
         made += outcome == "reset"
         cancelled += outcome == "cancelled"
     with session_factory() as db:

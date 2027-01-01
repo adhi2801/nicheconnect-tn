@@ -460,3 +460,24 @@ def test_the_sql_fits_exactly_the_alerts_the_rule_does(db, clock):
         }
         assert asked == said
         assert said and said != set(ids)  # each campaign fits some, not all
+
+
+def test_one_campaign_that_breaks_never_stops_the_rest(
+    client, db, clock, brand, monkeypatch
+):
+    creator = creator_alerted(db, clock, niche="food")
+    first = publish(client, brand)
+    clock.advance(timedelta(minutes=1))
+    second = publish(client, brand)
+    send, broken = alert_service.send_one, send_of(db, first).id
+
+    def breaks(session_factory, send_id, now):
+        if send_id == broken:
+            raise RuntimeError("an error nobody planned for")
+        return send(session_factory, send_id, now)
+
+    monkeypatch.setattr(alert_service, "send_one", breaks)
+
+    assert run(db, clock).notified == 1
+    assert told(db, creator, second)
+    assert send_of(db, first).sent_at is None

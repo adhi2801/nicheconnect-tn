@@ -17,16 +17,18 @@ limits a sign-in and this records the notices.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.deadline import Deadline
+from app.core.job_runs import on_its_own
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.account_return import AccountReturn, AccountReturnAlert
 from app.modules.auth.models.brand import Brand
@@ -52,41 +54,69 @@ def tell_teams(
     budget: Deadline | None = None,
 ) -> TeamAlertRun:
     """Every waiting row, oldest first, each in a transaction of its own."""
-    told = settled = 0
+    outcomes = for_each(open_session, "team", _tell_team, now, budget)
+    return TeamAlertRun(outcomes.count("told"), outcomes.count("settled"))
+
+
+def _tell_team(
+    db: Session, alert: AccountReturnAlert, found: AccountReturn, now: datetime
+) -> str:
+    if found.closed_by not in STILL_IN_QUESTION:
+        db.delete(alert)
+        db.commit()
+        return "settled"
+    notifications.record_many(
+        db,
+        notification_type="team_sign_in_unusual",
+        now=now,
+        to=_notices(db, found.account_id),
+    )
+    alert.sent_at = now
+    alert.updated_at = now
+    db.commit()
+    return "told"
+
+
+def for_each(
+    open_session: Callable[[], AbstractContextManager[Session]],
+    channel: str,
+    tell: Callable[[Session, AccountReturnAlert, AccountReturn, datetime], str],
+    now: datetime,
+    budget: Deadline | None,
+) -> list[str]:
+    """What `tell` answered for every row waiting on a channel. One that fails is
+    left for the next run, and passed over in this one."""
+    outcomes: list[str] = []
+    failed: list[uuid.UUID] = []
     while budget is None or not budget.expired():
         with open_session() as db:
-            taken = take_one(db, "team", now)
+            taken = take_one(db, channel, now, failed)
             if taken is None:
                 break
-            alert, found = taken
-            if found.closed_by in STILL_IN_QUESTION:
-                notifications.record_many(
-                    db,
-                    notification_type="team_sign_in_unusual",
-                    now=now,
-                    to=_notices(db, found.account_id),
-                )
-                alert.sent_at = now
-                alert.updated_at = now
-                told += 1
+            alert_id = taken[0].id
+            outcome = on_its_own(
+                f"{channel}_sign_in_alert", alert_id, partial(tell, db, *taken, now), None
+            )
+            if outcome is None:
+                db.rollback()
+                failed.append(alert_id)
             else:
-                db.delete(alert)
-                settled += 1
-            db.commit()
-    return TeamAlertRun(told, settled)
+                outcomes.append(outcome)
+    return outcomes
 
 
 def take_one(
-    db: Session, channel: str, now: datetime
+    db: Session, channel: str, now: datetime, failed: Collection[uuid.UUID] = ()
 ) -> tuple[AccountReturnAlert, AccountReturn] | None:
-    """The next row waiting on a channel, held from any other run."""
+    """The next row waiting on a channel, held from any other run, but for those
+    that failed in this one."""
     waiting = (
         AccountReturnAlert.channel == channel,
         AccountReturnAlert.sent_at.is_(None),
         AccountReturnAlert.failed_at.is_(None),
         AccountReturnAlert.due_at <= now,
     )
-    passed_over: list[uuid.UUID] = []
+    passed_over: list[uuid.UUID] = list(failed)
     while True:
         # The account first: a notice needs it, and deleting the account takes
         # it first and this row after. One statement locking both could take

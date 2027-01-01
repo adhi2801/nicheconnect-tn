@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -30,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deadline import Deadline
 from app.core.export import ExportedSection, allow, build_section
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.modules.auth.models.brand import Brand
 from app.modules.profiles import brand_domains as rules
 from app.modules.profiles.brand_domain_models import BrandDomain
@@ -278,19 +279,14 @@ def run_checks(
     checked = verified = lapsed = 0
     for check in within_budget(due, budget, "brand_domains.check"):
         checked += 1
-        outcome = rules.classify(lookup.txt(rules.record_name(check.domain)), check.token)
-        registered_on = (
-            lookup.registered_on(check.domain)
-            if outcome.result == "found" and check.needs_registration_date
-            else None
+        became = on_its_own(
+            "brand_domain",
+            check.claim_id,
+            partial(_check_one, session_factory, lookup, check, now),
+            None,
         )
-        with session_factory() as db:
-            before = db.get(BrandDomain, check.claim_id)
-            was = before.status if before is not None else None
-            row = apply_check(db, check, outcome, registered_on, now)
-            if row is not None and row.status != was:
-                verified += row.status == "verified"
-                lapsed += row.status == "lapsed"
+        verified += became == "verified"
+        lapsed += became == "lapsed"
     logger.info(
         "brand_domain.checks checked=%d verified=%d lapsed=%d",
         checked,
@@ -298,6 +294,26 @@ def run_checks(
         lapsed,
     )
     return CheckRun(checked=checked, verified=verified, lapsed=lapsed)
+
+
+def _check_one(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    lookup: DomainLookup,
+    check: DueCheck,
+    now: datetime,
+) -> str | None:
+    """Look one up and apply it. The status it changed to, or None."""
+    outcome = rules.classify(lookup.txt(rules.record_name(check.domain)), check.token)
+    registered_on = (
+        lookup.registered_on(check.domain)
+        if outcome.result == "found" and check.needs_registration_date
+        else None
+    )
+    with session_factory() as db:
+        before = db.get(BrandDomain, check.claim_id)
+        was = before.status if before is not None else None
+        row = apply_check(db, check, outcome, registered_on, now)
+        return row.status if row is not None and row.status != was else None
 
 
 def _locked(db: Session, claim_id: uuid.UUID) -> BrandDomain | None:

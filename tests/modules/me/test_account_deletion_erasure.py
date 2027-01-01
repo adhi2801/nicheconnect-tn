@@ -22,6 +22,7 @@ from app.core.deadline import Deadline, DeadlinePassed
 from app.core.storage import memory_store
 from app.db.base import Base
 from app.main import app
+from app.modules.auth import erasure
 from app.modules.auth.erasure import (
     LEFT_BRAND_NAME,
     LEFT_CREATOR_NAME,
@@ -1213,6 +1214,35 @@ def test_a_file_storage_cannot_destroy_holds_only_its_own_account(
     # Still due: the next run, with storage well again, destroys it and erases.
     assert run(db, clock).erased == 1
     assert db.get_one(Account, stuck.account_id).deleted_at is not None
+
+
+def test_one_that_cannot_be_erased_never_stops_the_rest(
+    db, clock, creator, brand, monkeypatch, caplog
+):
+    """The oldest due comes first, so a fault in it would stop every account
+    behind it, run after run, and leave each half told it was gone."""
+    broken, other = person(db, creator), person(db, brand)
+    due(db, broken, clock)
+    due(db, other, clock)
+    empty = erasure.empty_identity
+
+    def fail_for_one(session, account, profile, now):
+        if account.id == broken.account_id:
+            raise RuntimeError(f"cannot empty {account.phone}")
+        empty(session, account, profile, now)
+
+    monkeypatch.setattr(erasure, "empty_identity", fail_for_one)
+
+    run_ = run(db, clock)
+
+    assert (run_.due, run_.failed, run_.erased) == (2, 1, 1)
+    assert db.get_one(Account, other.account_id).deleted_at is not None
+    left = db.get_one(Account, broken.account_id)
+    # Whole: nothing of it was erased, and the next run tries again.
+    assert (left.deleted_at, left.phone) == (None, broken.phone)
+    (said,) = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert "RuntimeError" in said.getMessage()
+    assert broken.phone not in caplog.text
 
 
 def test_a_new_owner_s_erasure_keeps_the_former_owner_s_debts_with_them(db, clock):

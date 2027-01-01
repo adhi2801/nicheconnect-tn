@@ -297,3 +297,29 @@ def test_a_connection_never_read_goes_before_one_read_earlier(
         for row in db.scalars(select(ConnectedAccount))
     }
     assert read_now == {"1001": 101, "1002": 202}
+
+
+def test_one_connection_that_breaks_never_stops_the_rest(
+    client, db, clock, platforms, monkeypatch
+):
+    first, second = creator_user(db, clock), creator_user(db, clock)
+    connected(client, first, platforms, code="code-a", user_id="1001", followers=100)
+    clock.advance(timedelta(minutes=1))
+    connected(client, second, platforms, code="code-b", user_id="1002", followers=200)
+    clock.advance(timedelta(days=1))
+    read = platforms["instagram"].profile
+
+    def breaks(tokens):
+        if tokens.access_token == "access-for-code-a":
+            raise RuntimeError("an error nobody planned for")
+        return read(tokens)
+
+    monkeypatch.setattr(platforms["instagram"], "profile", breaks)
+    broken = refresh.refresh_all(
+        lambda: nullcontext(db), clock.now, connection_jobs.tell_creator
+    )
+    monkeypatch.setattr(platforms["instagram"], "profile", read)
+
+    assert (broken.read, broken.failed, broken.expired) == (1, 1, 0)
+    # Nobody is asked to connect again for a fault of ours.
+    assert notices(db, first) == []

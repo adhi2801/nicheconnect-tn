@@ -26,13 +26,14 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deadline import Deadline
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.modules.auth import return_service, return_trust, sessions
 from app.modules.auth import service as login
 from app.modules.auth.exceptions import SessionNotFound
@@ -123,14 +124,28 @@ def run_checks(
         asked = _waiting(db, now)
     proven = 0
     for one in within_budget(asked, budget, "return_domain.check"):
-        answers = lookup.txt(rules.record_name(one.domain))
-        value = value_for(one.session_id, one.return_id, one.domain)
-        seen = rules.classify_value(answers, value).result == "found"
-        with session_factory() as db:
-            proven += _apply(db, one, seen, now)
+        proven += on_its_own(
+            "return_domain",
+            one.return_id,
+            partial(_check_one, session_factory, lookup, one, now),
+            False,
+        )
     if asked:
         logger.info("return_domain.checks asked=%d proven=%d", len(asked), proven)
     return proven
+
+
+def _check_one(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    lookup: DomainLookup,
+    one: Asked,
+    now: datetime,
+) -> bool:
+    answers = lookup.txt(rules.record_name(one.domain))
+    value = value_for(one.session_id, one.return_id, one.domain)
+    seen = rules.classify_value(answers, value).result == "found"
+    with session_factory() as db:
+        return _apply(db, one, seen, now)
 
 
 def _limited(

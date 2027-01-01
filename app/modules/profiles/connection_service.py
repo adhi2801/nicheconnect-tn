@@ -32,6 +32,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -39,6 +40,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.export import ExportedSection, allow, build_section
+from app.core.job_runs import on_its_own
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.profiles import connection_secrets as vault
 from app.modules.profiles import meta_signed_request, platform_clients
@@ -208,11 +211,12 @@ def complete(
         raise PlatformRefusedConnection() from None
     except PlatformUnavailable:
         raise PlatformDown() from None
-    return _save(db, creator, platform, tokens, profile, now)
+    return _save(db, account_id, creator, platform, tokens, profile, now)
 
 
 def _save(
     db: Session,
+    account_id: uuid.UUID,
     creator: Creator,
     platform: str,
     tokens: Tokens,
@@ -220,6 +224,12 @@ def _save(
     now: datetime,
 ) -> ConnectedAccount:
     db.scalars(select(Creator.id).where(Creator.id == creator.id).with_for_update()).one()
+    # Erasing an account takes this lock first and runs once, so what is added
+    # after it would outlive the person (D-122). Read again: we were outside.
+    if db.scalar(select(Account.deleted_at).where(Account.id == account_id)) is not None:
+        db.rollback()
+        platform_clients.get_platform_client(platform).revoke(tokens)
+        raise ConnectionAttemptInvalid()
     connection = db.scalars(
         select(ConnectedAccount).where(
             ConnectedAccount.creator_id == creator.id,
@@ -405,13 +415,40 @@ def deletion_status(db: Session, confirmation_code: str) -> PlatformDeletionRequ
 # --- the export and deletion ---------------------------------------------------
 
 
-def erase_for_creator(db: Session, creator_id: uuid.UUID) -> None:
+def erase_for_creator(db: Session, creator_id: uuid.UUID) -> dict[str, Tokens]:
     """On deleting the account (D-122): the creator's connections. Never commits.
 
-    The platforms' own copies are ended by the creator removing our app
-    there; the tokens that reached them are gone with these rows.
+    Returns their tokens, by platform, for `end_access` once the erasure has
+    committed: without it the person's Google account would go on listing us as
+    allowed in, as `disconnect` never leaves it.
     """
+    tokens = {
+        connection.platform: found
+        for connection in db.scalars(
+            select(ConnectedAccount).where(ConnectedAccount.creator_id == creator_id)
+        )
+        # Tokens we cannot open never keep somebody here.
+        if (
+            found := on_its_own(
+                "connection_tokens", connection.id, partial(tokens_of, connection), None
+            )
+        )
+        is not None
+    }
     db.execute(delete(ConnectedAccount).where(ConnectedAccount.creator_id == creator_id))
+    return tokens
+
+
+def end_access(tokens: dict[str, Tokens]) -> None:
+    """Revoke each at its platform, where it offers that. Tried once: our copies
+    are gone already, and nobody is waiting who could try again. Whatever goes
+    wrong here, the account is erased."""
+    for platform, held in tokens.items():
+        if not settings.platform_connections_enabled:
+            logger.warning("connection.access_not_ended platform=%s", platform)
+            continue
+        client = platform_clients.get_platform_client(platform)
+        on_its_own("connection_revoke", platform, partial(client.revoke, held), None)
 
 
 def erase_attempts_for_account(db: Session, account_id: uuid.UUID) -> None:

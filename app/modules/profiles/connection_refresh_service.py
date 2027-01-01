@@ -24,13 +24,14 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deadline import Deadline
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.modules.profiles import connection_secrets as vault
 from app.modules.profiles import platform_clients
 from app.modules.profiles.connection_models import ConnectedAccount
@@ -58,6 +59,8 @@ class RefreshRun:
     unavailable: int
     # Removed, reconnected or expired after the run listed it: left alone.
     skipped: int = 0
+    # A fault of ours, not the platform's.
+    failed: int = 0
 
 
 def needs_renewal(connection: ConnectedAccount, now: datetime) -> bool:
@@ -102,7 +105,12 @@ def refresh_all(
             ).all()
         )
     outcomes = [
-        refresh_one(session_factory, i, now, on_expired)
+        on_its_own(
+            "connection_refresh",
+            i,
+            partial(refresh_one, session_factory, i, now, on_expired),
+            "failed",
+        )
         for i in within_budget(ids, budget, "connections.refresh")
     ]
     run = RefreshRun(
@@ -110,13 +118,15 @@ def refresh_all(
         expired=outcomes.count("expired"),
         unavailable=outcomes.count("unavailable"),
         skipped=outcomes.count("gone"),
+        failed=outcomes.count("failed"),
     )
     logger.info(
-        "connections.refreshed read=%d expired=%d unavailable=%d skipped=%d",
+        "connections.refreshed read=%d expired=%d unavailable=%d skipped=%d failed=%d",
         run.read,
         run.expired,
         run.unavailable,
         run.skipped,
+        run.failed,
     )
     return run
 

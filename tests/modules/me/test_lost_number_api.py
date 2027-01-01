@@ -342,3 +342,29 @@ def test_the_export_says_a_change_was_asked_without_the_current_number(
     [row] = download_export(client, creator.headers).json()["data"]["phone_change"]
 
     assert row["without_current_number"] is True
+
+
+def test_one_change_that_breaks_never_stops_the_rest(
+    client, db, sender, clock, creator, monkeypatch
+):
+    other = creator_user(db, clock)
+    numbers = {}
+    for user in (creator, other):
+        numbers[user] = unique_test_phone()
+        assert lost(client, sender, user.headers, numbers[user]).status_code == 202
+        clock.advance(timedelta(minutes=1))
+    first = waiting_row(db, creator).id
+    clock.advance(PHONE_CHANGE_WAIT_WITHOUT_CURRENT)
+    make = service.make_change
+
+    def breaks(session, change_id, now):
+        if change_id == first:
+            raise RuntimeError("an error nobody planned for")
+        return make(session, change_id, now)
+
+    monkeypatch.setattr(service, "make_change", breaks)
+    assert run_job(db, clock).made == 1
+    assert waiting_row(db, creator) is not None
+    monkeypatch.setattr(service, "make_change", make)
+
+    assert run_job(db, clock).made == 1

@@ -554,3 +554,30 @@ def test_a_run_whose_budget_is_spent_looks_nothing_up_and_takes_it_again_later(
         lambda: nullcontext(db), lookup, clock.now, budget=Deadline(45)
     )
     assert later.verified == 1
+
+
+def test_one_domain_that_breaks_never_stops_the_rest(
+    client, db, lookup, clock, brand, monkeypatch
+):
+    other = brand_user(db, clock)
+    db.commit()
+    for user in (brand, other):
+        publish(lookup, claim(client, user, a_domain()).json())
+        client.post(CHECK, headers=user.headers)
+        clock.advance(timedelta(seconds=1))
+    look, broken = lookup.txt, mine(client, brand)["record_name"]
+
+    def breaks(name: str):
+        if name == broken:
+            raise RuntimeError("an error nobody planned for")
+        return look(name)
+
+    monkeypatch.setattr(lookup, "txt", breaks)
+    run = run_job(db, lookup, clock)
+    monkeypatch.setattr(lookup, "txt", look)
+
+    assert (run.checked, run.verified) == (2, 1)
+    assert mine(client, other)["status"] == "verified"
+    # Its lease over, it is looked up again.
+    clock.advance(service.LEASE + timedelta(seconds=1))
+    assert run_job(db, lookup, clock).verified == 1
