@@ -1940,6 +1940,13 @@ Newest entries at the bottom.
   4. Both owners are told by `team_role_changed`, which nobody can mute.
   5. A creator is shown a member's first name only on a notice of that person's own act (`auth.brand_acts.NAMED_TO_CREATORS`); the notice keeps the membership's id and the name is read when the notice is, so erasing the member erases it.
   6. Adhi also chose, in the same answer, to tell creators with an unfinished deal when a brand changes hands, as the next build: its own proposal, with a migration for the new notification type.
+- Addendum, 1 January 2027 (the check of C21; faults fixed, the choice unchanged):
+  1. **An open invite outlived whoever sent it**, so a former owner, or an admin just removed, could leave a seat in the brand for a friend to take up within the week. An invite now stands only while its sender could still send it: the owner, or for any role but admin, an admin. Losing the role ends it for good, so getting the role back does not bring it back. While its sender is suspended it cannot be used; if the suspension is lifted it stands again until its 7 days are over. Approved by Adhi, in session, 1 January 2027: "fine ok", to "should an invite end when the person who sent it loses that role, and stop working while they're suspended?".
+  2. **A role read before the brand's lock was not read again under it**, so one lost a moment earlier still changed a team, and a member made an admin a moment earlier could still be changed or removed by another admin, with no code. Both are read again now.
+  3. **A former owner could withdraw the new owner's offer** if their request began before the brand changed hands.
+  4. **Changing or removing a member, or offering them the brand, while their account was being erased** could make each wait for the other until the database ended one of them. All three now take the account first.
+  5. Proven by `tests/modules/me/test_team_rules_api.py` and, with two real connections, `tests/modules/me/test_team_concurrency.py`; each rule broken on purpose and seen caught. Reviewed by an independent agent; no second person.
+  6. **Erode Harish's yes is owed** for the lines on teams in `docs/standards/security.md` and `docs/standards/trust-and-safety.md`, which do not say this yet.
 
 ## D-151: Creators with an unfinished deal are told when a brand changes hands
 - Date: 2026-11-04

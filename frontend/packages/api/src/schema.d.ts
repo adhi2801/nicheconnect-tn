@@ -4185,7 +4185,7 @@ export interface paths {
         };
         /**
          * Invites to my number
-         * @description Open invites to the signed-in brand account's own number, oldest first; a short list, since each lapses in 7 days. Limit: 60 a minute.
+         * @description Open invites to the signed-in brand account's own number, oldest first. One ends when whoever sent it leaves the team or loses the role to send it, and cannot be used while they are suspended; a short list, since each lapses in 7 days. Limit: 60 a minute.
          */
         get: operations["my_invites_api_v1_me_team_invites_get"];
         put?: never;

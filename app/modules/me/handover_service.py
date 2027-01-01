@@ -53,7 +53,12 @@ from app.modules.me.exceptions import (
     OwnsABrand,
     TeamChangeNotAllowed,
 )
-from app.modules.me.team_service import live_member, lock_brand
+from app.modules.me.team_service import (
+    end_invites_sent_by,
+    hold_member,
+    live_member,
+    lock_brand,
+)
 from app.modules.notifications import service as notifications
 from app.modules.safety import block_service as blocks
 from app.modules.safety import takedown_service as takedowns
@@ -185,7 +190,7 @@ def offer(
     # Theirs could not be accepted: the hand-over needs both accounts to stand.
     if not _stands(db.get(Account, owner.id, populate_existing=True)):
         raise CannotOfferBrand()
-    member = live_member(db, brand.id, member_id)
+    member = hold_member(db, brand.id, member_id)
     if _open_offer(db, brand, now) is not None:
         raise HandoverOfferExists()
     if not _stands(db.get(Account, member.account_id)):
@@ -218,12 +223,15 @@ def offer(
     return made
 
 
-def withdraw(db: Session, access: BrandAccess, now: datetime) -> None:
+def withdraw(db: Session, access: BrandAccess, owner: Account, now: datetime) -> None:
     """Take the open offer back. Commits. No code: it only stops a change.
     Raises TeamChangeNotAllowed, HandoverOfferNotFound."""
     if access.role != "owner":
         raise TeamChangeNotAllowed()
     brand = lock_brand(db, access.brand.id)
+    # Handed over a moment ago, the open offer would be the new owner's.
+    if brand.account_id != owner.id:
+        raise TeamChangeNotAllowed()
     found = _open_offer(db, brand, now)
     if found is None:
         raise HandoverOfferNotFound()
@@ -377,6 +385,7 @@ def accept(
             updated_at=now,
         )
     )
+    end_invites_sent_by(db, brand.id, former_id, now)
     blocks.move_brand_blocks(db, former_id, account.id, now)
     takedowns.move_owner(db, former_id, account.id, now)
     db.flush()

@@ -1,6 +1,6 @@
 # Team seats for brands (item 13): the approved design and the build plan
 
-**Status, 3 December 2026:** built as approved (D-148): piece 1 on `main` since merge `abd39f6`, piece 2 with the hand-over (D-150, D-151) since merge `7b9cb7d`, both 4 November 2026. The access check is `app/modules/auth/brand_access.py`, the team API `app/modules/me/team_service.py`. Capability C21 is not yet audited.
+**Status, 3 December 2026:** built as approved (D-148): piece 1 on `main` since merge `abd39f6`, piece 2 with the hand-over (D-150, D-151) since merge `7b9cb7d`, both 4 November 2026. The access check is `app/modules/auth/brand_access.py`, the team API `app/modules/me/team_service.py`. Capability C21 was partly audited on 1 January 2027 (D-150's addendum).
 
 **Status: Approved by Adhi on 30 October 2026 (D-148); built on branch `feature/team-seats` in two pieces, piece 1 on 31 October to 4 November and piece 2 on 4 November 2026. Not reviewed by Erode Harish (D-051).** Kept here as the reasoning behind the build; section 5 says what was built and where it differs from the plan.
 
@@ -33,6 +33,7 @@ A real Tamil Nadu business is rarely one person: an owner, a marketing person, a
 ### 4.2 Joining
 - **`brand_invite`**: brand, role, first name, who invited, `expires_at` (7 days), `accepted_at` and by whom, `revoked_at`. **Only a keyed hash of the invited phone number is kept** (HMAC under its own label, as assistants' tokens are), never the number: the person was never asked.
 - **No message is sent to the invited number.** The inviter tells the person; when that number signs in as a brand, their open invites are listed for them to accept or decline. Someone who never agreed to hear from us hears nothing; and the invite cannot be used to send spam.
+- **An invite stands only while whoever sent it could still send it** (added 1 January 2027, D-150's addendum): losing the role ends it for good, and a suspended sender's cannot be used.
 - One open invite per brand and number; 20 invites a day per brand (a daily ceiling, `trust-and-safety.md` rule 2).
 
 ### 4.3 Acting for a brand

@@ -149,11 +149,12 @@ def invite(
 def revoke_invite(
     request: Request,
     invite_id: InviteId,
+    account: CurrentAccount,
     access: CurrentBrandAccess,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> Response:
-    service.revoke_invite(db, access, invite_id, now)
+    service.revoke_invite(db, access, account, invite_id, now)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -228,7 +229,9 @@ def remove_member(
     response_model=list[MyTeamInviteRead],
     summary="Invites to my number",
     description=(
-        "Open invites to the signed-in brand account's own number, oldest first; "
+        "Open invites to the signed-in brand account's own number, oldest first. "
+        "One ends when whoever sent it leaves the team or loses the role to send it, "
+        "and cannot be used while they are suspended; "
         "a short list, since each lapses in 7 days. Limit: 60 a minute."
     ),
     responses=COMMON,

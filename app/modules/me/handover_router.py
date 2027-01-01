@@ -160,7 +160,7 @@ def withdraw_offer(
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> Response:
-    service.withdraw(db, access, now)
+    service.withdraw(db, access, account, now)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

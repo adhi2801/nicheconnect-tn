@@ -7,6 +7,7 @@ makes one member, and a day's invites never pass the brand's 20.
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import timedelta
@@ -39,9 +40,11 @@ from app.modules.me.exceptions import (
     HandoverOfferExists,
     HandoverOfferNotFound,
     OwnsABrand,
+    TeamChangeNotAllowed,
     TeamFull,
     TeamInviteNotFound,
     TeamInvitesDailyLimit,
+    TeamMemberNotFound,
 )
 from tests.factories import (
     build_brand,
@@ -429,12 +432,15 @@ def test_an_offer_withdrawn_as_it_is_accepted_does_one_of_the_two(
 
     def withdraw(session):
         brand = session.get_one(Brand, two_brands["brands"][0])
-        handover_service.withdraw(session, BrandAccess(brand, "owner"), NOW)
+        owner = session.get_one(Account, two_brands["owners"][0])
+        handover_service.withdraw(session, BrandAccess(brand, "owner"), owner, NOW)
         return "withdrawn"
 
     results = run_together([yes, withdraw])
 
-    done = [r for r in results if not isinstance(r, HandoverOfferNotFound)]
+    # Accepted first, the brand is no longer theirs to withdraw anything of.
+    refused = HandoverOfferNotFound | TeamChangeNotAllowed
+    done = [r for r in results if not isinstance(r, refused)]
     assert len(done) == 1, results
     with SessionLocal() as session:
         owner = session.get_one(Brand, two_brands["brands"][0]).account_id
@@ -583,3 +589,145 @@ def test_a_block_placed_as_the_brand_changes_hands_lands_on_the_new_owner(
     assert waited
     assert old_owner not in {a for pair in pairs for a in pair}, pairs
     assert len(pairs) == 1
+
+
+# --- a team change begun before somebody's role changed (C21) ------------------------
+
+
+@pytest.fixture
+def no_team_codes(monkeypatch):
+    monkeypatch.setattr(team_service.step_ups, "consume", lambda *args, **kwargs: None)
+
+
+def while_held(hold: Callable[[Any], Any], work: Callable[[Any], Any]) -> Any:
+    """`work` begins, waits for what `hold` has locked and changed, and goes on
+    once that is committed. What it returned, or raised."""
+    result: list[Any] = []
+    with SessionLocal() as holding:
+        hold(holding)
+        holding.flush()
+        waiting = threading.Thread(target=lambda: result.extend(run_together([work])))
+        waiting.start()
+        waiting.join(timeout=1)
+        assert waiting.is_alive(), result  # it waits
+        holding.commit()
+    waiting.join(timeout=30)
+    assert result, "never finished"
+    return result[0]
+
+
+def as_admin(world) -> uuid.UUID:
+    """The first brand's shared member, made an admin; their membership."""
+    member_id = world["members"][0][0]
+    with SessionLocal() as session:
+        session.get_one(BrandMember, member_id).role = "admin"
+        session.commit()
+    return member_id
+
+
+def by_the_admin(world, change: Callable[[Any, BrandAccess, Account], Any]):
+    """`change`, let in while they were still an admin."""
+
+    def work(session):
+        access = BrandAccess(session.get_one(Brand, world["brands"][0]), "admin")
+        return change(session, access, session.get_one(Account, world["shared"]))
+
+    return work
+
+
+@pytest.mark.parametrize("what", ["invite", "revoke", "change_role", "remove"])
+def test_an_admin_removed_while_they_wait_changes_no_team(
+    two_brands, no_team_codes, what
+):
+    admin_id, other_id = as_admin(two_brands), two_brands["members"][0][1]
+    changes = {
+        "invite": lambda db, access, actor: team_service.invite(
+            db, access, actor, unique_test_phone(), "finance", "Meena", None, NOW
+        ),
+        "revoke": lambda db, access, actor: team_service.revoke_invite(
+            db, access, actor, uuid.uuid4(), NOW
+        ),
+        "change_role": lambda db, access, actor: team_service.change_role(
+            db, access, actor, other_id, "finance", None, NOW
+        ),
+        "remove": lambda db, access, actor: team_service.remove(
+            db, access, actor, other_id, None, NOW
+        ),
+    }
+
+    def remove_the_admin(session):
+        team_service.lock_brand(session, two_brands["brands"][0])
+        session.get_one(BrandMember, admin_id).removed_at = NOW
+
+    result = while_held(remove_the_admin, by_the_admin(two_brands, changes[what]))
+
+    assert isinstance(result, TeamChangeNotAllowed), result
+
+
+@pytest.mark.parametrize("what", ["change_role", "remove"])
+def test_a_member_made_an_admin_while_an_admin_waits_is_left_alone(
+    two_brands, no_team_codes, what
+):
+    """Only the owner changes or removes an admin, and only with a code."""
+    as_admin(two_brands)
+    other_id = two_brands["members"][0][1]
+
+    def change(db, access, actor):
+        if what == "remove":
+            return team_service.remove(db, access, actor, other_id, None, NOW)
+        return team_service.change_role(db, access, actor, other_id, "finance", None, NOW)
+
+    def promote(session):
+        team_service.lock_brand(session, two_brands["brands"][0])
+        session.get_one(BrandMember, other_id).role = "admin"
+
+    result = while_held(promote, by_the_admin(two_brands, change))
+
+    assert isinstance(result, TeamChangeNotAllowed), result
+    with SessionLocal() as session:
+        member = session.get_one(BrandMember, other_id)
+        assert (member.role, member.removed_at) == ("admin", None)
+
+
+@pytest.mark.parametrize("what", ["change_role", "remove", "offer"])
+def test_a_member_erased_as_they_are_changed_is_waited_for(
+    two_brands, no_team_codes, what
+):
+    """An erasure holds the account, then deletes the membership: a change that
+    held the membership first would wait for the account, and it for that."""
+    other_id, other_account = two_brands["members"][0][1], two_brands["accounts"][3]
+    started = threading.Event()
+
+    def erase(session):
+        session.get_one(Account, other_account, with_for_update=True)
+        started.set()
+        time.sleep(1)
+        session.execute(delete(BrandMember).where(BrandMember.id == other_id))
+        session.commit()
+        return "erased"
+
+    def change(session):
+        started.wait(timeout=10)
+        access = BrandAccess(session.get_one(Brand, two_brands["brands"][0]), "owner")
+        owner = session.get_one(Account, two_brands["owners"][0])
+        if what == "remove":
+            return team_service.remove(session, access, owner, other_id, None, NOW)
+        if what == "offer":
+            return handover_service.offer(
+                session,
+                access,
+                owner,
+                other_id,
+                "Priya",
+                None,
+                NOW - timedelta(days=30),
+                NOW,
+            )
+        return team_service.change_role(
+            session, access, owner, other_id, "finance", None, NOW
+        )
+
+    erased, changed = run_together([erase, change])
+
+    assert erased == "erased", erased
+    assert isinstance(changed, TeamMemberNotFound), changed
