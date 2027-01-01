@@ -6,7 +6,13 @@ Each refused case is a real phishing trick, so each is its own test case.
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.core.links import CONTENT_HOSTS, EVIDENCE_HOSTS, ContentLink, EvidenceLink
+from app.core.links import (
+    CONTENT_HOSTS,
+    EVIDENCE_HOSTS,
+    REFUSED_PAGES,
+    ContentLink,
+    EvidenceLink,
+)
 
 content = TypeAdapter(ContentLink)
 evidence = TypeAdapter(EvidenceLink)
@@ -109,7 +115,20 @@ EVIL = "https%3A%2F%2Fevil.in%2Flogin"
         "https://www.linkedin.com/redir/redirect?url=evil.in",
         "https://www.linkedin.com/safety/go?url=evil.in",
         "https://x.com/i/redirect?url=evil.in",
+        "https://www.youtube.com/./redirect?q=evil.in",
+        "https://www.youtube.com/x/../redirect?q=evil.in",
+        "https://www.youtube.com/%2e/redirect?q=evil.in",
+        "https://www.youtube.com/x%2F..%2Fredirect?q=evil.in",
+        "https://www.youtube.com/.%5Credirect?q=evil.in",
+        "https://www.youtube.com/redirect/?q=evil.in",
+        "https://www.linkedin.com/%2e%2e/redir/redirect?url=evil.in",
+        "https://www.linkedin.com/slink?code=abc",
+        "https://api.twitter.com/oauth/authorize?oauth_token=1",
+        "https://x.com/i/oauth2/authorize?client_id=1",
+        "https://www.facebook.com/dialog/oauth?client_id=1",
+        "https://www.facebook.com/v19.0/dialog/oauth?client_id=1",
         # A page nobody has listed yet, by the address it carries.
+        "https://www.instagram.com/new-way-out/?to=/%09/evil.in",
         f"https://www.instagram.com/new-way-out/?to={EVIL}",
         "https://www.instagram.com/new-way-out/?to=https%253A%252F%252Fevil.in",
         "https://www.instagram.com/new-way-out/?to=//evil.in",
@@ -117,6 +136,7 @@ EVIL = "https%3A%2F%2Fevil.in%2Flogin"
         f"https://www.instagram.com/new-way-out/#{EVIL}",
         "https://www.instagram.com//evil.in",
         "https://www.instagram.com/?to=%" + "25" * 6 + "2F",
+        "https://www.instagram.com/%" + "25" * 6 + "2F",
     ],
 )
 def test_a_known_sites_way_out_is_refused(url):
@@ -126,15 +146,46 @@ def test_a_known_sites_way_out_is_refused(url):
         assert refused.value.errors()[0]["type"] == "link_leads_elsewhere"
 
 
-def test_a_form_that_asks_for_something_is_not_evidence():
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://docs.google.com/forms/d/e/1FAIp/viewform",
+        "https://www.dropbox.com/request/abc",
+    ],
+)
+def test_a_page_that_asks_for_something_is_not_evidence(url):
     with pytest.raises(ValidationError) as refused:
-        evidence.validate_python("https://docs.google.com/forms/d/e/1FAIp/viewform")
+        evidence.validate_python(url)
     assert refused.value.errors()[0]["type"] == "link_leads_elsewhere"
+
+
+@pytest.mark.parametrize("bad", ["\t", "\n", " ", "\\", "\x00", "\x7f"])
+@pytest.mark.parametrize("url", ["https://www.you{}tube.com/x", "https://x.com/a{}b"])
+def test_a_character_a_browser_drops_is_refused(url, bad):
+    with pytest.raises(ValidationError) as refused:
+        content.validate_python(url.format(bad))
+    assert refused.value.errors()[0]["type"] == "link_not_allowed"
+
+
+@pytest.mark.parametrize(
+    ("site", "page"),
+    [(site, page) for site, pages in REFUSED_PAGES.items() for page in pages],
+)
+def test_every_listed_page_is_refused_and_a_name_like_it_is_not(site, page):
+    with pytest.raises(ValidationError):
+        evidence.validate_python(f"https://www.{site}/{page}/x?c=1")
+    assert evidence.validate_python(f"https://www.{site}/{page}mag/x?c=1")
 
 
 @pytest.mark.parametrize(
     "url",
     [
+        "https://www.instagram.com/redirmag/reel/abc/",
+        "https://twitter.com/RedirectTamil/status/20",
+        "https://www.youtube.com/watch?v=abc&embeds_referring_euri=https%3A%2F%2Fa.in%2F",
+        "https://x.com/priya/status/1?ref_url=https%3A%2F%2Fa.in",
+        "https://onedrive.live.com/redir?resid=1&authkey=abc",
+        "https://www.youtube.com/@v2/videos",
         "https://www.instagram.com/reel/abc123/?igsh=MWQ1ZGUxMzBkMA%3D%3D",
         "https://www.instagram.com/p/abc/?utm_source=ig_web_copy_link&img_index=1",
         "https://youtu.be/abc?si=Zx-9_q",
