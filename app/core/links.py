@@ -12,14 +12,18 @@ relies on is refused:
   instagram.com, because a host matches only exactly or as a subdomain;
 - a name before an @ (`https://instagram.com@evil.in` goes to evil.in);
 - non-Latin or punycode hosts (`xn--`), the homograph trick;
-- a port, which no real post link carries.
+- a port, which no real post link carries;
+- a known site's own way out: its redirect pages (`l.instagram.com/?u=`,
+  `youtube.com/redirect?q=`) send the reader on to any address at all, and so
+  does any link carrying another site's address inside it;
+- a Google Form, which asks the reader to type something in.
 
 The lists are policy, kept short on purpose: adding a host is a one-line
 change with a reason, reviewed like code.
 """
 
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
@@ -54,6 +58,52 @@ EVIDENCE_HOSTS: tuple[str, ...] = (
 )
 
 
+# Pages on those sites that send the reader on to another address. By host, then
+# by how the path begins. Some hide the address in a code, so a link is refused
+# for the page it opens and not only for an address seen inside it.
+REDIRECT_HOSTS: tuple[str, ...] = (
+    "l.instagram.com",
+    "l.facebook.com",
+    "lm.facebook.com",
+    "l.threads.net",
+    "l.threads.com",
+)
+REDIRECT_PATHS: tuple[str, ...] = (
+    "/attribution_link",  # YouTube
+    "/redir",  # YouTube's /redirect and LinkedIn's /redir/
+    "/safety/go",  # LinkedIn
+    "/l.php",  # Facebook
+    "/flx/",  # Facebook
+    "/i/redirect",  # X
+    "/forms/",  # Google Forms
+)
+# Encoded over and over, an address is still one. Past this many times it is
+# nobody's Share button.
+MAX_DECODES = 5
+
+
+def _carries_an_address(rest: str) -> bool:
+    """Whether what follows the host holds another address, however encoded."""
+    for _ in range(MAX_DECODES):
+        plain = unquote(rest)
+        if "//" in plain.replace("\\", "/"):
+            return True
+        if plain == rest:
+            return False
+        rest = plain
+    return True
+
+
+def _leads_elsewhere(host: str, path: str, rest: str) -> bool:
+    """Whether the link opens a page that sends the reader on somewhere else."""
+    plain_path = unquote(path).lower()
+    return (
+        host in REDIRECT_HOSTS
+        or plain_path.startswith(REDIRECT_PATHS)
+        or _carries_an_address(rest)
+    )
+
+
 def host_allowed(host: str, allowed: tuple[str, ...]) -> bool:
     """The host is one on the list, or a subdomain of one (www., m.)."""
     return any(host == name or host.endswith("." + name) for name in allowed)
@@ -82,6 +132,12 @@ def checked_link(url: str, allowed: tuple[str, ...]) -> str:
             "link_host_not_allowed",
             "Links must be to {hosts}. For other files, upload them instead.",
             {"hosts": ", ".join(allowed)},
+        )
+    if _leads_elsewhere(host, parts.path, url.split(parts.netloc, 1)[1]):
+        raise PydanticCustomError(
+            "link_leads_elsewhere",
+            "That link sends people on to another page. Use the post's own link, "
+            "from the app's Share button",
         )
     return url
 

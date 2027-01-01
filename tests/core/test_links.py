@@ -85,3 +85,70 @@ def test_the_refusal_names_the_hosts_that_are_allowed():
 
 def test_every_content_host_is_also_evidence():
     assert set(CONTENT_HOSTS) <= set(EVIDENCE_HOSTS)
+
+
+EVIL = "https%3A%2F%2Fevil.in%2Flogin"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://l.instagram.com/?u={EVIL}",
+        "https://l.instagram.com/?e=AT0hidden",
+        f"https://l.facebook.com/l.php?u={EVIL}",
+        "https://l.facebook.com/?h=AT0hidden",
+        "https://lm.facebook.com/?h=AT0hidden",
+        "https://l.threads.net/?e=AT0hidden",
+        "https://l.threads.com/?e=AT0hidden",
+        "https://www.facebook.com/l.php?h=AT0hidden",
+        "https://www.facebook.com/flx/warn/?u=hidden",
+        "https://www.youtube.com/redirect?q=evil.in",
+        "https://www.YouTube.com/Redirect?q=evil.in",
+        "https://www.youtube.com/%72edirect?q=evil.in",
+        "https://www.youtube.com/attribution_link?u=hidden",
+        "https://www.linkedin.com/redir/redirect?url=evil.in",
+        "https://www.linkedin.com/safety/go?url=evil.in",
+        "https://x.com/i/redirect?url=evil.in",
+        # A page nobody has listed yet, by the address it carries.
+        f"https://www.instagram.com/new-way-out/?to={EVIL}",
+        "https://www.instagram.com/new-way-out/?to=https%253A%252F%252Fevil.in",
+        "https://www.instagram.com/new-way-out/?to=//evil.in",
+        "https://www.instagram.com/new-way-out/?to=%5C%5Cevil.in",
+        f"https://www.instagram.com/new-way-out/#{EVIL}",
+        "https://www.instagram.com//evil.in",
+        "https://www.instagram.com/?to=%" + "25" * 6 + "2F",
+    ],
+)
+def test_a_known_sites_way_out_is_refused(url):
+    for links in (content, evidence):
+        with pytest.raises(ValidationError) as refused:
+            links.validate_python(url)
+        assert refused.value.errors()[0]["type"] == "link_leads_elsewhere"
+
+
+def test_a_form_that_asks_for_something_is_not_evidence():
+    with pytest.raises(ValidationError) as refused:
+        evidence.validate_python("https://docs.google.com/forms/d/e/1FAIp/viewform")
+    assert refused.value.errors()[0]["type"] == "link_leads_elsewhere"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.instagram.com/reel/abc123/?igsh=MWQ1ZGUxMzBkMA%3D%3D",
+        "https://www.instagram.com/p/abc/?utm_source=ig_web_copy_link&img_index=1",
+        "https://youtu.be/abc?si=Zx-9_q",
+        "https://www.youtube.com/watch?v=abc&list=PL1&index=2&t=30s",
+        "https://www.facebook.com/share/r/1AbC/?mibextid=wwXIfr",
+        "https://www.linkedin.com/feed/update/urn%3Ali%3Aactivity%3A7000/",
+        "https://x.com/priya/status/1?s=20&t=abc",
+        "https://www.threads.com/@priya/post/1?xmt=AQ%2BGz",
+        "https://docs.google.com/document/d/1AbC/edit?usp=sharing",
+        "https://docs.google.com/spreadsheets/d/1AbC/edit#gid=0",
+        "https://drive.google.com/open?id=1AbC",
+        "https://www.dropbox.com/scl/fi/abc/receipt.png?rlkey=x&st=y&dl=0",
+        "https://onedrive.live.com/?cid=1&id=1%21105&resid=1",
+    ],
+)
+def test_a_link_as_the_share_button_gives_it_passes(url):
+    assert evidence.validate_python(url) == url
