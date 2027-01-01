@@ -85,6 +85,14 @@ class AttentionItemRead(BaseModel):
     )
     amount_paise: int | None
     currency: Literal["INR"] | None
+    counterparty_leaves_on: date | None = Field(
+        default=None,
+        description=(
+            "For pay_creator: the day the creator's account goes, or went, if they "
+            "asked for it to be deleted. After it the app cannot show where to pay. "
+            "Null also while another deal keeps an account past its day"
+        ),
+    )
     count: int | None = Field(
         description="For an item that stands for several things, such as applications"
     )
@@ -152,6 +160,7 @@ def to_attention_read(result: AttentionList) -> AttentionRead:
                 draft_id=item.draft_id,
                 amount_paise=item.amount_paise,
                 currency=None if item.amount_paise is None else CURRENCY,
+                counterparty_leaves_on=item.counterparty_leaves_on,
                 count=item.count,
                 domain=item.domain,
                 session_id=item.session_id,

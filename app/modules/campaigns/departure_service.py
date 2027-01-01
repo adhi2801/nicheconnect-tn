@@ -61,13 +61,19 @@ def lock_for_brand(db: Session, brand_id: uuid.UUID) -> list[Application]:
 
 
 def lock_for_creator(db: Session, creator_id: uuid.UUID) -> list[Application]:
-    """Lock every application of the creator for update."""
+    """Lock every application of the creator.
+
+    FOR NO KEY UPDATE: whoever changes one, or writes its memo, waits, but a
+    notice that only points at one does not. A brand sending a memo holds it
+    while it writes that notice, and the erasure locks the memo next (D-270):
+    FOR UPDATE here deadlocked the two.
+    """
     return list(
         db.scalars(
             select(Application)
             .where(Application.creator_id == creator_id)
             .order_by(Application.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         ).all()
     )

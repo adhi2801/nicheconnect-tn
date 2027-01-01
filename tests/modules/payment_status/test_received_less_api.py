@@ -565,12 +565,12 @@ def test_it_does_not_hold_the_creators_own_deletion(deal):
         select(Creator.id).where(Creator.account_id == deal.creator.account_id)
     )
     brand = db.scalar(select(Brand.id).where(Brand.account_id == deal.brand.account_id))
-    assert len(unfinished.unfinished_deals(db, now, creator_id=creator)) == 1
+    assert len(unfinished.deletion_holds(db, now, creator_id=creator)) == 1
 
     deal.less()
 
-    assert unfinished.unfinished_deals(db, now, creator_id=creator) == []
-    assert len(unfinished.unfinished_deals(db, now, brand_id=brand)) == 1
+    assert unfinished.deletion_holds(db, now, creator_id=creator) == []
+    assert len(unfinished.deletion_holds(db, now, brand_id=brand)) == 1
 
 
 def test_the_answers_are_in_both_sides_export_row(deal):

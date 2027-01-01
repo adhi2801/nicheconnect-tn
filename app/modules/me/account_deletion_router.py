@@ -19,6 +19,7 @@ from app.modules.me import account_deletion_service as service
 from app.modules.me.account_deletion_schemas import (
     MAX_UNFINISHED_SHOWN,
     AccountDeletionRead,
+    DeletionHoldRead,
     KeptKindRead,
 )
 
@@ -42,8 +43,12 @@ def _read(state: service.DeletionState) -> AccountDeletionRead:
         status=state.status,
         requested_at=state.requested_at,
         takes_effect_at=state.takes_effect_at,
-        unfinished_deals=len(state.unfinished_deal_ids),
-        unfinished_deal_ids=state.unfinished_deal_ids[:MAX_UNFINISHED_SHOWN],
+        unfinished_deals=len(state.holds),
+        unfinished_deal_ids=[hold.memo_id for hold in state.holds[:MAX_UNFINISHED_SHOWN]],
+        holds=[
+            DeletionHoldRead(memo_id=hold.memo_id, ends_on=hold.ends_on)
+            for hold in state.holds[:MAX_UNFINISHED_SHOWN]
+        ],
         kept=[
             KeptKindRead(
                 kind=kind.kind, what=kind.what, kept_for_days=kind.kept_for_days()
@@ -86,9 +91,12 @@ def read_my_deletion(
         "`delete_account`, and send it in the `Step-Up-Code` header. Refused "
         "while any of your deals is unfinished: finish, decline or cancel "
         "each first. Approved work keeps a brand until its creator confirms the "
-        "money arrived; a creator who has said it has not arrived is not kept by "
+        "money arrived, or for 90 days after the brand says it paid; a creator who has said it has not arrived is not kept by "
         "that deal, unless a dispute about it is open. Once you have asked, a "
-        "dispute alone holds nothing. **It takes effect 30 days later**: until then "
+        "dispute alone holds nothing. **No deal keeps you for good because the "
+        "other side is silent or gone:** `holds` gives the day each lets go by "
+        "itself, or null where you can end it yourself or a dispute is open. "
+        "**It takes effect 30 days later**: until then "
         "everything works as before, you are told in the app, and you can "
         "cancel with no code. Then what no law asks us to keep is erased: "
         "your number, sessions, passkeys, notifications, prices, channels, "

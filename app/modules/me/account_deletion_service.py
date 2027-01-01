@@ -10,7 +10,8 @@ How it works (D-122, choices 1A, 2A and 3A):
    `delete_account`. It is refused while any deal of theirs is unfinished
    (`deal_memo.unfinished`), so a brand cannot leave to avoid paying, and
    nobody loses the person they are working with mid-deal. A creator who says
-   the money never came is not held by that deal (D-249).
+   the money never came is not held by that deal (D-249), and every hold
+   ends on a day of its own, or by something they can do alone (D-270).
 2. It takes effect 30 days later. Until then the account works as before,
    the owner is told by a notice nobody can mute, it leads their attention
    list, and they cancel at any time with no code (`cancel`).
@@ -28,7 +29,11 @@ Threat model (security.md section 4):
   their sessions cancels it, as Google and Instagram give a month. What is
   left is an owner who never opens the app for 30 days (E1).
 - **A brand leaving to avoid paying**: refused while the deal is unpaid,
-  unconfirmed or disputed, and held at the end if one began meanwhile.
+  unconfirmed or disputed, and held at the end if one began meanwhile; let go
+  90 days after it said it paid (D-270). What is left: one that lies about it
+  and waits those days out, its record showing the truth until then.
+- **A person kept for good** by someone silent, or gone: every hold
+  ends on a day of its own, or by something they can do alone (D-270).
 - **A person kept from leaving** by disputes raised once they have asked:
   those hold nothing (D-263).
 - **Griefing a deletion**: the placeholders that replace a handle or an
@@ -46,12 +51,13 @@ import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.core.clock import india_date
 from app.core.deadline import Deadline
 from app.core.job_runs import within_budget
 from app.core.storage import FileStore
@@ -65,8 +71,10 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns import alert_service as campaign_alerts
 from app.modules.campaigns import brief_service as brief_drafts
 from app.modules.campaigns import departure_service as departures
+from app.modules.deal_memo import departure_service as memo_departures
 from app.modules.deal_memo import direct_offer_service as direct_offers
-from app.modules.deal_memo.unfinished import unfinished_deals
+from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.unfinished import DeletionHold, deletion_holds
 from app.modules.matching import creator_list_service as creator_lists
 from app.modules.matching import service as matching
 from app.modules.me import data_export_service as data_exports
@@ -100,7 +108,7 @@ class DeletionState:
     status: DeletionStatus
     requested_at: datetime | None
     takes_effect_at: datetime | None
-    unfinished_deal_ids: list[uuid.UUID]
+    holds: list[DeletionHold]
     kept: tuple[KeptKind, ...]
 
 
@@ -124,13 +132,19 @@ def _profile_ids(db: Session, account: Account) -> dict[str, uuid.UUID]:
     return {}
 
 
-def unfinished_for(db: Session, account: Account, now: datetime) -> list[uuid.UUID]:
-    """The ids of the account's deals that would hold its deletion."""
-    return unfinished_deals(
+def holds_on(db: Session, account: Account, now: datetime) -> list[DeletionHold]:
+    """The account's deals that would hold its deletion.
+
+    A hold over by the day the account would go holds nothing, so that the 30
+    days of waiting run beside a brand's 90 and not after them (D-270).
+    """
+    gone_at = account.deletion_takes_effect_at or now + DELETION_WAIT
+    return deletion_holds(
         db,
         now,
         **_profile_ids(db, account),
         leaving=account.deletion_requested_at is not None,
+        gone_by=india_date(gone_at),
     )
 
 
@@ -144,9 +158,15 @@ def get_state(db: Session, account: Account, now: datetime) -> DeletionState:
         status=status,
         requested_at=account.deletion_requested_at,
         takes_effect_at=takes_effect_at,
-        unfinished_deal_ids=unfinished_for(db, account, now),
+        holds=holds_on(db, account, now),
         kept=KEPT,
     )
+
+
+def _all_over_on(holds: list[DeletionHold]) -> date | None:
+    """The day the last hold ends by itself, or None when one never does."""
+    days = [hold.ends_on for hold in holds if hold.ends_on is not None]
+    return max(days) if len(days) == len(holds) else None
 
 
 def ensure_may_request(db: Session, account: Account, now: datetime) -> None:
@@ -159,9 +179,9 @@ def ensure_may_request(db: Session, account: Account, now: datetime) -> None:
         raise RoleNotAllowed("An admin account is removed by the founders.")
     if account.deletion_requested_at is not None:
         raise DeletionAlreadyRequested()
-    unfinished = unfinished_for(db, account, now)
-    if unfinished:
-        raise DeletionHeldByDeals(len(unfinished))
+    holds = holds_on(db, account, now)
+    if holds:
+        raise DeletionHeldByDeals(len(holds), _all_over_on(holds))
 
 
 def request_deletion(
@@ -315,7 +335,8 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
     """Erase one account in one transaction, if it is still due. Commits.
 
     Locks, in this order: the phone, as a login does; the profile; its
-    campaigns and applications (`campaigns.departure_service`); and the
+    campaigns and applications (`campaigns.departure_service`); a creator's
+    memos not yet ended (`deal_memo.departure_service`); and the
     account for update, last. Last because everything else that touches
     these rows reaches the account last too, when it inserts a row pointing
     at it: an invitation locks the creator, then adds the creator's notice;
@@ -336,10 +357,12 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
     phone = found.phone
     login.lock_phone(db, phone)
     profile = erasure.lock_profile(db, found)
+    waiting_memos: list[DealMemo] = []
     if isinstance(profile, Brand):
         applications = departures.lock_for_brand(db, profile.id)
     elif isinstance(profile, Creator):
         applications = departures.lock_for_creator(db, profile.id)
+        waiting_memos = memo_departures.lock_for_creator(db, profile.id)
     else:
         applications = []
     account = db.scalars(
@@ -358,13 +381,13 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
         return None
 
     if isinstance(profile, Brand):
-        unfinished = unfinished_deals(db, now, brand_id=profile.id, leaving=True)
+        holds = deletion_holds(db, now, brand_id=profile.id, leaving=True)
     elif isinstance(profile, Creator):
-        unfinished = unfinished_deals(db, now, creator_id=profile.id, leaving=True)
+        holds = deletion_holds(db, now, creator_id=profile.id, leaving=True)
     else:
-        unfinished = []
-    if unfinished:
-        _tell_held_once(db, account, len(unfinished), now)
+        holds = []
+    if holds:
+        _tell_held_once(db, account, len(holds), now)
         db.commit()
         logger.info("account_deletion.held account_id=%s", account_id)
         return "held"
@@ -379,6 +402,7 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
         brief_drafts.erase_for_brand(db, profile.id)
     elif isinstance(profile, Creator):
         departures.end_for_creator(db, applications, now)
+        memo_departures.end_for_creator(db, waiting_memos, now)
         direct_offers.erase_for_creator(db, profile.id)
         upi.erase_for_creator(db, profile.id)
         rate_cards.erase_for_creator(db, profile.id)

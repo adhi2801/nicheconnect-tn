@@ -3587,7 +3587,7 @@ export interface paths {
         put?: never;
         /**
          * Delete my account, 30 days from now
-         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. Once you have asked, a dispute alone holds nothing. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
+         * @description Needs **a code**: ask at `POST /api/v1/me/step-up` with `delete_account`, and send it in the `Step-Up-Code` header. Refused while any of your deals is unfinished: finish, decline or cancel each first. Approved work keeps a brand until its creator confirms the money arrived, or for 90 days after the brand says it paid; a creator who has said it has not arrived is not kept by that deal, unless a dispute about it is open. Once you have asked, a dispute alone holds nothing. **No deal keeps you for good because the other side is silent or gone:** `holds` gives the day each lets go by itself, or null where you can end it yourself or a dispute is open. **It takes effect 30 days later**: until then everything works as before, you are told in the app, and you can cancel with no code. Then what no law asks us to keep is erased: your number, sessions, passkeys, notifications, prices, channels, UPI IDs, blocks, exports, Passport, and your name and handle, which the other side's deals then show as someone who left. What is kept is listed under `kept`. Your number is free to make a new account with. A deal begun in the 30 days holds the deletion until it is finished. Brands and creators only. Limits: 5 per 10 minutes and 10 a day.
          */
         post: operations["delete_my_account_api_v1_me_deletion_post"];
         /**
@@ -4586,6 +4586,11 @@ export interface components {
          */
         AccountDeletionRead: {
             /**
+             * Holds
+             * @description The same deals, each with the day it lets go by itself
+             */
+            holds: components["schemas"]["DeletionHoldRead"][];
+            /**
              * Kept
              * @description What is kept after deletion, because a law may require it. Everything else about you is erased, and your name, handle and number go from the deals the other side keeps
              */
@@ -4610,7 +4615,7 @@ export interface components {
             unfinished_deal_ids: string[];
             /**
              * Unfinished Deals
-             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile. Once you have asked, a dispute alone holds nothing
+             * @description Your deals not yet finished, declined or cancelled, or with a payment dispute open, or approved work not yet confirmed as paid. Not one whose money you, its creator, say has not arrived, unless a dispute about it is open. Asking is refused while any is, and an erasure is held by one begun meanwhile. Once you have asked, a dispute alone holds nothing. A brand is let go 90 days after it said it paid, or after the creator's account was deleted; a creator, 14 days after a payment not marked sent was due, and at once of a memo that waits on the brand
              */
             unfinished_deals: number;
         };
@@ -5527,6 +5532,11 @@ export interface components {
              * @description A creator's handle for a brand, a brand's name for a creator
              */
             counterparty: string | null;
+            /**
+             * Counterparty Leaves On
+             * @description For pay_creator: the day the creator's account goes, or went, if they asked for it to be deleted. After it the app cannot show where to pay. Null also while another deal keeps an account past its day
+             */
+            counterparty_leaves_on?: string | null;
             /** Currency */
             currency: "INR" | null;
             /**
@@ -7835,6 +7845,22 @@ export interface components {
             memo_sent: number;
             /** Payment */
             payment: number;
+        };
+        /**
+         * DeletionHoldRead
+         * @description One deal holding the deletion, and the day it lets go by itself.
+         */
+        DeletionHoldRead: {
+            /**
+             * Ends On
+             * @description The day this deal stops holding you though nobody does anything more; a brand may ask from 30 days before it. Null: only finishing the deal or saying you have paid does, or a dispute is open, which ends within 30 days
+             */
+            ends_on: string | null;
+            /**
+             * Memo Id
+             * Format: uuid
+             */
+            memo_id: string;
         };
         /**
          * DeletionStatusRead

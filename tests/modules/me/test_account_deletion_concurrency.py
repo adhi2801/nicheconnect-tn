@@ -7,14 +7,17 @@ invitation for a creator who left, or a cancel that half-undoes an erasure.
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import OperationalError
 
+from app.core.clock import india_date
 from app.db.session import SessionLocal
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
@@ -23,8 +26,9 @@ from app.modules.campaigns import invitation_service
 from app.modules.campaigns import service as campaigns
 from app.modules.campaigns.exceptions import CampaignNotOpen, CreatorNotFound
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo import departure_service as memo_departures
 from app.modules.deal_memo import service as memos
-from app.modules.deal_memo.exceptions import CreatorLeft
+from app.modules.deal_memo.exceptions import CreatorLeft, MemoStatusConflict
 from app.modules.deal_memo.models import DealMemo
 from app.modules.me import account_deletion_service as service
 from app.modules.notifications.models import Notification
@@ -98,19 +102,108 @@ def test_a_memo_and_the_erasure_never_both_land(committed_application, slow_writ
 
     with SessionLocal() as session:
         memos_written = session.scalars(
-            select(DealMemo.id).where(DealMemo.application_id == committed_application)
+            select(DealMemo.status).where(
+                DealMemo.application_id == committed_application
+            )
         ).all()
         deleted_at = session.get_one(Account, creator_account_id).deleted_at
-    if erased == "erased":
-        assert isinstance(memo, CreatorLeft)
+    assert erased == "erased"
+    assert deleted_at is not None
+    if isinstance(memo, CreatorLeft):
         assert memos_written == []
-        assert deleted_at is not None
     else:
-        # The memo landed first: the draft is a deal someone waits on.
-        assert erased == "held"
-        assert isinstance(memo, DealMemo)
-        assert len(memos_written) == 1
-        assert deleted_at is None
+        # The memo landed first: a draft holds no creator, and goes with them
+        # (D-270).
+        assert isinstance(memo, DealMemo), memo
+        assert memos_written == ["cancelled"]
+
+
+@pytest.mark.parametrize("first", ["together", "the erasure"])
+def test_a_memo_sent_as_they_leave_holds_them_or_is_refused(
+    committed_application, slow_writes, first
+):
+    """Sent first, it waits for the creator's answer, so they stay; cancelled
+    first, there is nothing left to send (D-270)."""
+    creator_account_id = creator_account_of(committed_application)
+    with SessionLocal() as session:
+        memo_id = memos.create_memo(
+            session,
+            session.get_one(Application, committed_application),
+            {
+                "deliverables": "Two reels, for a race test.",
+                "fee_amount_paise": 400_000,
+                "content_due_on": india_date(NOW) + timedelta(days=10),
+            },
+            NOW,
+        ).id
+    make_due(creator_account_id)
+
+    def send(session):
+        memo = session.get_one(DealMemo, memo_id)
+        if first == "the erasure":
+            time.sleep(0.1)  # inside the erasure's first held write
+        return memos.change_status(session, memo, "sent", NOW, actor="brand")
+
+    erased, sent = run_together(
+        lambda session: service.erase(session, creator_account_id, NOW), send
+    )
+
+    with SessionLocal() as session:
+        status = session.get_one(DealMemo, memo_id).status
+        deleted_at = session.get_one(Account, creator_account_id).deleted_at
+    if erased == "erased":
+        assert isinstance(sent, MemoStatusConflict), sent
+        assert (status, deleted_at is not None) == ("cancelled", True)
+    else:
+        assert erased == "held", erased
+        assert isinstance(sent, DealMemo), sent
+        assert (status, deleted_at) == ("sent", None)
+
+
+def test_a_change_asked_for_as_they_leave_waits_for_the_erasure(
+    committed_application, monkeypatch
+):
+    """Let in between the erasure's lock and its look, it would stop holding the
+    creator and never be cancelled: a live memo for somebody who is gone."""
+    creator_account_id = creator_account_of(committed_application)
+    with SessionLocal() as session:
+        memo = memos.create_memo(
+            session,
+            session.get_one(Application, committed_application),
+            {
+                "deliverables": "Two reels, for a race test.",
+                "fee_amount_paise": 400_000,
+                "content_due_on": india_date(NOW) + timedelta(days=10),
+            },
+            NOW,
+        )
+        memo_id = memos.change_status(session, memo, "sent", NOW, actor="brand").id
+    make_due(creator_account_id)
+    real, refused = memo_departures.lock_for_creator, []
+
+    def then_ask_for_a_change(db, creator_id):
+        locked = real(db, creator_id)
+        with SessionLocal() as session:
+            session.execute(text("SET LOCAL lock_timeout = '300ms'"))
+            try:
+                memos.change_status(
+                    session,
+                    session.get_one(DealMemo, memo_id),
+                    "change_requested",
+                    NOW,
+                    actor="creator",
+                    message="Please make it one reel.",
+                )
+            except OperationalError as error:
+                refused.append(type(error.orig).__name__)
+        return locked
+
+    monkeypatch.setattr(memo_departures, "lock_for_creator", then_ask_for_a_change)
+    with SessionLocal() as session:
+        outcome = service.erase(session, creator_account_id, NOW)
+
+    assert refused == ["LockNotAvailable"]
+    assert outcome == "held"  # the memo still waits for the creator's answer
 
 
 @pytest.fixture

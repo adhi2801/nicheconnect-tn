@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.attention import AttentionItem
 from app.core.clock import india_date
+from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
@@ -45,12 +46,27 @@ def _creators_kind(payment: PaymentStatus) -> str:
     return "confirm_payment"
 
 
-def for_brand(db: Session, brand_id: uuid.UUID) -> list[AttentionItem]:
+def _leaves_on(
+    leaves_at: datetime | None, left_at: datetime | None, now: datetime
+) -> date | None:
+    """The day the creator's account went, or is to go. None for one still here past
+    its day: another deal holds it, and nobody can say until when."""
+    if left_at is not None:
+        return india_date(left_at)
+    if leaves_at is None or leaves_at <= now:
+        return None
+    return india_date(leaves_at)
+
+
+def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[AttentionItem]:
     """Every payment the brand has not yet said it sent, and every one it says
     it sent that the creator says has not arrived (D-249).
 
     Kept even while a dispute is open about it, and after one is closed: the
-    first is still owed, and only the creator can settle the second.
+    first is still owed, and only the creator can settle the second. The second
+    goes once the creator's account has: nobody is left to settle it (D-270). An
+    unpaid creator who is leaving is shown with the day they go, the last the
+    app can show where to pay them.
     """
     return [
         AttentionItem(
@@ -62,20 +78,35 @@ def for_brand(db: Session, brand_id: uuid.UUID) -> list[AttentionItem]:
             application_id=application_id,
             memo_id=payment.deal_memo_id,
             amount_paise=payment.amount_paise,
+            counterparty_leaves_on=(
+                _leaves_on(leaves_at, left_at, now)
+                if payment.marked_paid_at is None
+                else None
+            ),
         )
-        for payment, application_id, campaign_id, title, handle in db.execute(
+        for payment, application_id, campaign_id, title, handle, leaves_at, left_at in db.execute(
             select(
-                PaymentStatus, Application.id, Campaign.id, Campaign.title, Creator.handle
+                PaymentStatus,
+                Application.id,
+                Campaign.id,
+                Campaign.title,
+                Creator.handle,
+                Account.deletion_takes_effect_at,
+                Account.deleted_at,
             )
             .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)
             .join(Application, Application.id == DealMemo.application_id)
             .join(Campaign, Campaign.id == Application.campaign_id)
             .join(Creator, Creator.id == Application.creator_id)
+            .join(Account, Account.id == Creator.account_id)
             .where(
                 Campaign.brand_id == brand_id,
                 or_(
                     PaymentStatus.marked_paid_at.is_(None),
-                    PaymentStatus.not_received_at.is_not(None),
+                    and_(
+                        PaymentStatus.not_received_at.is_not(None),
+                        Account.deleted_at.is_(None),
+                    ),
                     _LESS_UNANSWERED,
                 ),
             )

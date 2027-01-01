@@ -142,6 +142,9 @@ class AttentionItem:
     proof_id: uuid.UUID | None = None
     draft_id: uuid.UUID | None = None
     amount_paise: int | None = None
+    # The day the other side's account is to be deleted, where it matters: an
+    # unpaid creator who is leaving (D-270).
+    counterparty_leaves_on: date | None = None
     # For an item that stands for several things at once.
     count: int | None = None
     # The brand's domain, for the domain items.

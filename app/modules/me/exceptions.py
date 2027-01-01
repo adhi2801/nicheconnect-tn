@@ -1,5 +1,6 @@
 """Domain errors for the `me` module (mapped to Problem Details by app/core/errors.py)."""
 
+from datetime import date
 from http import HTTPStatus
 
 from app.core.errors import DomainError
@@ -55,12 +56,18 @@ class DeletionHeldByDeals(DomainError):
     code = "deletion_held_by_deals"
     title = "Finish or cancel your deals before deleting your account"
 
-    def __init__(self, unfinished: int) -> None:
+    def __init__(self, unfinished: int, all_over_on: date | None = None) -> None:
+        by_itself = (
+            f" If nothing changes, the last of them lets go on {all_over_on:%d %B %Y}."
+            if all_over_on is not None
+            else ""
+        )
         super().__init__(
             f"{unfinished} of your deals are not finished. Each needs to be "
             "finished, declined or cancelled, with no payment dispute open and "
             "no approved work left unpaid; "
-            "GET /api/v1/me/deletion lists them."
+            "GET /api/v1/me/deletion lists them, with the day each lets go by "
+            f"itself, where it does.{by_itself}"
         )
 
 

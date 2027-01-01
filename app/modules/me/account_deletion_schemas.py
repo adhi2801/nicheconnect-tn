@@ -1,7 +1,7 @@
 """Response shapes for deleting your account (item 6, D-122)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -42,6 +42,20 @@ class KeptKindRead(BaseModel):
     )
 
 
+class DeletionHoldRead(BaseModel):
+    """One deal holding the deletion, and the day it lets go by itself."""
+
+    memo_id: uuid.UUID
+    ends_on: date | None = Field(
+        description=(
+            "The day this deal stops holding you though nobody does anything "
+            "more; a brand may ask from 30 days before it. Null: only finishing "
+            "the deal or saying you have paid does, or a dispute is open, which "
+            "ends within 30 days"
+        )
+    )
+
+
 class AccountDeletionRead(BaseModel):
     """Where deleting your account stands, and what would hold or survive it."""
 
@@ -67,11 +81,17 @@ class AccountDeletionRead(BaseModel):
             "Not one whose money you, its creator, say has not arrived, unless a "
             "dispute about it is open. Asking is refused while any is, and an "
             "erasure is held by one begun meanwhile. Once you have asked, a "
-            "dispute alone holds nothing"
+            "dispute alone holds nothing. A brand is let go 90 days after it "
+            "said it paid, or after the creator's account was deleted; a creator, "
+            "14 days after a payment not marked sent was due, and at once of a "
+            "memo that waits on the brand"
         )
     )
     unfinished_deal_ids: list[uuid.UUID] = Field(
         description=f"The memos of the first {MAX_UNFINISHED_SHOWN} of them, by id"
+    )
+    holds: list[DeletionHoldRead] = Field(
+        description="The same deals, each with the day it lets go by itself"
     )
     kept: list[KeptKindRead] = Field(
         description=(

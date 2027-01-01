@@ -1080,3 +1080,16 @@ A creator with 601 deals and over 500 proofs, far more than a real one, in a dat
 | `GET /deal-memos/{id}/proof` | 92.9 | 115.5 | 300 |
 
 The check takes about 57 ms at that size, and a proof sent runs it twice.
+
+## What holds an account's deletion (D-270, 1 January 2027)
+
+One brand and one creator with 40 unfinished deals between them, 100 reads each after 5 to warm up, through the test client against local Postgres 18, with other tests running on the same machine. Milliseconds.
+
+| Route | p50 | p95 | Budget |
+|---|---|---|---|
+| `GET /me/deletion` (brand) | 26.4 | 60.6 | 300 |
+| `GET /me/deletion` (creator) | 24.7 | 49.2 | 300 |
+| `GET /me/attention` (brand) | 50.1 | 73.8 | 300 |
+| `GET /me/attention` (creator) | 44.3 | 62.6 | 300 |
+
+The number of queries does not grow with the deals (`test_deletion_holds_api.py`).

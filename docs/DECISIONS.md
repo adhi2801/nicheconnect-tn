@@ -3648,3 +3648,23 @@ Newest entries at the bottom.
   5. Erode Harish's yes is owed before the report row of `docs/standards/trust-and-safety.md` says it.
 - Proven by: `tests/modules/admin/test_reports_api.py` and `test_admin_models.py`; four at once in `test_report_concurrency.py`; the undo in `tests/modules/test_refusing_downgrades.py`.
 - **Addendum, 1 January 2027:** Erode Harish's yes, relayed by Adhi ("yes from both"), to the standards saying what D-269 and the addenda of 1 January 2027 to D-086 and D-104 do: the report, direct offer and link lines of `docs/standards/trust-and-safety.md`, and the withheld item's line of `docs/standards/security.md`.
+
+## D-270: Every deal that blocks deleting an account lets go in time
+- Date: 2027-01-01
+- Approved by: Adhi, in session, "go as per recommend fine yes" to option A of item 160, part 1.
+- Context: a deal could keep somebody's account for good through no fault of theirs: a brand that had paid and whose creator never answered, or said it never came and then left; a creator a brand never paid; and a creator with a draft they could not even see. Apple and Google reject apps where an account cannot be deleted (D-122).
+- Options considered: A) an end date for each hold; B) A, and a keyed fingerprint of a departed brand's number, so that its debts find it again; C) as it was.
+- Chosen: A. B needs a lawyer first, and can be added later.
+- Reason: a hold is there so that nobody leaves before settling, not to keep an honest person because the other side is silent or gone. No source we found gives a number of days for this; **90 is our own figure**, and the lawyer is to confirm it.
+- Consequences / follow-ups:
+  1. **Amends D-122's choice 1A and D-249's point 11.**
+  2. **A brand is let go 90 days after it said it paid, or after the creator's account was erased, whichever is first.** While the creator is here, never sooner than 7 days after it last says it sent the rest (D-257), whatever the creator answers. Nothing starts the days again. It may ask 30 days ahead, so that the wait of D-122 runs beside them, and the erasure looks at the day again.
+  3. **A creator is let go 14 days after a payment was due if it was not marked sent by then,** by that date, so a late "sent" cannot hold them again; and at once of a draft, or a change the brand has not answered. Those memos are cancelled as the account goes, count against nobody, and nobody is told.
+  4. **An open dispute still refuses a request to leave** (D-263).
+  5. `GET /me/deletion` gives each deal's `ends_on`, null when only finishing the deal or saying you have paid does it, or while a dispute is open, which ends within 30 days. The refusal itself names the last of those days when every deal has one. The brand's to-do to pay a creator who is leaving carries `counterparty_leaves_on`. That is how the brand hears: a notice of its own would need a change to the database, so a brand that does not open the app is not told. Its to-do about money that never came goes once the creator has.
+  6. **Only for deleting an account.** Somebody taking a brand over is still shown every unfinished deal, whatever its age (D-251).
+  7. **What it allows:** a dishonest brand can say it paid, wait the 90 days and go, and the creator can then no longer chase it here, though they keep the sealed deal record.
+  8. **Still held:** a brand that never says it paid, while the creator stays. A suspended person cannot ask at all. Both are for the lawyer.
+  9. No table or column is added, and no payment record changes.
+  10. Erode Harish's yes is owed before the lines on deletion in `docs/standards/` say it.
+- Proven by: `tests/modules/me/test_deletion_holds_api.py`, and, in `test_account_deletion_concurrency.py`, both orders of a memo sent as its creator leaves and a change asked for in that moment. 27 rules broken on purpose, each caught.

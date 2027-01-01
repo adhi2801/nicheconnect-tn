@@ -101,6 +101,8 @@ class DealStage:
     # The agreed date of a payment not yet confirmed as arrived; None before
     # its record opens, and once it is confirmed.
     payment_due_on: date | None = field(default=None, compare=False)
+    # The payment record this was read from, for rules that need its dates.
+    payment: PaymentStatus | None = field(default=None, compare=False, repr=False)
 
 
 def _latest(proofs: list[DeliverableProof]) -> DeliverableProof | None:
@@ -140,6 +142,7 @@ def stage_of(
             due_on,
             not_received=denied,
             payment_due_on=pay_by,
+            payment=payment,
         )
 
     if memo.status == "draft":

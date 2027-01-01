@@ -51,7 +51,7 @@ def for_account(
         found = [
             *campaigns.for_brand(db, brand.id),
             *deal_memos.for_brand(db, brand.id, now),
-            *payments.for_brand(db, brand.id),
+            *payments.for_brand(db, brand.id, now),
             *disputes.for_brand(db, brand.id, today),
             *domains.for_brand(db, brand.id, now),
             *logins.phone_change_for_account(db, account.id, now),
