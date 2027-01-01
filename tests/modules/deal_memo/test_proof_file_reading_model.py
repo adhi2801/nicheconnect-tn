@@ -186,6 +186,9 @@ def test_both_sides_of_the_deal_get_the_readings_in_their_export(db, cleaned_fil
     db.add(row)
     db.flush()
     memo = db.get(DealMemo, cleaned_file.deal_memo_id)
+    # Files only ever belong to a memo that was sent.
+    memo.sent_at = FIXED_NOW
+    db.flush()
     application = db.get(Application, memo.application_id)
     creator = db.get(Creator, application.creator_id)
     brand = db.get(Brand, db.get(Campaign, application.campaign_id).brand_id)

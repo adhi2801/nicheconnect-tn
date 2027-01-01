@@ -301,6 +301,8 @@ def test_both_sides_of_the_deal_get_the_files_in_their_export(db, memo, uploader
     from app.modules.campaigns.models import Application, Campaign
     from app.modules.deal_memo import service as deal_memos
 
+    # Files only ever belong to a memo that was sent.
+    memo.sent_at = FIXED_NOW
     row = a_file(memo, uploader)
     db.add(row)
     db.flush()
