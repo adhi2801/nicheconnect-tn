@@ -23,7 +23,7 @@ export type Row = {
   due: { key: MessageKey; vars: Record<string, string | number>; tone: "late" | "soon" | "normal" } | null;
 };
 
-const MONEY: Kind[] = ["pay_creator", "payment_not_received", "payment_received_less", "payment_less_answered", "confirm_payment", "payment_overdue"];
+const MONEY: Kind[] = ["pay_creator", "payment_not_received", "payment_received_less", "payment_less_answered", "payment_sent_again", "confirm_payment", "payment_overdue"];
 const SECURITY: Kind[] = ["new_sign_in"];
 const ACCOUNT: Kind[] = ["upi_change_pending", "phone_change_pending", "deletion_pending", "fix_domain_record", "domain_lapsed", "domain_claim_expired"];
 const TAKES_EFFECT: Kind[] = ["upi_change_pending", "phone_change_pending", "deletion_pending"];
@@ -34,7 +34,7 @@ function dueFor(item: AttentionItem): Row["due"] {
   const { days_left: days, due_on: dueOn, kind } = item;
   if (days === null || days === undefined || !dueOn) return null;
   // The brand says it paid, so its due date passing is not "late": the two sides disagree (D-249, D-257).
-  if (kind === "payment_not_received" || kind === "payment_received_less" || kind === "payment_less_answered") return null;
+  if (kind === "payment_not_received" || kind === "payment_received_less" || kind === "payment_less_answered" || kind === "payment_sent_again") return null;
   // Work and drafts under review approve themselves at their deadline (D-025, D-140).
   const group = kind === "review_proof" || kind === "review_draft" ? "approves" : TAKES_EFFECT.includes(kind) ? "effective" : "due";
   if (days < 0) return { key: (-days === 1 ? "attention.due.late.one" : "attention.due.late.other") as MessageKey, vars: { days: -days }, tone: "late" };
@@ -49,7 +49,7 @@ export function hrefFor(item: AttentionItem): string {
   const memo = item.memo_id;
   switch (item.kind) {
     case "respond_to_dispute": return memo ? `/app/deals/${memo}/dispute` : "/app/deals";
-    case "answer_memo": case "deliver_work": case "resubmit_work": case "payment_less_answered": case "confirm_payment": case "payment_overdue":
+    case "answer_memo": case "deliver_work": case "resubmit_work": case "payment_less_answered": case "payment_sent_again": case "confirm_payment": case "payment_overdue":
     case "revise_memo": case "review_proof": case "pay_creator": case "payment_not_received": case "payment_received_less":
     case "review_draft": case "show_draft": case "revise_draft":
       return memo ? `/app/deals/${memo}` : "/app/deals";

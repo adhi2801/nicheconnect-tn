@@ -60,6 +60,7 @@ def correct(
     made = len(for_payments(db, [payment]).get(payment.id, []))
     if made >= MAX_CORRECTIONS:
         raise NoCorrectionsLeft()
+    same_reference.refuse_if_sent_again(db, payment, *after)
     same_reference.ask_if_used(
         db,
         payment,

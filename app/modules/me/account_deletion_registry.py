@@ -148,7 +148,9 @@ KEPT: tuple[KeptKind, ...] = (
     ),
     KeptKind(
         kind="payment_record",
-        tables=frozenset({"payment_status", "payment_reference_correction"}),
+        tables=frozenset(
+            {"payment_status", "payment_reference_correction", "payment_sent_again"}
+        ),
         setting="retention_payment_record_days",
         what=(
             "Whether and when each deal was paid, and how much: the record "

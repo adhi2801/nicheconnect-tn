@@ -37,7 +37,7 @@ from app.modules.disputes.event_models import DisputeEvent
 from app.modules.disputes.exceptions import DisputeAlreadyClosed, DisputeAlreadyOpen
 from app.modules.disputes.models import Dispute
 from app.modules.notifications.models import Notification
-from app.modules.payment_status import corrections, received_less
+from app.modules.payment_status import corrections, received_less, sent_again
 from app.modules.payment_status import service as payments
 from app.modules.payment_status.exceptions import (
     NoCorrectionsLeft,
@@ -1172,3 +1172,90 @@ def test_an_undo_racing_an_answer_never_deadlocks_and_tells_once(
             Notification.account_id == admin_id
         )
         assert s.scalars(told).all() == ["payment_claims_disputed"]
+
+
+# --- answering "it never came" (item 160) -----------------------------------------
+
+
+@pytest.fixture
+def denied(payment):
+    with SessionLocal() as session:
+        row = session.get(PaymentStatus, payment)
+        payments.mark_paid(session, row, method="upi", reference=RRN, now=NOW)
+        payments.say_not_received(session, row, now=NOW)
+    return payment
+
+
+def test_two_people_answering_at_once_record_one_answer(denied, slow_writes):
+    """The owner and their finance member, each with a payment of their own."""
+
+    def answer(s: Session) -> Any:
+        row = s.get_one(PaymentStatus, denied)
+        memo = s.get_one(DealMemo, row.deal_memo_id)
+        return sent_again.bank_says_arrived(s, memo, row, now=NOW)
+
+    won, refused, unexpected = split(run_at_once(answer, AT_ONCE), NothingToAnswer)
+
+    assert unexpected == []
+    assert (won, refused) == (1, AT_ONCE - 1)
+
+
+@pytest.mark.parametrize("first", ["confirm", "answer"])
+def test_an_answer_beside_a_confirmation_never_unsettles_it(denied, slow_writes, first):
+    def confirm(s: Session) -> Any:
+        return payments.confirm_received(s, s.get_one(PaymentStatus, denied), now=NOW)
+
+    def answer(s: Session) -> Any:
+        row = s.get_one(PaymentStatus, denied)
+        return sent_again.sent_again(
+            s,
+            s.get_one(DealMemo, row.deal_memo_id),
+            row,
+            method="upi",
+            reference="512345678902",
+            earlier_payment="came_back",
+            reference_checked=True,
+            details_checked=True,
+            now=NOW,
+        )
+
+    ahead, behind = (0.0, 0.1) if first == "confirm" else (0.1, 0.0)
+    confirmed, answered = run_staggered((ahead, confirm), (behind, answer))
+
+    assert not isinstance(confirmed, Exception)
+    assert isinstance(answered, NothingToAnswer) is (first == "confirm")
+    with SessionLocal() as session:
+        row = session.get_one(PaymentStatus, denied)
+        assert row.confirmed_at is not None
+        assert row.not_received_at is None
+
+
+def test_saying_twice_on_two_phones_is_sealed_once(denied, slow_writes):
+    with SessionLocal() as session:
+        row = session.get_one(PaymentStatus, denied)
+        memo = session.get_one(DealMemo, row.deal_memo_id)
+        sent_again.sent_again(
+            session,
+            memo,
+            row,
+            method="upi",
+            reference="512345678902",
+            earlier_payment="unsettled",
+            reference_checked=True,
+            details_checked=True,
+            now=NOW,
+        )
+        payments.confirm_received(session, row, now=NOW)
+        memo_id = memo.id
+
+    def twice(s: Session) -> Any:
+        row = s.get_one(PaymentStatus, denied)
+        memo = s.get_one(DealMemo, row.deal_memo_id)
+        return sent_again.say_received_twice(s, memo, row, now=NOW)
+
+    results = run_at_once(twice, AT_ONCE)
+
+    assert not [r for r in results if isinstance(r, Exception)]
+    with SessionLocal() as session:
+        kinds = [e.kind for e in deal_record.entries_for(session, memo_id)]
+    assert kinds.count("payment_received_twice") == 1

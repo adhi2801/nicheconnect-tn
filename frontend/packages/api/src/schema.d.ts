@@ -2154,7 +2154,7 @@ export interface paths {
         get: operations["read_my_upi_api_v1_creators_me_upi_get"];
         /**
          * Give or change my UPI ID
-         * @description Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; until then they see your previous one, or none. You are told, and can cancel it. **Any ID but the one in effect, your first included, needs a login at least 7 days old, a passkey, or the login you joined with** (403 `login_too_recent`, with `Retry-After`): someone who took over your number has none of them for the first week. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open. A UPI ID with a phone number in it is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.
+         * @description Stores your UPI ID, with your consent to the notice you were shown. `consent` must be true, and `notice_version` the version you read; consent is given again with every change. **Needs a code**: ask for one at `POST /api/v1/me/step-up` with this exact UPI ID, then send it in the `Step-Up-Code` header. **A new ID waits 24 hours** before brands see it, and is returned under `waiting`; until then they see your previous one, or none. You are told, and can cancel it. **Any ID but the one in effect, your first included, needs a login at least 7 days old, a passkey, or the login you joined with** (403 `login_too_recent`, with `Retry-After`): someone who took over your number has none of them for the first week. Setting the ID already in effect only renews your consent. Brands see the ID only while a payment to you on their deal is open, or after you say one never came. A UPI ID with a phone number in it is refused, because brands would see the number. Money still goes from the brand's bank straight to yours.
          */
         put: operations["set_my_upi_api_v1_creators_me_upi_put"];
         post?: never;
@@ -2646,6 +2646,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deal-memos/{memo_id}/payment/bank-says-arrived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say the bank shows the payment arrived
+         * @description The brand's other answer to a payment the creator says never came: its bank or UPI app shows the payment completed. The creator is told to ask their own bank with the reference and date. It settles nothing. Not for cash.
+         */
+        post: operations["say_bank_says_arrived_api_v1_deal_memos__memo_id__payment_bank_says_arrived_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deal-memos/{memo_id}/payment/confirm": {
         parameters: {
             query?: never;
@@ -2785,7 +2805,7 @@ export interface paths {
         put?: never;
         /**
          * Say the payment has not arrived
-         * @description The creator says the money the brand marked as sent has not reached them. `state` becomes `not_received` and stays so until the creator confirms the payment or takes this back; nothing the brand does ends it. It needs no dispute. It is what the creator says, not a finding about the brand. Saying it twice changes nothing.
+         * @description The creator says the money the brand marked as sent has not reached them. `state` becomes `not_received` and stays so until the creator confirms the payment or takes this back; nothing the brand does ends it. It needs no dispute. It is what the creator says, not a finding about the brand. Saying it twice changes nothing, but after the brand has answered it is said anew, and the brand is asked again.
          */
         post: operations["say_not_received_api_v1_deal_memos__memo_id__payment_not_received_post"];
         /**
@@ -2807,7 +2827,7 @@ export interface paths {
         };
         /**
          * How to pay the creator by UPI
-         * @description For the brand on this deal, while its payment is open: the creator's UPI ID and the amount, to copy, and the text of a QR code that fills both in when scanned inside the brand's own UPI app. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `qr_text` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Then mark the payment sent with the UPI reference, as usual.
+         * @description For the brand on this deal, while its payment is open, or after the creator says it never came and until the brand says it paid again: the creator's UPI ID and the amount, to copy, and the text of a QR code that fills both in when scanned inside the brand's own UPI app. Before entering the PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never receives the money. `qr_text` is null when the creator has added no UPI ID or the amount is above UPI's limit between people, and `unavailable_reason` says which. Paying again, a UPI ID set since the first payment is held back (`check_where_to_pay`) until you check with the creator and ask with `details_checked`. Then mark the payment sent with the UPI reference, as usual; paying again, `sent-again` instead.
          */
         get: operations["read_pay_details_api_v1_deal_memos__memo_id__payment_pay_details_get"];
         put?: never;
@@ -2856,6 +2876,50 @@ export interface paths {
          * @description The brand says it has sent the rest, with its method and reference, or that it paid in full. Once for each time the creator says it. It never removes what the creator said.
          */
         post: operations["answer_received_less_api_v1_deal_memos__memo_id__payment_received_less_answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deal-memos/{memo_id}/payment/received-twice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say both payments came
+         * @description After confirming, a creator whose brand sent the money again can say both payments arrived. Check the bank app, never a screenshot or a message. The brand is told and the two settle it directly. Safe to repeat.
+         */
+        post: operations["say_received_twice_api_v1_deal_memos__memo_id__payment_received_twice_post"];
+        /**
+         * Take back that both payments came
+         * @description The payment stays confirmed. Safe to repeat.
+         */
+        delete: operations["take_back_received_twice_api_v1_deal_memos__memo_id__payment_received_twice_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deal-memos/{memo_id}/payment/sent-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say the money was sent again
+         * @description After the creator says a payment never came, the brand pays again and records the second payment's own method and reference. Before paying, check in the bank or UPI app that the first one failed or came back. The creator is told, and looks again. It settles nothing and changes nothing in the brand's record: only the creator's confirmation does. Once for each time the creator says it, three times at most, `bank-says-arrived` included. NicheConnect TN never receives the money.
+         */
+        post: operations["say_sent_again_api_v1_deal_memos__memo_id__payment_sent_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5534,7 +5598,7 @@ export interface components {
             counterparty: string | null;
             /**
              * Counterparty Leaves On
-             * @description For pay_creator: the day the creator's account goes, or went, if they asked for it to be deleted. After it the app cannot show where to pay. Null also while another deal keeps an account past its day
+             * @description For pay_creator and payment_not_received: the day the creator's account goes, or went, if they asked for it to be deleted. After it the app cannot show where to pay. Null also while another deal keeps an account past its day
              */
             counterparty_leaves_on?: string | null;
             /** Currency */
@@ -5573,7 +5637,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "respond_to_dispute" | "pay_creator" | "payment_not_received" | "payment_received_less" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "payment_less_answered" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
+            kind: "respond_to_dispute" | "pay_creator" | "payment_not_received" | "payment_received_less" | "review_proof" | "review_draft" | "revise_memo" | "draft_memo" | "review_applications" | "fix_domain_record" | "domain_lapsed" | "domain_claim_expired" | "payment_less_answered" | "payment_sent_again" | "confirm_payment" | "payment_overdue" | "resubmit_work" | "deliver_work" | "show_draft" | "revise_draft" | "answer_memo" | "answer_invitation" | "upi_change_pending" | "phone_change_pending" | "deletion_pending" | "new_sign_in";
             /** Memo Id */
             memo_id: string | null;
             /** Proof Id */
@@ -9908,7 +9972,7 @@ export interface components {
             usage_rights_days: number | null;
             /**
              * Waiting On
-             * @description The side whose move it is; null once the deal has ended
+             * @description The side whose move it is; null once the deal has ended, or when a payment is said never to have come and its brand has answered three times
              */
             waiting_on: ("brand" | "creator") | null;
             /**
@@ -10161,7 +10225,7 @@ export interface components {
              * Muted Types
              * @description Kept in the app only, never sent. Urgent types are refused.
              */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "payment_sent_again" | "payment_received_twice" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Quiet From
              * @description A time of day in Tamil Nadu, to the minute (`22:00`). Both ends or neither; a window may cross midnight.
@@ -10185,7 +10249,7 @@ export interface components {
          */
         NotificationPreferencesRead: {
             /** Always Sent */
-            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
+            always_sent: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "payment_sent_again" | "payment_received_twice" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Digest
              * @enum {string}
@@ -10199,7 +10263,7 @@ export interface components {
              */
             is_default: boolean;
             /** Muted Types */
-            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
+            muted_types: ("application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "payment_sent_again" | "payment_received_twice" | "dispute_opened" | "dispute_entry_added" | "dispute_closed")[];
             /**
              * Quiet From
              * @description HH:MM, Tamil Nadu time
@@ -10244,7 +10308,7 @@ export interface components {
              * Notification Type
              * @enum {string}
              */
-            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "dispute_opened" | "dispute_entry_added" | "dispute_closed";
+            notification_type: "application_received" | "application_withdrawn" | "application_shortlisted" | "application_accepted" | "application_rejected" | "memo_sent" | "memo_accepted" | "memo_declined" | "memo_change_requested" | "memo_cancelled" | "proof_submitted" | "proof_approved" | "proof_auto_approved" | "proof_revision_requested" | "payment_marked_paid" | "payment_confirmed" | "payment_not_received" | "invitation_received" | "invitation_accepted" | "invitation_declined" | "invitation_withdrawn" | "report_resolved" | "report_received" | "report_due_soon" | "report_overdue" | "content_withheld" | "content_restored" | "admin_signed_in" | "admin_second_factor_refused" | "admin_second_factor_changed" | "upi_change_pending" | "upi_change_cancelled" | "data_exported" | "logged_out_everywhere" | "phone_change_requested" | "phone_change_cancelled" | "phone_changed" | "phone_change_failed" | "data_export_ready" | "data_export_failed" | "passkey_added" | "passkey_removed" | "passkey_reset_requested" | "passkey_reset_cancelled" | "passkey_only_changed" | "session_ended" | "deletion_requested" | "deletion_cancelled" | "deletion_held_by_deals" | "offer_received" | "offer_accepted" | "offer_declined" | "offer_withdrawn" | "note_added" | "campaign_alert" | "product_shipped" | "product_received" | "connection_expired" | "feedback_received" | "agent_token_created" | "draft_submitted" | "draft_approved" | "draft_auto_approved" | "draft_changes_requested" | "team_invite_received" | "team_joined" | "team_role_changed" | "team_removed" | "brand_changed_hands" | "brand_offer_received" | "brand_offer_declined" | "alert_test" | "payment_received_less" | "payment_confirmation_withdrawn" | "payment_less_answered" | "payment_claims_disputed" | "team_sign_in_unusual" | "sign_in_limited" | "sign_in_limits_ending" | "sign_in_proved" | "recovery_codes_made" | "recovery_code_used" | "payment_reference_corrected" | "payment_sent_again" | "payment_received_twice" | "dispute_opened" | "dispute_entry_added" | "dispute_closed";
             /** Read At */
             read_at: string | null;
         };
@@ -10867,12 +10931,17 @@ export interface components {
              */
             payee_name: string;
             /**
+             * Paying Again
+             * @description True when the brand marked this sent and the creator says it never came. First check in the bank app that the earlier payment failed or came back: one still pending can arrive, and both would be paid
+             */
+            paying_again: boolean;
+            /**
              * Qr Text
              * @description The text of a QR code to scan from the screen. Not a link to open, nor a picture to save or share: UPI apps cap a shared one at Rs 2,000
              */
             qr_text: string | null;
             /** Unavailable Reason */
-            unavailable_reason: ("no_upi_id" | "above_upi_limit") | null;
+            unavailable_reason: ("no_upi_id" | "above_upi_limit" | "check_where_to_pay") | null;
             /** Upi Id */
             upi_id: string | null;
             /**
@@ -10880,6 +10949,11 @@ export interface components {
              * @description True when the UPI ID was set in the last 24 hours. Worth confirming with the creator before paying: a changed ID is how payment fraud usually starts.
              */
             upi_id_changed_recently: boolean;
+            /**
+             * Upi Id Changed Since First Sent
+             * @description True when paying again and the UPI ID is newer than the first payment, or there is none. Check with the creator on a contact the brand already had, never one given in a note. The ID is held back until you ask again with `details_checked`; `sent-again` asks too
+             */
+            upi_id_changed_since_first_sent: boolean;
             /**
              * Upi Id Set At
              * @description When the creator last set their UPI ID
@@ -10979,6 +11053,11 @@ export interface components {
             /** Method */
             method: ("upi" | "bank_transfer" | "cash") | null;
             /**
+             * Never Came Answered
+             * @description Whether the last of them answers what the creator says now
+             */
+            never_came_answered: boolean;
+            /**
              * Not Received At
              * @description When the creator said it has not arrived; null once they confirm
              */
@@ -10990,6 +11069,11 @@ export interface components {
              * @description All the creator says has arrived, when less than agreed
              */
             received_less_paise: number | null;
+            /**
+             * Received Twice At
+             * @description When the creator said both payments came. The two settle it directly; never ask a creator to return money because the brand says so
+             */
+            received_twice_at: string | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
@@ -11000,6 +11084,11 @@ export interface components {
             rest_reference: string | null;
             /** @description Set until the creator confirms, when the brand gave this UPI reference for something else too. A reason to look in the bank app, never a finding */
             same_reference: components["schemas"]["SameReferenceRead"] | null;
+            /**
+             * Sent Again
+             * @description The brand's answers to 'it never came', oldest first, three at most. None of them settles the payment: only the creator's confirmation does
+             */
+            sent_again: components["schemas"]["SentAgainRead"][];
             /**
              * State
              * @enum {string}
@@ -11075,6 +11164,11 @@ export interface components {
             /** Method */
             method: ("upi" | "bank_transfer" | "cash") | null;
             /**
+             * Never Came Answered
+             * @description Whether the last of them answers what the creator says now
+             */
+            never_came_answered: boolean;
+            /**
              * Not Received At
              * @description When the creator said it has not arrived; null once they confirm
              */
@@ -11086,6 +11180,11 @@ export interface components {
              * @description All the creator says has arrived, when less than agreed
              */
             received_less_paise: number | null;
+            /**
+             * Received Twice At
+             * @description When the creator said both payments came. The two settle it directly; never ask a creator to return money because the brand says so
+             */
+            received_twice_at: string | null;
             /** Reference */
             reference: string | null;
             /** Reference Auto Matchable */
@@ -11096,6 +11195,11 @@ export interface components {
             rest_reference: string | null;
             /** @description Set until the creator confirms, when the brand gave this UPI reference for something else too. A reason to look in the bank app, never a finding */
             same_reference: components["schemas"]["SameReferenceRead"] | null;
+            /**
+             * Sent Again
+             * @description The brand's answers to 'it never came', oldest first, three at most. None of them settles the payment: only the creator's confirmation does
+             */
+            sent_again: components["schemas"]["SentAgainRead"][];
             /**
              * State
              * @enum {string}
@@ -12277,7 +12381,10 @@ export interface components {
              * @enum {string}
              */
             stage: "draft" | "memo_sent" | "agreed" | "draft_review" | "in_progress" | "payment" | "finished" | "declined" | "cancelled";
-            /** Waiting On */
+            /**
+             * Waiting On
+             * @description The side whose move it is; null once the deal has ended, or when a payment is said never to have come and its brand has answered three times
+             */
             waiting_on: ("brand" | "creator") | null;
             /**
              * Work Due On
@@ -12743,6 +12850,71 @@ export interface components {
              * @example otpauth://totp/NicheConnect%20TN:admin-1f0c2a9b?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=NicheConnect%20TN
              */
             setup_link: string;
+        };
+        /**
+         * SentAgainRead
+         * @description What the brand answered when the creator said the payment never came.
+         *
+         *     `sent_again`: show the amount, date and reference for the creator to ask
+         *     their bank about; with `unsettled`, say both payments may arrive.
+         *     `bank_says_arrived`: about the payment already recorded. Always what the
+         *     brand says, never a finding.
+         */
+        SentAgainRead: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "sent_again" | "bank_says_arrived";
+            /**
+             * Answered At
+             * Format: date-time
+             */
+            answered_at: string;
+            /** Earlier Payment */
+            earlier_payment: ("came_back" | "unsettled") | null;
+            /** Method */
+            method: ("upi" | "bank_transfer" | "cash") | null;
+            /** Number */
+            number: number;
+            /** Reference */
+            reference: string | null;
+        };
+        /**
+         * SentAgainRequest
+         * @description A second payment, after the creator says the first never came.
+         */
+        SentAgainRequest: {
+            /**
+             * Details Checked
+             * @description True once the brand has checked a changed UPI ID with the creator, on a contact it already had (`check_where_to_pay`). Ask the person; never send it unasked
+             * @default false
+             */
+            details_checked: boolean;
+            /**
+             * Earlier Payment
+             * @description What the brand's own bank or UPI app says of the payment before: `came_back` (failed or refunded), or `unsettled` (pending or not clear). An unsettled one can still arrive, so the creator looks for both
+             * @enum {string}
+             */
+            earlier_payment: "came_back" | "unsettled";
+            /**
+             * Method
+             * @description How the money was sent
+             * @enum {string}
+             */
+            method: "upi" | "bank_transfer" | "cash";
+            /**
+             * Reference
+             * @description The UPI reference number, the bank UTR, or a note saying how cash was handed over. A UPI reference is 12 digits, a NEFT UTR 16 characters, an RTGS UTR 22.
+             * @example 412345678901
+             */
+            reference: string;
+            /**
+             * Reference Checked
+             * @description True once the brand has checked a UPI reference it was asked about (`reference_already_used`). Ask the person; never send it unasked
+             * @default false
+             */
+            reference_checked: boolean;
         };
         /**
          * SessionRead
@@ -28374,6 +28546,113 @@ export interface operations {
             };
         };
     };
+    say_bank_says_arrived_api_v1_deal_memos__memo_id__payment_bank_says_arrived_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
+                "Brand-Id"?: string | null;
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The creator does not say it never came, or it is answered already (`nothing_to_answer`), answered three times (`no_answers_left`), or paid in cash (`bank_cannot_say`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     confirm_received_api_v1_deal_memos__memo_id__payment_confirm_post: {
         parameters: {
             query?: never;
@@ -29464,7 +29743,10 @@ export interface operations {
     };
     read_pay_details_api_v1_deal_memos__memo_id__payment_pay_details_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description True once you have checked where to pay with the creator, on a contact you already had */
+                details_checked?: boolean;
+            };
             header?: {
                 /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
                 "Brand-Id"?: string | null;
@@ -29525,7 +29807,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description This payment is already marked as sent */
+            /** @description This payment is already marked as sent, and the creator is not waiting for it to be sent again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29864,6 +30146,331 @@ export interface operations {
                 };
             };
             /** @description The answer, method or reference is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    say_received_twice_api_v1_deal_memos__memo_id__payment_received_twice_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not confirmed yet (`payment_not_confirmed`), or the brand never said it sent the money again (`not_sent_again`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Can't guarantee this request runs only once right now. Safe to retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    take_back_received_twice_api_v1_deal_memos__memo_id__payment_received_twice_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The same key was sent with another request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request is not valid; `errors` names each field and why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests; see the Retry-After header */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    say_sent_again_api_v1_deal_memos__memo_id__payment_sent_again_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
+                "Brand-Id"?: string | null;
+                /** @description Send the same key when retrying this request and you get the original response back instead of doing the work twice, with `Idempotency-Replayed: true` on the reply. Retrying while the first attempt is still running gives 409; reusing a key with a different body gives 422. Use a new random value (a UUID is ideal) for each distinct request. Keys are remembered for 24 hours. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The memo's id */
+                memo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SentAgainRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRead"];
+                };
+            };
+            /** @description The request itself could not be read, for example a body that is not valid UTF-8. Nothing was done */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No access token, or it is invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description This account type cannot use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description No such memo, or it is not yours, or it has no payment record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The request took too long to arrive: nothing was done, and the connection is closed. Send the same request again on a new one (code `body_too_slow`). A client still sending when the time runs out may see the connection dropped instead of this answer */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The creator does not say it never came, or it is answered already (`nothing_to_answer`), answered three times (`no_answers_left`), a reference already given for this deal (`same_as_an_earlier_payment`), a UPI reference given for another creator (`reference_already_used`), or a second UPI payment with no UPI ID here from before the first (`check_where_to_pay`). Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The method, reference or `earlier_payment` is not usable. Or: The request is not valid, including an Idempotency-Key that is not usable or was already used with a different body */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -156,6 +156,12 @@ class PaymentStatus(Base):
             " OR rest_reference IS NOT NULL)",
             name="rest_needs_method_and_reference",
         ),
+        # Only money the creator confirmed can have come twice (item 160).
+        CheckConstraint(
+            "received_twice_at IS NULL"
+            " OR (confirmed_at IS NOT NULL AND received_twice_at >= confirmed_at)",
+            name="received_twice_confirmed",
+        ),
         CheckConstraint(
             "reference IS NULL OR char_length(btrim(reference)) > 0",
             name="reference_not_blank",
@@ -242,6 +248,12 @@ class PaymentStatus(Base):
     rest_method: Mapped[str | None] = mapped_column(String(16), nullable=True)
     rest_reference: Mapped[str | None] = mapped_column(
         String(REFERENCE_MAX_LENGTH), nullable=True
+    )
+
+    # When the creator said both payments came, after the brand sent the money
+    # again (item 160). Only the creator may set or clear it.
+    received_twice_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     @property

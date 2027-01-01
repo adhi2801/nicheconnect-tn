@@ -35,6 +35,7 @@ from app.modules.payment_status.schemas import (
     to_list_item,
     to_totals_read,
 )
+from app.modules.payment_status.sent_again_reads import for_payments
 
 READ_LIMIT = "60 per minute"
 
@@ -104,7 +105,10 @@ def list_my_payments(
     today = india_date(now)
     disputed = disputes.open_on(db, {row.payment.id for row in result.rows}, today)
     payments = [row.payment for row in result.rows]
-    shared = same_reference.on_payments(db, payments, limited_since=limited_since)
+    answers = for_payments(db, payments)
+    shared = same_reference.on_payments(
+        db, payments, answers=answers, limited_since=limited_since
+    )
     corrected = corrections.for_payments(db, payments)
     return Page[PaymentListItem](
         items=[
@@ -115,6 +119,7 @@ def list_my_payments(
                 creator_disputes=row.payment.id in disputed.by_creator,
                 same_reference=shared.get(row.payment.id),
                 corrections=corrected.get(row.payment.id, []),
+                sent_again=answers.get(row.payment.id, []),
             )
             for row in result.rows
         ],

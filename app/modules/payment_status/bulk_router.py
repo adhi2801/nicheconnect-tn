@@ -98,6 +98,7 @@ def mark_paid_in_bulk(
     shared = same_reference.on_payments(
         db,
         [o.payment for o in outcomes if o.payment is not None],
+        answers={},  # only just marked
         limited_since=None,  # a limited sign-in cannot mark a payment sent
     )
 
@@ -131,6 +132,7 @@ def _result(
                 creator_disputes=outcome.payment.id in disputed.by_creator,
                 same_reference=shared.get(outcome.payment.id),
                 corrections=[],  # only just marked sent
+                sent_again=[],
             ),
             problem=None,
         )

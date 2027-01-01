@@ -14,8 +14,8 @@ docs/decided/PROPOSAL_UPI_PAY_LINK.md:
 - Someone else's UPI ID put on a creator: only the signed-in creator sets
   their own, under `/me`.
 - A creator's UPI ID seen by the wrong people: only the brand on that deal,
-  only while its payment is open (not yet marked paid), and never a phone
-  number, which both the API and the database refuse.
+  only while its payment is open (not yet marked paid, or the creator says it
+  never came and the brand can still pay again), and never a phone number, which both the API and the database refuse.
 - A taken-over account swapping in the attacker's UPI ID before payment:
   - a stolen session cannot set one at all: every set needs a code sent to
     the phone, for that exact ID (item 82, D-107, `auth.step_up_service`);
@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, not_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -61,6 +61,10 @@ from app.modules.payment_status.exceptions import (
     UpiNotOpenYet,
 )
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.sent_again_reads import (
+    no_answers_left_sql,
+    sent_again_sql,
+)
 from app.modules.payment_status.upi_change_models import (
     UPI_CHANGE_HOLD,
     CreatorUpiChange,
@@ -112,6 +116,8 @@ class PayDetails:
     unavailable_reason: str | None
     upi_id_set_at: datetime | None
     upi_id_changed_recently: bool
+    paying_again: bool
+    upi_id_changed_since_first_sent: bool
 
 
 def _rows(
@@ -185,9 +191,10 @@ def set_for_creator(
     current, change = _fold(db, creator.id, *_rows(db, creator.id), now)
 
     if current is not None and current.upi_id == upi_id:
+        # `updated_at` stays: brands are told from it when the ID last changed, and
+        # the same ID said again is no change to warn them of.
         current.consented_at = now
         current.notice_version = notice_version
-        current.updated_at = now
         if change is not None:
             db.delete(change)
     else:
@@ -364,15 +371,23 @@ def qr_text(upi_id: str, payee_name: str, amount_paise: int, note: str) -> str:
 
 
 def pay_details(
-    db: Session, memo: DealMemo, payment: PaymentStatus, now: datetime
+    db: Session,
+    memo: DealMemo,
+    payment: PaymentStatus,
+    now: datetime,
+    *,
+    details_checked: bool = False,
 ) -> PayDetails:
     """What the brand on this deal needs to pay its creator by UPI.
 
     Only while the payment is open: once the brand has marked it sent, the
-    creator's UPI ID has done its job and is not shown again. Raises
+    creator's UPI ID has done its job and is not shown, unless the creator says
+    it never came and the brand can still pay again (item 160). An ID set since
+    the first payment is then held back until the brand says it has checked it with
+    the creator: asked afterwards, the money would be gone. Raises
     PaymentAlreadyMarkedPaid.
     """
-    if payment.marked_paid_at is not None:
+    if payment.marked_paid_at is not None and not _may_send_again(db, payment):
         raise PaymentAlreadyMarkedPaid(
             "This payment is already marked as sent, so its pay details are closed."
         )
@@ -384,15 +399,21 @@ def pay_details(
     ).one()
     upi = get_for_creator(db, creator, now).in_effect
 
+    sent = payment.marked_paid_at
+    changed = sent is not None and (upi is None or upi.set_at > sent)
     reason: str | None = None
     if upi is None:
         reason = "no_upi_id"
+    elif changed and not details_checked:
+        reason = "check_where_to_pay"
     elif payment.amount_paise > UPI_PERSON_TO_PERSON_LIMIT_PAISE:
         reason = "above_upi_limit"
 
     return PayDetails(
         payee_name=creator.display_name,
-        upi_id=upi.upi_id if upi is not None else None,
+        upi_id=(
+            upi.upi_id if upi is not None and reason != "check_where_to_pay" else None
+        ),
         amount_paise=payment.amount_paise,
         qr_text=(
             qr_text(upi.upi_id, creator.display_name, payment.amount_paise, title)
@@ -402,7 +423,38 @@ def pay_details(
         unavailable_reason=reason,
         upi_id_set_at=upi.set_at if upi is not None else None,
         upi_id_changed_recently=upi is not None and now - upi.set_at < RECENT_CHANGE,
+        paying_again=sent is not None,
+        upi_id_changed_since_first_sent=changed,
     )
+
+
+def _may_send_again(db: Session, payment: PaymentStatus) -> bool:
+    return bool(
+        db.scalar(
+            select(PaymentStatus.id).where(
+                PaymentStatus.id == payment.id,
+                PaymentStatus.not_received_at.is_not(None),
+                not_(sent_again_sql()),
+                not_(no_answers_left_sql()),
+            )
+        )
+    )
+
+
+def changed_since_marked(
+    db: Session, memo: DealMemo, payment: PaymentStatus, now: datetime
+) -> bool:
+    """Whether the UPI ID brands see now was set after this payment was first
+    marked sent, or is not there: a changed one is how payment fraud usually
+    starts, so a brand about to pay again is asked to check it (item 160)."""
+    creator = db.scalars(
+        select(Creator)
+        .join(Application, Application.creator_id == Creator.id)
+        .where(Application.id == memo.application_id)
+    ).one()
+    upi = get_for_creator(db, creator, now).in_effect
+    sent = payment.marked_paid_at
+    return upi is None or (sent is not None and upi.set_at > sent)
 
 
 def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSection]:
@@ -421,7 +473,8 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             purpose=(
                 "The UPI ID you gave so brands on your deals can pay you "
                 "directly, when you gave it, and the version of the notice you "
-                "agreed to. Brands see it only while a payment to you is open."
+                "agreed to. Brands see it only while a payment to you is open, or "
+                "after you say one never came."
             ),
             objects=[current] if current is not None else [],
             fields=EXPORT_FIELDS,

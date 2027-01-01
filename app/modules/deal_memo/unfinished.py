@@ -39,7 +39,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
@@ -124,7 +124,8 @@ def deletion_holds(
 
 
 def _rests_sent_on(db: Session, memo_ids: list[uuid.UUID]) -> dict[uuid.UUID, date]:
-    """The day the brand last said it sent the rest, for each deal where it has.
+    """The day the brand last said it sent more, the rest or the money again, for
+    each deal where it has.
 
     From the sealed record: the payment forgets the answer as soon as the creator
     says anything more, and the week is theirs to look in whatever they say.
@@ -135,8 +136,16 @@ def _rests_sent_on(db: Session, memo_ids: list[uuid.UUID]) -> dict[uuid.UUID, da
             select(DealRecordEntry.deal_memo_id, func.max(DealRecordEntry.occurred_at))
             .where(
                 DealRecordEntry.deal_memo_id.in_(memo_ids),
-                DealRecordEntry.kind == "payment_less_answered",
-                DealRecordEntry.facts["answer"].astext == SENT_REST,
+                or_(
+                    and_(
+                        DealRecordEntry.kind == "payment_less_answered",
+                        DealRecordEntry.facts["answer"].astext == SENT_REST,
+                    ),
+                    and_(
+                        DealRecordEntry.kind == "payment_sent_again",
+                        DealRecordEntry.facts["answer"].astext == "sent_again",
+                    ),
+                ),
             )
             .group_by(DealRecordEntry.deal_memo_id)
         ).tuples()

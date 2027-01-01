@@ -40,6 +40,11 @@ from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
 from app.modules.disputes import service as disputes
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.sent_again_reads import (
+    ANSWERED,
+    NO_ANSWERS_LEFT,
+    answered_among,
+)
 
 DRAFT = "draft"
 MEMO_SENT = "memo_sent"
@@ -116,20 +121,30 @@ def stage_of(
     now: datetime,
     *,
     has_open_dispute: bool = False,
+    never_came: str | None = None,
     drafts: Sequence[ContentDraft] = (),
 ) -> DealStage:
     """The stage of one deal as of `now`. Pure: everything is passed in.
 
     `drafts` matter only on a deal agreed with a draft review; every other
-    caller may leave them out.
+    caller may leave them out. `never_came`: what `answered_among` says of a
+    payment the creator says never came (item 160).
     """
 
     due_on = delivery_due_on(memo, drafts, now)
     denied = payment is not None and (
         payment.not_received_at is not None or payment.received_less_at is not None
     )
-    # An answer to "less came" puts the next move back with the creator.
-    brands_move = denied and payment is not None and not payment.brand_has_answered
+    # An answer to what the creator says puts the next move back with them.
+    brands_move = (
+        denied
+        and payment is not None
+        and not (
+            never_came == ANSWERED
+            if payment.not_received_at
+            else payment.brand_has_answered
+        )
+    )
     pay_by = None
     if payment is not None and payment.confirmed_at is None:
         pay_by = payment.due_on
@@ -169,7 +184,10 @@ def stage_of(
             return at(FINISHED, None)
         if payment is not None and payment.marked_paid_at is not None:
             # Said to be sent; is it there? If the creator says not, the next
-            # move is the brand's (D-249).
+            # move is the brand's (D-249), until it has answered three times: then
+            # nobody is asked for anything, and only the creator can change it.
+            if brands_move and never_came == NO_ANSWERS_LEFT:
+                return at(PAYMENT, None)
             return at(PAYMENT, BRAND if brands_move else CREATOR)
         return at(PAYMENT, BRAND)
 
@@ -194,7 +212,8 @@ def stages_for(
 ) -> dict[uuid.UUID, DealStage]:
     """The stage of every memo given, in three queries whatever their number.
 
-    A fourth reads drafts, only when a memo given has a draft review.
+    One more reads drafts, only when a memo given has a draft review, and one the
+    brand's answers, only when a creator says a payment never came.
     """
     ids = [memo.id for memo in memos]
     if not ids:
@@ -213,6 +232,7 @@ def stages_for(
     disputed = disputes.open_on(
         db, {payment.id for payment in payments.values()}, india_date(now)
     )
+    never_came = answered_among(db, payments.values())
     drafts: dict[uuid.UUID, list[ContentDraft]] = defaultdict(list)
     reviewed = [memo.id for memo in memos if memo.draft_review]
     if reviewed:
@@ -228,6 +248,9 @@ def stages_for(
             now,
             has_open_dispute=(
                 memo.id in payments and payments[memo.id].id in disputed.payments
+            ),
+            never_came=(
+                never_came.get(payments[memo.id].id) if memo.id in payments else None
             ),
             drafts=drafts[memo.id],
         )

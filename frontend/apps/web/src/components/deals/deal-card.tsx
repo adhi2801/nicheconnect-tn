@@ -38,7 +38,7 @@ export function DealCard({ memo, who, role, preview = false }: { memo: Memo; who
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className={`inline-flex items-center gap-1.5 font-semibold ${yours ? "text-highlight" : muted}`}>
           {yours && <span aria-hidden className="size-1.5 rounded-full bg-highlight-deep" />}
-          {move === "yours" ? t("deals.yourMove") : move === "theirs" ? t(memo.waiting_on === "brand" ? "deals.waitingOn.brand" : "deals.waitingOn.creator") : t("deals.ended")}
+          {move === "yours" ? t("deals.yourMove") : move === "theirs" ? t(memo.waiting_on === "brand" ? "deals.waitingOn.brand" : "deals.waitingOn.creator") : t(move === "open" ? "deals.notSettled" : "deals.ended")}
         </span>
         {memo.has_open_dispute && <Pill tone="bad">{t("deals.dispute")}</Pill>}
       </div>

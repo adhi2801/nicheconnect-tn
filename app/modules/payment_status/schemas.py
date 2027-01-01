@@ -27,6 +27,11 @@ from app.modules.payment_status.reliability import (
     ReliabilityRecord,
 )
 from app.modules.payment_status.same_reference import ALSO_FOR, SameReference
+from app.modules.payment_status.sent_again_models import (
+    ANSWERS,
+    EARLIER_PAYMENT,
+    PaymentSentAgain,
+)
 from app.modules.payment_status.service import (
     MAX_BULK_MARK_PAID,
     PAYMENT_STATES,
@@ -61,6 +66,8 @@ PaymentState = Literal[
 ]
 
 ReferencePart = Literal["payment", "rest"]
+EarlierPayment = Literal["came_back", "unsettled"]
+SentAgainAnswer = Literal["sent_again", "bank_says_arrived"]
 AlsoFor = Literal["another_creator", "this_payment", "your_other_deals"]
 
 # Keeps these lists honest against the database's own allow-lists.
@@ -69,6 +76,8 @@ ensure_same_values("PaymentState", PaymentState, PAYMENT_STATES)
 ensure_same_values("BrandAnswer", BrandAnswer, BRAND_ANSWERS)
 ensure_same_values("AlsoFor", AlsoFor, ALSO_FOR)
 ensure_same_values("ReferencePart", ReferencePart, PARTS)
+ensure_same_values("EarlierPayment", EarlierPayment, EARLIER_PAYMENT)
+ensure_same_values("SentAgainAnswer", SentAgainAnswer, ANSWERS)
 
 _CHECKED = (
     "True once the brand has checked a UPI reference it was asked about "
@@ -106,6 +115,26 @@ class CorrectReferenceRequest(MarkPaidRequest):
 
     part: ReferencePart = Field(
         description="The reference given when it was marked sent, or the rest's"
+    )
+
+
+class SentAgainRequest(MarkPaidRequest):
+    """A second payment, after the creator says the first never came."""
+
+    earlier_payment: EarlierPayment = Field(
+        description=(
+            "What the brand's own bank or UPI app says of the payment before: "
+            "`came_back` (failed or refunded), or `unsettled` (pending or not clear). "
+            "An unsettled one can still arrive, so the creator looks for both"
+        )
+    )
+    details_checked: bool = Field(
+        default=False,
+        description=(
+            "True once the brand has checked a changed UPI ID with the creator, on a "
+            "contact it already had (`check_where_to_pay`). Ask the person; never "
+            "send it unasked"
+        ),
     )
 
 
@@ -192,6 +221,25 @@ class CorrectionRead(BaseModel):
     corrected_at: datetime
 
 
+class SentAgainRead(BaseModel):
+    """What the brand answered when the creator said the payment never came.
+
+    `sent_again`: show the amount, date and reference for the creator to ask
+    their bank about; with `unsettled`, say both payments may arrive.
+    `bank_says_arrived`: about the payment already recorded. Always what the
+    brand says, never a finding.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    answer: SentAgainAnswer
+    method: PaymentMethod | None
+    reference: str | None
+    earlier_payment: EarlierPayment | None
+    answered_at: datetime
+
+
 class PaymentRead(BaseModel):
     """A payment record, with its state read from the dates.
 
@@ -220,6 +268,12 @@ class PaymentRead(BaseModel):
     not_received_at: datetime | None = Field(
         description="When the creator said it has not arrived; null once they confirm"
     )
+    received_twice_at: datetime | None = Field(
+        description=(
+            "When the creator said both payments came. The two settle it directly; "
+            "never ask a creator to return money because the brand says so"
+        )
+    )
     received_less_paise: int | None = Field(
         description="All the creator says has arrived, when less than agreed"
     )
@@ -247,6 +301,15 @@ class PaymentRead(BaseModel):
             "to 'less arrived' replaces the rest's reference and is not listed"
         )
     )
+    sent_again: list[SentAgainRead] = Field(
+        description=(
+            "The brand's answers to 'it never came', oldest first, three at most. "
+            "None of them settles the payment: only the creator's confirmation does"
+        )
+    )
+    never_came_answered: bool = Field(
+        description="Whether the last of them answers what the creator says now"
+    )
     # One the creator raised holds the payment at `late` rather than letting it
     # harden into `unpaid` (D-027); one the brand raised does not (D-263).
     has_open_dispute: bool
@@ -262,6 +325,7 @@ def to_read(
     creator_disputes: bool = False,
     same_reference: SameReference | None,
     corrections: list[PaymentReferenceCorrection],
+    sent_again: list[PaymentSentAgain],
 ) -> PaymentRead:
     """Build the response, including the parts that are worked out."""
     return PaymentRead(
@@ -278,6 +342,7 @@ def to_read(
         marked_paid_at=payment.marked_paid_at,
         confirmed_at=payment.confirmed_at,
         not_received_at=payment.not_received_at,
+        received_twice_at=payment.received_twice_at,
         received_less_paise=payment.received_less_paise,
         received_less_at=payment.received_less_at,
         brand_answer=payment.brand_answer,
@@ -289,6 +354,12 @@ def to_read(
         if same_reference
         else None,
         corrections=[CorrectionRead.model_validate(one) for one in corrections],
+        sent_again=[SentAgainRead.model_validate(one) for one in sent_again],
+        never_came_answered=(
+            payment.not_received_at is not None
+            and bool(sent_again)
+            and sent_again[-1].answered_at >= payment.not_received_at
+        ),
         has_open_dispute=has_open_dispute,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
@@ -512,6 +583,7 @@ def to_list_item(
     creator_disputes: bool,
     same_reference: SameReference | None,
     corrections: list[PaymentReferenceCorrection],
+    sent_again: list[PaymentSentAgain],
 ) -> PaymentListItem:
     return PaymentListItem(
         **to_read(
@@ -521,6 +593,7 @@ def to_list_item(
             creator_disputes=creator_disputes,
             same_reference=same_reference,
             corrections=corrections,
+            sent_again=sent_again,
         ).model_dump(),
         campaign_id=row.campaign_id,
         campaign_title=row.campaign_title,

@@ -56,6 +56,9 @@ URGENT_TYPES: tuple[str, ...] = (
     "payment_claims_disputed",
     # The creator may be looking for the wrong number in their bank app (D-261).
     "payment_reference_corrected",
+    # Only the creator can say whether it came this time (item 160).
+    "payment_sent_again",
+    "payment_received_twice",
     # Seven days to answer run from the first, and the second ends it (D-263).
     "dispute_opened",
     "dispute_closed",

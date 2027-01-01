@@ -456,6 +456,7 @@ AttentionKind = Literal[
     "domain_lapsed",
     "domain_claim_expired",
     "payment_less_answered",
+    "payment_sent_again",
     "confirm_payment",
     "payment_overdue",
     "resubmit_work",

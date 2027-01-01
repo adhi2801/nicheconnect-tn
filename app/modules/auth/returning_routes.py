@@ -184,6 +184,10 @@ WRITE_ROUTES: Final[Mapping[Route, ReturnClass]] = MappingProxyType(
         ("DELETE", "/api/v1/deal-memos/{memo_id}/payment/not-received"): R.PROOF_ONLY,
         ("POST", "/api/v1/deal-memos/{memo_id}/payment/not-received"): R.PROOF_ONLY,
         ("DELETE", "/api/v1/deal-memos/{memo_id}/payment/confirm"): R.PROOF_ONLY,
+        ("POST", "/api/v1/deal-memos/{memo_id}/payment/sent-again"): R.PROOF_ONLY,
+        ("POST", "/api/v1/deal-memos/{memo_id}/payment/bank-says-arrived"): R.PROOF_ONLY,
+        ("POST", "/api/v1/deal-memos/{memo_id}/payment/received-twice"): R.PROOF_ONLY,
+        ("DELETE", "/api/v1/deal-memos/{memo_id}/payment/received-twice"): R.PROOF_ONLY,
         ("DELETE", "/api/v1/deal-memos/{memo_id}/payment/received-less"): R.PROOF_ONLY,
         ("POST", "/api/v1/deal-memos/{memo_id}/payment/received-less"): R.PROOF_ONLY,
         (

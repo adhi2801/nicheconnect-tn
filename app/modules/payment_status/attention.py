@@ -18,6 +18,10 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo.models import DealMemo
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.sent_again_reads import (
+    answered_sql,
+    no_answers_left_sql,
+)
 from app.modules.payment_status.service import confirmation_deadline
 from app.modules.payment_status.upi_change_models import CreatorUpiChange
 
@@ -41,6 +45,8 @@ def _brands_kind(payment: PaymentStatus) -> str:
 
 def _creators_kind(payment: PaymentStatus) -> str:
     # Never "confirm it": the brand says it is settled, and it may not be.
+    if payment.not_received_at is not None:
+        return "payment_sent_again"
     if payment.received_less_at is not None:
         return "payment_less_answered"
     return "confirm_payment"
@@ -60,7 +66,8 @@ def _leaves_on(
 
 def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[AttentionItem]:
     """Every payment the brand has not yet said it sent, and every one it says
-    it sent that the creator says has not arrived (D-249).
+    it sent that the creator says has not arrived (D-249), until it answers or
+    has no answers left (item 160).
 
     Kept even while a dispute is open about it, and after one is closed: the
     first is still owed, and only the creator can settle the second. The second
@@ -80,7 +87,7 @@ def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[Attention
             amount_paise=payment.amount_paise,
             counterparty_leaves_on=(
                 _leaves_on(leaves_at, left_at, now)
-                if payment.marked_paid_at is None
+                if payment.marked_paid_at is None or payment.not_received_at is not None
                 else None
             ),
         )
@@ -105,6 +112,8 @@ def for_brand(db: Session, brand_id: uuid.UUID, now: datetime) -> list[Attention
                     PaymentStatus.marked_paid_at.is_(None),
                     and_(
                         PaymentStatus.not_received_at.is_not(None),
+                        not_(answered_sql()),
+                        not_(no_answers_left_sql()),
                         Account.deleted_at.is_(None),
                     ),
                     _LESS_UNANSWERED,
@@ -133,7 +142,7 @@ def for_creator(db: Session, creator_id: uuid.UUID, today: date) -> list[Attenti
         .where(
             Application.creator_id == creator_id,
             PaymentStatus.confirmed_at.is_(None),
-            PaymentStatus.not_received_at.is_(None),
+            or_(PaymentStatus.not_received_at.is_(None), answered_sql()),
             not_(_LESS_UNANSWERED),
         )
     ).tuples():

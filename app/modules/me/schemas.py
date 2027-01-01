@@ -88,7 +88,7 @@ class AttentionItemRead(BaseModel):
     counterparty_leaves_on: date | None = Field(
         default=None,
         description=(
-            "For pay_creator: the day the creator's account goes, or went, if they "
+            "For pay_creator and payment_not_received: the day the creator's account goes, or went, if they "
             "asked for it to be deleted. After it the app cannot show where to pay. "
             "Null also while another deal keeps an account past its day"
         ),

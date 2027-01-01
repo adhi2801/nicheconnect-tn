@@ -15,8 +15,10 @@ const CREATOR_STAGES: BoardStage[] = ["memo_sent", "agreed", "in_progress", "pay
 /** A brand also sees its drafts, which a creator never does. */
 export const boardStages = (role: Role): BoardStage[] => (role === "brand" ? ["draft", ...CREATOR_STAGES] : CREATOR_STAGES);
 
-export type Move = "yours" | "theirs" | "ended";
-export const moveOf = (memo: Memo, role: Role): Move => (memo.waiting_on === null || memo.waiting_on === undefined ? "ended" : memo.waiting_on === role ? "yours" : "theirs");
+const ENDED: ReadonlySet<Stage> = new Set<Stage>(["finished", "declined", "cancelled"]);
+/** "open": not ended, yet nobody's move. The creator says the payment never came and the brand has answered three times (D-271). */
+export type Move = "yours" | "theirs" | "open" | "ended";
+export const moveOf = (memo: Memo, role: Role): Move => (memo.waiting_on ? (memo.waiting_on === role ? "yours" : "theirs") : ENDED.has(memo.stage) ? "ended" : "open");
 
 export type Filter = "all" | "mine" | "theirs";
 export const applyFilter = (memos: Memo[], role: Role, filter: Filter): Memo[] =>

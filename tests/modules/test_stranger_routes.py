@@ -147,6 +147,11 @@ BODIES: dict[str, dict[str, Any]] = {
         "method": "upi",
         "reference": "412345678901",
     },
+    "SentAgainRequest": {
+        "method": "upi",
+        "reference": "412345678902",
+        "earlier_payment": "came_back",
+    },
     "BriefDraftCreate": {
         "idea": "Our new millet laddu box for Pongal, from Madurai food creators."
     },

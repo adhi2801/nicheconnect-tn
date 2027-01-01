@@ -57,6 +57,7 @@ from app.modules.payment_status.paid_dates import (
     rest_sent_late,
     sent_in_full_on,
 )
+from app.modules.payment_status.sent_again_reads import answered_among
 
 
 @dataclass(frozen=True)
@@ -153,6 +154,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
     payment_ids = {payment.id for payment in payment_by_memo.values()}
     disputed = disputes.open_on(db, payment_ids, today)
     denied_until_late, no_day = late_confirmation.confirmed_late(db, payment_ids)
+    never_came = answered_among(db, payment_by_memo.values())
     approved = {
         memo.id: proof
         for memo in memos
@@ -170,6 +172,7 @@ def build_report(db: Session, campaign: Campaign, now: datetime) -> CampaignRepo
             payment,
             now,
             has_open_dispute=payment is not None and payment.id in disputed.payments,
+            never_came=never_came.get(payment.id) if payment is not None else None,
             drafts=drafts[memo.id],
         )
         lines.append(

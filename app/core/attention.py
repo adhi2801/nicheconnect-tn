@@ -60,6 +60,8 @@ CREATOR_KINDS: tuple[str, ...] = (
     "respond_to_dispute",
     # The brand answered "less came" (D-257): look again, then say.
     "payment_less_answered",
+    # The brand answered "it never came" (item 160): look again, then say.
+    "payment_sent_again",
     "confirm_payment",
     "payment_overdue",
     "resubmit_work",
@@ -98,6 +100,7 @@ _PRIORITY = {
             "payment_received_less",
             "pay_creator",
             "payment_less_answered",
+            "payment_sent_again",
             "confirm_payment",
             "payment_overdue",
             "review_proof",

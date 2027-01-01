@@ -32,6 +32,7 @@ from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes.models import Dispute
 from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.sent_again_models import PaymentSentAgain
 from tests.deal_flow import accepted_memo, brand_user, creator_user
 from tests.factories import FIXED_NOW, build_brand, create_account, unique_test_phone
 
@@ -87,6 +88,7 @@ REFUSING = {
     "a7d2c95e1b48": "two open reports by one person about one item",
     "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
+    "b3f8a1c6d290": "brands' answers to payments that never came, and both came",
 }
 
 
@@ -1130,6 +1132,43 @@ def test_corrected_payment_references(client, db, clock, held):
 
     refused = refusal(db, "d7a3c5e9f012")
     assert f"{corrected} corrected payment references, and {sealed} sealed" in refused
+
+
+@pytest.mark.parametrize("held", ["an answer", "its sealed entry"])
+def test_money_a_brand_sent_again(client, db, clock, held):
+    answers = count(db, "SELECT count(*) FROM payment_sent_again")
+    sealed = count(
+        db,
+        "SELECT count(*) FROM deal_record_entry WHERE kind IN ('payment_sent_again',"
+        " 'payment_received_twice', 'payment_received_twice_withdrawn')",
+    )
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    memo = db.get(DealMemo, uuid.UUID(memo_id))
+    assert memo is not None
+    if held == "an answer":
+        payment = PaymentStatus(
+            deal_memo_id=memo.id, amount_paise=800_000, due_on=clock.now.date()
+        )
+        db.add(payment)
+        db.flush()
+        db.add(
+            PaymentSentAgain(
+                payment_id=payment.id,
+                number=1,
+                answer="bank_says_arrived",
+                answered_at=clock.now,
+            )
+        )
+        answers += 1
+    else:
+        record_service.append(
+            db, memo, kind="payment_received_twice", actor_role="creator", now=clock.now
+        )
+        sealed += 1
+    db.flush()
+
+    refused = refusal(db, "b3f8a1c6d290")
+    assert f"{answers} answers to a payment that never came, and {sealed}" in refused
 
 
 def test_a_payment_both_sides_have_disputed(client, db, clock):

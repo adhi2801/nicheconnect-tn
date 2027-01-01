@@ -164,6 +164,27 @@ def test_saying_the_rest_was_sent_gives_the_creator_a_week(deal):
     assert deal.erased("brand")
 
 
+@pytest.mark.parametrize("answer", ["sent-again", "bank-says-arrived"])
+def test_so_does_saying_the_money_was_sent_again(deal, answer):
+    sent_on = india_date(deal.clock.now)
+    deal.post(
+        "brand", "/payment/mark-paid", method="bank_transfer", reference="HDFC000012345"
+    )
+    deal.post("creator", "/payment/not-received")
+    deal.go_to(sent_on + days(88))
+    body = {
+        "method": "bank_transfer",
+        "reference": "HDFCR52027010912345678",
+        "earlier_payment": "unsettled",
+    }
+    deal.post("brand", f"/payment/{answer}", **(body if answer == "sent-again" else {}))
+
+    due(deal.db, person(deal.db, deal.brand), deal.clock)
+    deal.go_to(sent_on + days(94))
+    # Asking the bank sends nothing new to look for.
+    assert deal.erased("brand") is (answer == "bank-says-arrived")
+
+
 @pytest.mark.parametrize("reply", ["still less", "never came", "took it back"])
 def test_the_week_is_the_creators_whatever_they_reply(deal, reply):
     """The payment forgets the brand's answer once they do; the week must not go."""
@@ -375,6 +396,18 @@ def test_their_brand_is_shown_the_day_they_go_and_then_let_go_in_turn(deal):
     assert deal.holds("brand") == []
 
 
+def test_nor_after_saying_it_never_came_is_their_brand_left_to_find_out(deal):
+    """Where to pay again goes with them."""
+    deal.say_sent()
+    deal.post("creator", "/payment/not-received")
+    deal.asks_to_leave("creator")
+
+    [item] = items_of(deal.client, deal.brand, "payment_not_received")
+
+    leaves_on = india_date(deal.clock.now) + days(30)
+    assert item["counterparty_leaves_on"] == leaves_on.isoformat()
+
+
 def test_the_brand_is_shown_no_day_that_has_passed(deal):
     """Another deal can keep a creator here past their day; it is not too late."""
     other = accepted_memo(deal.client, brand_user(deal.db, deal.clock), deal.creator)
@@ -394,15 +427,6 @@ def test_the_brand_is_shown_no_day_that_has_passed(deal):
     deal.clock.advance(days(3))
     [item] = items_of(deal.client, deal.brand, "pay_creator")
     assert item["counterparty_leaves_on"] == gone_on.isoformat()
-
-
-def test_only_an_unpaid_creators_leaving_is_shown(deal):
-    deal.say_sent()
-    deal.post("creator", "/payment/not-received")
-    deal.asks_to_leave("creator")
-
-    [item] = items_of(deal.client, deal.brand, "payment_not_received")
-    assert item["counterparty_leaves_on"] is None
 
 
 def test_a_to_do_nobody_can_finish_goes_with_the_creator(deal):

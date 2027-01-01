@@ -3,7 +3,7 @@
 One row per creator, written only when they add one. It is personal data
 kept for one purpose: so the brand on a deal can pay them without copying
 an ID by hand. It is shown only to that brand, only while a payment is open
-(`upi_service.pay_details`).
+or is said never to have come (`upi_service.pay_details`).
 
 The money still goes from the brand's bank to the creator's bank; nothing
 here receives or moves it (constraint 1).

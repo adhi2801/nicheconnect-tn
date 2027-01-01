@@ -14,18 +14,30 @@ payments are marked at the same moment and neither could see the other.
 
 import re
 import uuid
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from sqlalchemy import ColumnElement, String, and_, literal_column, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    literal,
+    literal_column,
+    or_,
+    select,
+    union_all,
+)
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo.deal_seal import deal_began_since
 from app.modules.deal_memo.models import DealMemo
-from app.modules.payment_status.exceptions import ReferenceAlreadyUsed
+from app.modules.payment_status.exceptions import (
+    ReferenceAlreadyUsed,
+    SameAsAnEarlierPayment,
+)
 from app.modules.payment_status.models import (
     UPI_DIGITS_AT_ALL,
     UPI_DIGITS_IN_A_ROW,
@@ -33,12 +45,17 @@ from app.modules.payment_status.models import (
     PaymentStatus,
     upi_number_sql,
 )
+from app.modules.payment_status.sent_again_models import PaymentSentAgain
+from app.modules.payment_status.sent_again_reads import for_payments
 
 ANOTHER_CREATOR = "another_creator"
 THIS_PAYMENT = "this_payment"
 YOUR_OTHER_DEALS = "your_other_deals"
 # Which of them is told when more than one is true: the most serious first.
 ALSO_FOR: tuple[str, ...] = (ANOTHER_CREATOR, THIS_PAYMENT, YOUR_OTHER_DEALS)
+
+# A bank's reference has 12 or more; a date written in numbers has 8 at most.
+DIGITS_THAT_IDENTIFY = 10
 
 # In this order: the first that finds one decides.
 _NUMBERS = tuple(
@@ -83,20 +100,58 @@ def upi_number(method: str | None, reference: str | None) -> str | None:
     return None
 
 
-def _numbers_of(payment: PaymentStatus) -> list[str]:
-    """The UPI numbers on a payment: the first, then the rest's."""
+def same(one: tuple[str, str], other: tuple[str, str]) -> bool:
+    """Whether two references (method, text) on one payment are one, whatever each
+    was called: the text however spaced, dashed or cased, a long one with words put
+    beside it, or the same UPI number when either was called UPI. Between two bank
+    transfers the long number may be the account's own, and honestly the same. Cash
+    has no reference, and two honest notes of it may read alike."""
+    if one[0] == other[0] == "cash":
+        return False
+    plain = [re.sub(r"[\W_]", "", text.casefold()) for _, text in (one, other)]
+    short, long = sorted(plain, key=len)
+    if short == long != "" or (
+        len(re.findall("[0-9]", short)) >= DIGITS_THAT_IDENTIFY and short in long
+    ):
+        return True
+    if "upi" not in (one[0], other[0]):
+        return False
+    numbers = [upi_number("upi", text) for _, text in (one, other)]
+    return numbers[0] is not None and numbers[0] == numbers[1]
+
+
+def refuse_if_sent_again(
+    db: Session, payment: PaymentStatus, method: str, reference: str
+) -> None:
+    """Money sent again was sent apart, so its reference cannot come to stand for
+    the first payment, nor for the rest of it, as well."""
+    if any(
+        one.method is not None
+        and one.reference is not None
+        and same((method, reference), (one.method, one.reference))
+        for one in for_payments(db, [payment]).get(payment.id, [])
+    ):
+        raise SameAsAnEarlierPayment()
+
+
+def _numbers_of(payment: PaymentStatus, answers: Iterable[PaymentSentAgain]) -> list[str]:
+    """The UPI numbers on a payment: the first, the rest's, and those of the money
+    the brand says it sent again."""
     given = (
         upi_number(payment.method, payment.reference),
         upi_number(payment.rest_method, payment.rest_reference),
+        *(upi_number(one.method, one.reference) for one in answers),
     )
     return [number for number in given if number is not None]
 
 
-def _has_number(prefix: str, numbers: Collection[str]) -> ColumnElement[bool]:
+def _has_number(
+    prefix: str, numbers: Collection[str], table: str = "payment_status"
+) -> ColumnElement[bool]:
     """Narrows the rows read; `upi_number` then decides. Written exactly as the
-    two indexes on `payment_status` are, or Postgres reads every payment."""
-    number = upi_number_sql(f"payment_status.{prefix}reference")
-    is_upi: ColumnElement[bool] = literal_column(f"payment_status.{prefix}method = 'upi'")
+    indexes on the two tables are, or Postgres reads every payment."""
+    number = upi_number_sql(f"{table}.{prefix}reference")
+    is_upi: ColumnElement[bool] = literal_column(f"{table}.{prefix}method = 'upi'")
     return and_(is_upi, literal_column(number, String).in_(numbers))
 
 
@@ -106,7 +161,8 @@ def _uses(
     """Every time these brands gave one of these numbers, in one query."""
     if not numbers:
         return []
-    rows = db.execute(
+    none = literal(None, String)
+    first = (
         select(
             PaymentStatus.id,
             Campaign.brand_id,
@@ -127,7 +183,26 @@ def _uses(
                 _has_number("rest_", numbers),
             ),
         )
-    ).all()
+    )
+    again = (
+        select(
+            PaymentStatus.id,
+            Campaign.brand_id,
+            Application.creator_id,
+            PaymentStatus.amount_paise,
+            PaymentSentAgain.method,
+            PaymentSentAgain.reference,
+            none,
+            none,
+        )
+        .select_from(PaymentSentAgain)
+        .join(PaymentStatus, PaymentStatus.id == PaymentSentAgain.payment_id)
+        .join(DealMemo, DealMemo.id == PaymentStatus.deal_memo_id)
+        .join(Application, Application.id == DealMemo.application_id)
+        .join(Campaign, Campaign.id == Application.campaign_id)
+        .where(brands, _has_number("", numbers, "payment_sent_again"))
+    )
+    rows: Sequence[Any] = db.execute(union_all(first, again)).all()
     # Read again here, so one rule decides what a number is.
     return [
         Use(number, row.id, row.brand_id, row.creator_id, row.amount_paise)
@@ -168,7 +243,12 @@ def ask_if_used(
     number = upi_number(method, reference)
     if number is None or checked:
         return
-    given = _numbers_of(payment) if beside is None else [upi_number(*beside)]
+    answers = for_payments(db, [payment]).get(payment.id, [])
+    if beside is None:
+        given = _numbers_of(payment, answers)
+    else:
+        again = (upi_number(one.method, one.reference) for one in answers)
+        given = [n for n in (upi_number(*beside), *again) if n is not None]
     if number in given:
         raise ReferenceAlreadyUsed(
             "You gave this same UPI reference for this payment before. A second "
@@ -234,10 +314,12 @@ def on_payments(
     db: Session,
     payments: Iterable[PaymentStatus],
     *,
+    answers: Mapping[uuid.UUID, list[PaymentSentAgain]],
     limited_since: datetime | None,
 ) -> dict[uuid.UUID, SameReference]:
     """What else each payment's reference was given for, by payment; one with
-    nothing to say is left out. One query however many.
+    nothing to say is left out. One query however many. `answers` is what
+    `for_payments` read for the same payments.
 
     Only until the creator confirms: it is there to make them look first. A
     limited sign-in is told nothing that rests on a deal begun before it (AU1).
@@ -245,7 +327,8 @@ def on_payments(
     asked = {
         payment.id: numbers
         for payment in payments
-        if payment.confirmed_at is None and (numbers := _numbers_of(payment))
+        if payment.confirmed_at is None
+        and (numbers := _numbers_of(payment, answers.get(payment.id, [])))
     }
     if not asked:
         return {}

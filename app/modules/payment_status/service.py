@@ -51,10 +51,14 @@ from app.modules.payment_status.models import (
     REFERENCE_MAX_LENGTH,
     PaymentStatus,
 )
+from app.modules.payment_status.sent_again_models import PaymentSentAgain
+from app.modules.payment_status.sent_again_reads import for_payments as answers_to
 
 # Tables this module answers for in a data export. A payment record is about
 # money owed to a person, so both parties are entitled to a copy of it.
-EXPORTED_TABLES = frozenset({"payment_status", "payment_reference_correction"})
+EXPORTED_TABLES = frozenset(
+    {"payment_status", "payment_reference_correction", "payment_sent_again"}
+)
 
 EXPORT_FIELDS = allow(
     "id",
@@ -67,6 +71,7 @@ EXPORT_FIELDS = allow(
     "marked_paid_at",
     "confirmed_at",
     "not_received_at",
+    "received_twice_at",
     "received_less_paise",
     "received_less_at",
     "brand_answer",
@@ -85,6 +90,18 @@ CORRECTION_EXPORT_FIELDS = allow(
     "previous_method",
     "previous_reference",
     "corrected_at",
+    "created_at",
+)
+
+SENT_AGAIN_EXPORT_FIELDS = allow(
+    "id",
+    "payment_id",
+    "number",
+    "answer",
+    "method",
+    "reference",
+    "earlier_payment",
+    "answered_at",
     "created_at",
 )
 
@@ -445,8 +462,8 @@ def say_not_received(
     Only the creator may, and nothing the brand does can stop or undo it. No
     dispute is needed, and one the brand raised first is no obstacle. Saying
     it again changes nothing, so a repeated tap is safe. The brand is told the
-    first time, and again after a confirmation taken back: said, taken back and
-    said again, it would be a stream of notices nobody can mute. Locked first, for the same reason as mark_paid.
+    first time, and again after a confirmation taken back or an answer of its own
+    (item 160), which are limited: said, taken back and said again, it would be a stream of notices nobody can mute. Locked first, for the same reason as mark_paid.
     """
     db.refresh(payment, with_for_update=True)
     if payment.confirmed_at is not None:
@@ -456,12 +473,16 @@ def say_not_received(
     said, undone = "payment_not_received", "payment_confirmation_withdrawn"
     # Said again after an undo put it back, it is a claim of its own: money that
     # comes after it did not come the day the first confirmation said.
-    new = last_said(db, payment, said, undone) != said
+    new = last_said(db, payment, said, undone, "payment_sent_again") != said
     if payment.not_received_at is not None and not new:
         return payment
 
     # Never before it was marked: two servers' clocks can differ by a moment.
-    payment.not_received_at = max(now, payment.marked_paid_at)
+    # And after every answer, or it would read as answered already. Read before
+    # anything changes: a query would send the row half changed.
+    payment.not_received_at = max(
+        now, payment.marked_paid_at, *just_after_answers(db, payment)
+    )
     payment.received_less_paise = payment.received_less_at = None
     # An answer about the part that came says nothing of money that never did.
     payment.brand_answer = payment.brand_answered_at = None
@@ -496,6 +517,14 @@ def take_back_not_received(db: Session, payment: PaymentStatus, *, now: datetime
     payment.updated_at = now
     _record_creators_answer(db, payment, taken_back, now)
     db.commit()
+
+
+def just_after_answers(db: Session, payment: PaymentStatus) -> list[datetime]:
+    """A moment past each answer the brand gave to "it never came"."""
+    return [
+        one.answered_at + timedelta(microseconds=1)
+        for one in answers_to(db, [payment]).get(payment.id, [])
+    ]
 
 
 def still_never_came(db: Session, payment: PaymentStatus) -> datetime | None:
@@ -596,6 +625,17 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             ).all()
         )
 
+    again: list[PaymentSentAgain] = []
+    if rows:
+        again = list(
+            db.scalars(
+                select(PaymentSentAgain)
+                .where(PaymentSentAgain.payment_id.in_({r.id for r in rows}))
+                .order_by(PaymentSentAgain.payment_id, PaymentSentAgain.number)
+                .limit(MAX_ROWS_PER_SECTION + 1)
+            ).all()
+        )
+
     return [
         build_section(
             "payments",
@@ -619,6 +659,17 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
             ),
             objects=corrected,
             fields=CORRECTION_EXPORT_FIELDS,
+        ),
+        build_section(
+            "payments_sent_again",
+            table="payment_sent_again",
+            purpose=(
+                "What the brand answered each time the creator said a payment "
+                "never came: that it sent the money again, or that its bank says "
+                "it arrived."
+            ),
+            objects=again,
+            fields=SENT_AGAIN_EXPORT_FIELDS,
         ),
     ]
 

@@ -80,7 +80,12 @@ class ReportDealRead(BaseModel):
         description="Where the deal stands as of the report (D-076). Clients "
         "ignore values they do not know"
     )
-    waiting_on: DealSide | None
+    waiting_on: DealSide | None = Field(
+        description=(
+            "The side whose move it is; null once the deal has ended, or when a "
+            "payment is said never to have come and its brand has answered three times"
+        )
+    )
     has_open_dispute: bool
     deliverables: str
     content_due_on: date | None = Field(description="The date agreed in the memo")

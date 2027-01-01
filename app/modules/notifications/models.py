@@ -167,6 +167,10 @@ NOTIFICATION_TYPES: tuple[str, ...] = (
     "dispute_opened",
     "dispute_entry_added",
     "dispute_closed",
+    # The brand answered "it never came" (item 160): look in the bank again.
+    "payment_sent_again",
+    # Both payments came (item 160): the two settle it directly.
+    "payment_received_twice",
 )
 MAX_DETAILS_LENGTH = 2000
 

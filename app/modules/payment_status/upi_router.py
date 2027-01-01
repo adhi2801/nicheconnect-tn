@@ -2,8 +2,9 @@
 
 from dataclasses import asdict
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.errors import ResponseDocs, problem_doc
@@ -105,7 +106,8 @@ def read_my_upi(
         "`login_too_recent`, with `Retry-After`): someone who took over your "
         "number has none of them for the first week. "
         "Setting the ID already in effect only renews your consent. Brands see "
-        "the ID only while a payment to you on their deal is open. A UPI ID "
+        "the ID only while a payment to you on their deal is open, or after you "
+        "say one never came. A UPI ID "
         "with a phone number in it is refused, because brands would see the "
         "number. Money still goes from the brand's bank straight to yours."
     ),
@@ -206,14 +208,17 @@ def cancel_my_waiting_upi(
     response_model=PayDetailsRead,
     summary="How to pay the creator by UPI",
     description=(
-        "For the brand on this deal, while its payment is open: the creator's "
+        "For the brand on this deal, while its payment is open, or after the "
+        "creator says it never came and until the brand says it paid again: the creator's "
         "UPI ID and the amount, to copy, and the text of a QR code that fills "
         "both in when scanned inside the brand's own UPI app. Before entering the "
         "PIN, check that the name the UPI app shows is the creator's. NicheConnect TN never "
         "receives the money. `qr_text` is null when the creator has added no "
         "UPI ID or the amount is above UPI's limit between people, and "
-        "`unavailable_reason` says which. Then mark the payment sent with the "
-        "UPI reference, as usual."
+        "`unavailable_reason` says which. Paying again, a UPI ID set since the first "
+        "payment is held back (`check_where_to_pay`) until you check with the "
+        "creator and ask with `details_checked`. Then mark the payment sent with the "
+        "UPI reference, as usual; paying again, `sent-again` instead."
     ),
     responses={
         **_COMMON,
@@ -221,13 +226,25 @@ def cancel_my_waiting_upi(
         404: problem_doc(
             "No such memo, it is not yours, or it has no payment record yet"
         ),
-        409: problem_doc("This payment is already marked as sent"),
+        409: problem_doc(
+            "This payment is already marked as sent, and the creator is not waiting "
+            "for it to be sent again"
+        ),
     },
 )
 @rate_limit(PAY_DETAILS_LIMIT)
 def read_pay_details(
     request: Request,
     memo: BrandMemo,
+    details_checked: Annotated[
+        bool,
+        Query(
+            description=(
+                "True once you have checked where to pay with the creator, on a "
+                "contact you already had"
+            )
+        ),
+    ] = False,
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> PayDetailsRead:
@@ -237,10 +254,10 @@ def read_pay_details(
             "A payment record is opened when the work is approved. "
             "This deal has no approved work yet, or it is a barter deal."
         )
-    details = service.pay_details(db, memo, payment, now)
+    details = service.pay_details(db, memo, payment, now, details_checked=details_checked)
     return PayDetailsRead(
         **asdict(details),
-        # Not yet marked as sent, so its deal is open.
+        # Not confirmed, so its deal is open.
         counterparty_sign_in_unconfirmed=memo.id
         in unconfirmed_among(db, [memo.id], BRAND, now),
     )

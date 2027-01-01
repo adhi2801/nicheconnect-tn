@@ -75,6 +75,7 @@ CLASSES = {
         "deal_record_timestamp",
         "dispute_event",
         "payment_reference_correction",
+        "payment_sent_again",
     },
     "kept": {"alembic_version", "takedown"},
     "deletes": {

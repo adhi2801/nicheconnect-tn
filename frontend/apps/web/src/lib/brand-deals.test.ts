@@ -58,8 +58,9 @@ test("each stage says what is happening in plain words, and only what the API kn
   assert.equal(statusKey(memo("a", "in_progress", { waiting_on: "brand" })), "brandDeals.status.yourReview");
   assert.equal(statusKey(memo("a", "payment", { waiting_on: "brand" })), "brandDeals.status.youPayNext");
   assert.equal(statusKey(memo("a", "payment")), "brandDeals.status.checkingPayment");
+  assert.equal(statusKey(memo("a", "payment", { waiting_on: null })), "brandDeals.status.notSettled");
   assert.equal(statusKey(memo("a", "payment", { has_open_dispute: true })), "brandDeals.status.dispute");
-  for (const key of ["draft", "reading", "agreed", "working", "yourReview", "youPayNext", "checkingPayment", "dispute"]) assert.equal(typeof lookup(`brandDeals.status.${key}`), "string", key);
+  for (const key of ["draft", "reading", "agreed", "working", "yourReview", "youPayNext", "checkingPayment", "notSettled", "dispute"]) assert.equal(typeof lookup(`brandDeals.status.${key}`), "string", key);
 });
 
 test("everything else leaves out ended deals and deals already a to-do, and groups by campaign in order", () => {

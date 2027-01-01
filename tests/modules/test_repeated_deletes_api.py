@@ -279,6 +279,17 @@ def test_less_arrived_taken_back(client, db, creator, paid, clock):
     sent_twice(client, db, f"{paid}/received-less", creator.headers, clock=clock)
 
 
+@proves(f"{V1}/deal-memos/{{memo_id}}/payment/received-twice")
+def test_both_came_taken_back(client, db, brand, creator, paid, clock):
+    ok(client.post(f"{paid}/not-received", headers=creator.headers))
+    body = {"method": "cash", "reference": "cash", "earlier_payment": "came_back"}
+    ok(client.post(f"{paid}/sent-again", json=body, headers=brand.headers))
+    ok(client.post(f"{paid}/confirm", headers=creator.headers))
+    ok(client.post(f"{paid}/received-twice", headers=creator.headers))
+
+    sent_twice(client, db, f"{paid}/received-twice", creator.headers, clock=clock)
+
+
 @proves(f"{V1}/deal-memos/{{memo_id}}/payment/confirm")
 def test_a_confirmation_taken_back(client, db, creator, paid, clock):
     ok(client.post(f"{paid}/confirm", headers=creator.headers))

@@ -290,7 +290,10 @@ class MemoWithStageRead(MemoRead):
 
     stage: DealStageName
     waiting_on: DealSide | None = Field(
-        description="The side whose move it is; null once the deal has ended"
+        description=(
+            "The side whose move it is; null once the deal has ended, or when a "
+            "payment is said never to have come and its brand has answered three times"
+        )
     )
     campaign_id: uuid.UUID = Field(
         description=(

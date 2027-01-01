@@ -578,9 +578,9 @@ def test_the_answers_are_in_both_sides_export_row(deal):
     deal.answer(REST)
 
     for who in (deal.brand, deal.creator):
-        section, corrections = service.export_for_account(deal.db, who.account_id)
+        section, corrections, again = service.export_for_account(deal.db, who.account_id)
         [row] = section.records
-        assert corrections.records == []
+        assert corrections.records == again.records == []
         assert row["received_less_paise"] == 100
         assert row["rest_reference"] == REST["reference"]
 

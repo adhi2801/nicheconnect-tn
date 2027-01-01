@@ -40,6 +40,7 @@ from app.modules.payment_status.models import PAID_IN_FULL, SENT_REST, PaymentSt
 from app.modules.payment_status.service import (
     check_method,
     clean_reference,
+    just_after_answers,
     last_said,
     still_never_came,
 )
@@ -141,6 +142,7 @@ def answer(
     if said == SENT_REST:
         # Both checked before anything is written.
         method, reference = check_method(method or ""), clean_reference(reference or "")
+        same_reference.refuse_if_sent_again(db, payment, method, reference)
         same_reference.ask_if_used(
             db, payment, method=method, reference=reference, checked=reference_checked
         )
@@ -172,7 +174,10 @@ def take_back_confirmation(
         db, payment.deal_memo_id, CONFIRMATION_WITHDRAWN
     ):
         raise ConfirmationIsFinal()
-    payment.confirmed_at = None
+    # Nothing came twice if it did not come.
+    if payment.received_twice_at is not None:
+        _seal(db, payment, "payment_received_twice_withdrawn", "creator", now, {})
+    payment.confirmed_at = payment.received_twice_at = None
     _stands_again(db, payment)
     payment.updated_at = now
     ended = disputes.ended_by_confirming(db, payment.id)
@@ -210,8 +215,15 @@ def _stands_again(db: Session, payment: PaymentStatus) -> None:
 
 def _never_came_stands_again(db: Session, payment: PaymentStatus) -> None:
     said_at = still_never_came(db, payment)
-    if said_at is not None and payment.marked_paid_at is not None:
-        payment.not_received_at = max(said_at, payment.marked_paid_at)
+    if said_at is None or payment.marked_paid_at is None:
+        return
+    at = max(said_at, payment.marked_paid_at)
+    if last_said(db, payment, "payment_not_received", "payment_sent_again") == (
+        "payment_not_received"
+    ):
+        # Said since the last answer, whatever two servers' clocks made of it.
+        at = max([at, *just_after_answers(db, payment)])
+    payment.not_received_at = at
 
 
 def forget_answer(payment: PaymentStatus) -> None:

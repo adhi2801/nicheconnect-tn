@@ -13,7 +13,9 @@ test("a brand also has a Draft column, a creator never does", () => {
 test("whose move it is, from the API's waiting_on", () => {
   assert.equal(moveOf(memo("a", { waiting_on: "creator" }), "creator"), "yours");
   assert.equal(moveOf(memo("a", { waiting_on: "brand" }), "creator"), "theirs");
-  assert.equal(moveOf(memo("a", { waiting_on: null }), "creator"), "ended");
+  for (const stage of ["finished", "declined", "cancelled"] as const) assert.equal(moveOf(memo("a", { stage, waiting_on: null }), "creator"), "ended");
+  // Never paid, and nobody's move: calling it ended would tell the creator to give up (D-271).
+  assert.equal(moveOf(memo("a", { stage: "payment", waiting_on: null }), "creator"), "open");
   assert.equal(moveOf(memo("a", { waiting_on: "brand" }), "brand"), "yours");
 });
 

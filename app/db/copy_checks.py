@@ -58,6 +58,7 @@ SEALED = frozenset(
         "deal_feedback",
         "deal_note",
         "payment_reference_correction",
+        "payment_sent_again",
         "deal_record_checkpoint",
         "deal_record_entry",
         "deal_record_timestamp",

@@ -33,6 +33,7 @@ from app.modules.payment_status import corrections, same_reference, service
 from app.modules.payment_status.exceptions import PaymentRecordNotFound
 from app.modules.payment_status.models import PaymentStatus
 from app.modules.payment_status.schemas import MarkPaidRequest, PaymentRead, to_read
+from app.modules.payment_status.sent_again_reads import for_payments
 
 WRITE_LIMIT = "30 per minute"
 # Each answer, and each one taken back, is sealed on the deal for good (D-249),
@@ -69,15 +70,17 @@ def read_of(
     reached by a limited sign-in, so only it says when that began."""
     today = india_date(now)
     disputed = disputes.open_on(db, {payment.id}, today)
+    answers = for_payments(db, [payment])
     return to_read(
         payment,
         today,
         has_open_dispute=payment.id in disputed.payments,
         creator_disputes=payment.id in disputed.by_creator,
         same_reference=same_reference.on_payments(
-            db, [payment], limited_since=limited_since
+            db, [payment], answers=answers, limited_since=limited_since
         ).get(payment.id),
         corrections=corrections.for_payments(db, [payment]).get(payment.id, []),
+        sent_again=answers.get(payment.id, []),
     )
 
 
@@ -199,7 +202,8 @@ def confirm_received(
         "them. `state` becomes `not_received` and stays so until the creator "
         "confirms the payment or takes this back; nothing the brand does ends "
         "it. It needs no dispute. It is what the creator says, not a finding "
-        "about the brand. Saying it twice changes nothing."
+        "about the brand. Saying it twice changes nothing, but after the brand has "
+        "answered it is said anew, and the brand is asked again."
     ),
     responses={
         **_COMMON_ERRORS,

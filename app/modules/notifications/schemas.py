@@ -95,6 +95,8 @@ NotificationType = Literal[
     "recovery_codes_made",
     "recovery_code_used",
     "payment_reference_corrected",
+    "payment_sent_again",
+    "payment_received_twice",
     "dispute_opened",
     "dispute_entry_added",
     "dispute_closed",

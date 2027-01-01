@@ -108,6 +108,44 @@ class NoRestToCorrect(DomainError):
     title = "No reference was given for the rest of this payment"
 
 
+class SameAsAnEarlierPayment(DomainError):
+    # A second payment always has a reference of its own (item 160).
+    status_code = HTTPStatus.CONFLICT
+    code = "same_as_an_earlier_payment"
+    title = (
+        "You gave that reference for this deal before; a second payment has its own. "
+        "Give only the bank's reference, without an account number"
+    )
+
+
+class CheckWhereToPay(DomainError):
+    # Asked, never refused for good: a wrong UPI ID is an honest reason to fail.
+    status_code = HTTPStatus.CONFLICT
+    code = "check_where_to_pay"
+    title = (
+        "There is no UPI ID here from when you first paid; check where to pay with "
+        "the creator, on a contact you already had"
+    )
+
+
+class BankCannotSay(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "bank_cannot_say"
+    title = "A bank can only say this of a UPI or bank payment, not of cash"
+
+
+class NotSentAgain(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "not_sent_again"
+    title = "The brand never said it sent this money again, so it cannot have come twice"
+
+
+class NoAnswersLeft(DomainError):
+    status_code = HTTPStatus.CONFLICT
+    code = "no_answers_left"
+    title = "You have answered this as often as you can; the deal's record keeps it all"
+
+
 class ClaimChanged(DomainError):
     # The creator said another amount while the brand was answering this one.
     status_code = HTTPStatus.CONFLICT

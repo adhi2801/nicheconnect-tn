@@ -1093,3 +1093,19 @@ One brand and one creator with 40 unfinished deals between them, 100 reads each 
 | `GET /me/attention` (creator) | 44.3 | 62.6 | 300 |
 
 The number of queries does not grow with the deals (`test_deletion_holds_api.py`).
+
+## A payment sent again, and both came (D-271, 2 January 2027)
+
+A brand with 5,062 payments among 105,000, 30,042 of them answered, in-process on the development laptop; 20 requests each after the first, 41 of the first row. The script was scratch, not kept.
+
+| Request | p50 ms | p95 ms | Budget ms |
+|---|---|---|---|
+| `POST /deal-memos/{id}/payment/not-received` | 107.1 | 140.6 | 500 |
+| `GET .../payment/pay-details`, paying again | 59.6 | 85.5 | 300 |
+| `POST .../payment/sent-again` | 134.0 | 189.7 | 500 |
+| `POST .../payment/bank-says-arrived` | 112.4 | 136.7 | 500 |
+| `POST .../payment/received-twice` | 84.1 | 137.5 | 500 |
+| `DELETE .../payment/received-twice` | 61.2 | 105.3 | 500 |
+| `GET .../payment` | 64.7 | 79.1 | 300 |
+| `GET /payments/mine`, 50 a page | 133.7 | 154.4 | 300 |
+| `GET /me/attention` (creator, one deal) | 60.8 | 96.1 | 300 |

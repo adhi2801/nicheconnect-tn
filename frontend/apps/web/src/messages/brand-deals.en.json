@@ -91,6 +91,7 @@
       "working": "Working on the content",
       "youPayNext": "Work approved. You pay next",
       "checkingPayment": "Checking your payment arrived",
+      "notSettled": "They say your payment never came",
       "dispute": "A dispute is open",
       "changeAsked": "Asked to change your offer",
       "draftToReview": "The draft is waiting for you to check it",

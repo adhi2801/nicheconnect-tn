@@ -100,6 +100,12 @@ RECORD_KINDS: tuple[str, ...] = (
     # The brand correcting a mistyped payment reference (D-261): fingerprints of
     # what it said before and what it says now.
     "payment_reference_corrected",
+    # The brand answering "it never came": sent again, or its bank says it
+    # arrived (item 160).
+    "payment_sent_again",
+    # The creator saying both payments came, and taking that back.
+    "payment_received_twice",
+    "payment_received_twice_withdrawn",
 )
 # The entries that open a chain of their own; any other first entry is
 # preceded by `record_started`.

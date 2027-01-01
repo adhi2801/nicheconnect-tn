@@ -73,7 +73,7 @@ DOC_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 # Then recovery codes, and the browser alerts of D-254, closed to a limited sign-in.
 WRITE_TOTALS = {
     ReturnClass.HELD: 56,
-    ReturnClass.PROOF_ONLY: 59,
+    ReturnClass.PROOF_ONLY: 63,
     ReturnClass.SCOPED: 9,
     ReturnClass.ALLOWED: 5,
     ReturnClass.ALLOWED_BADGE: 4,
@@ -298,5 +298,5 @@ def test_a_step_up_action_is_judged_as_its_routes(action):
 def test_the_totals_are_pinned():
     assert Counter(WRITE_ROUTES.values()) == WRITE_TOTALS
     assert Counter(READ_ROUTES.values()) == READ_TOTALS
-    assert len(WRITE_ROUTES) == 158
+    assert len(WRITE_ROUTES) == 162
     assert len(READ_ROUTES) == 96

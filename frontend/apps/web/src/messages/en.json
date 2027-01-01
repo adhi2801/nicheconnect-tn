@@ -110,6 +110,10 @@
         "title": "The brand answered about your payment",
         "cta": "Check your bank, then reply"
       },
+      "payment_sent_again": {
+        "title": "The brand answered: look for the payment again",
+        "cta": "Check your bank, then reply"
+      },
       "confirm_payment": {
         "title": "Confirm you received the payment",
         "cta": "Check payment"
@@ -254,6 +258,7 @@
       "creator": "Waiting on the creator"
     },
     "ended": "Ended",
+    "notSettled": "Payment not settled",
     "dispute": "Dispute open",
     "card": {
       "untitled": "Deal memo",

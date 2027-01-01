@@ -15,7 +15,7 @@ from app.modules.payment_status.upi_models import (
     UPI_ID_PATTERN,
 )
 
-UnavailableReason = Literal["no_upi_id", "above_upi_limit"]
+UnavailableReason = Literal["no_upi_id", "above_upi_limit", "check_where_to_pay"]
 
 UPI_ID_FIELD = Field(
     max_length=UPI_ID_MAX_LENGTH,
@@ -140,6 +140,21 @@ class PayDetailsRead(BaseModel):
             "True when the UPI ID was set in the last 24 hours. Worth confirming "
             "with the creator before paying: a changed ID is how payment fraud "
             "usually starts."
+        )
+    )
+    paying_again: bool = Field(
+        description=(
+            "True when the brand marked this sent and the creator says it never "
+            "came. First check in the bank app that the earlier payment failed or "
+            "came back: one still pending can arrive, and both would be paid"
+        )
+    )
+    upi_id_changed_since_first_sent: bool = Field(
+        description=(
+            "True when paying again and the UPI ID is newer than the first payment, "
+            "or there is none. Check with the creator on a contact the brand already had, "
+            "never one given in a note. The ID is held back until you ask again with "
+            "`details_checked`; `sent-again` asks too"
         )
     )
     counterparty_sign_in_unconfirmed: bool = Field(

@@ -93,7 +93,8 @@ export function statusKey(memo: Memo, expired: boolean | null = false): BrandDea
     case "agreed": return "brandDeals.status.agreed";
     case "draft_review": return memo.waiting_on === "brand" ? "brandDeals.status.draftToReview" : "brandDeals.status.drafting";
     case "in_progress": return memo.waiting_on === "brand" ? "brandDeals.status.yourReview" : "brandDeals.status.working";
-    case "payment": return memo.waiting_on === "brand" ? "brandDeals.status.youPayNext" : "brandDeals.status.checkingPayment";
+    // Nobody's move: you have answered three times and they still say it never came (D-271).
+    case "payment": if (!memo.waiting_on) return "brandDeals.status.notSettled"; return memo.waiting_on === "brand" ? "brandDeals.status.youPayNext" : "brandDeals.status.checkingPayment";
     default: return "brandDeals.status.working";
   }
 }
