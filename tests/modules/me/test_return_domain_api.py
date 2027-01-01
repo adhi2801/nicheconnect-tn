@@ -420,3 +420,26 @@ def test_a_run_looks_up_twenty_and_leaves_the_rest_waiting(
         )
     ).all()
     assert waiting == [second.id]
+
+
+def test_one_look_up_that_breaks_never_stops_the_rest(
+    client, db, clock, account, phone, back, dns, monkeypatch
+):
+    other = sign_in(db, account, clock.now, back.id)
+    ask(client, phone)
+    clock.advance(timedelta(seconds=1))
+    ask(client, other)
+    record = shown(client, other)
+    dns.publish(record["record_name"], record["record_value"])
+    look, calls = dns.txt, []
+
+    def breaks(name: str):
+        calls.append(name)
+        if len(calls) == 1:
+            raise RuntimeError("an error nobody planned for")
+        return look(name)
+
+    monkeypatch.setattr(dns, "txt", breaks)
+
+    assert run(db, dns, clock) == 1
+    assert not limited(client, other)

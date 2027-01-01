@@ -1074,3 +1074,25 @@ def test_the_export_holds_the_passkeys_but_never_their_keys(client, db, creator)
     assert set(row) == set(passkey_service.PASSKEY_EXPORT_FIELDS)
     assert "public_key" not in row and "credential_id" not in row
     assert any(s["passkey_at"] is not None for s in data["login_sessions"])
+
+
+def test_one_reset_that_breaks_never_stops_the_rest(
+    client, db, sender, clock, creator, monkeypatch
+):
+    other = creator_user(db, clock)
+    for user in (creator, other):
+        with_a_passkey(client, user)
+        assert start_reset(client, db, sender, user).status_code == 202
+    clock.advance(PASSKEY_RESET_WAIT)
+    settle, seen = passkey_service._settle, []
+
+    def breaks(session, reset_id, now):
+        seen.append(reset_id)
+        if len(seen) == 1:
+            raise RuntimeError("an error nobody planned for")
+        return settle(session, reset_id, now)
+
+    monkeypatch.setattr(passkey_service, "_settle", breaks)
+
+    assert run_job(db, clock).reset == 1
+    assert run_job(db, clock).reset == 1  # Still due, so the next run settles it.

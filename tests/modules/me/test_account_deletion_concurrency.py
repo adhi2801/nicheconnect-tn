@@ -32,6 +32,9 @@ from app.modules.deal_memo.exceptions import CreatorLeft, MemoStatusConflict
 from app.modules.deal_memo.models import DealMemo
 from app.modules.me import account_deletion_service as service
 from app.modules.notifications.models import Notification
+from app.modules.profiles import connection_service
+from app.modules.profiles.connection_models import ConnectedAccount
+from app.modules.profiles.platform_clients import Tokens
 from tests.factories import (
     build_brand,
     build_campaign,
@@ -40,6 +43,7 @@ from tests.factories import (
     unique_test_phone,
 )
 from tests.modules.conftest import CONCURRENCY_NOW as NOW
+from tests.modules.profiles.connections_world import profile
 
 WAIT = timedelta(days=30)
 
@@ -351,3 +355,40 @@ def test_an_application_and_a_brands_erasure_never_deadlock(leaving_brand, slow_
     assert isinstance(applied, (Application, CampaignNotOpen)), applied
     with SessionLocal() as session:
         assert session.get_one(Campaign, campaign_id).status == "closed"
+
+
+@pytest.mark.parametrize("connecting_first", [True, False])
+def test_a_channel_saved_as_its_owner_goes_is_never_left_behind(
+    committed_application, slow_writes, platforms, connecting_first
+):
+    """Saving it waits for the erasure's lock, or the erasure for its."""
+    account_id = creator_account_of(committed_application)
+    make_due(account_id)
+    tokens = Tokens("access-for-yt", "refresh-for-yt", NOW + WAIT)
+
+    def save(session):
+        time.sleep(0 if connecting_first else 0.1)
+        creator = session.scalars(
+            select(Creator).where(Creator.account_id == account_id)
+        ).one()
+        found = profile(user_id=str(uuid.uuid4().int)[:16])
+        return connection_service._save(
+            session, account_id, creator, "youtube", tokens, found, NOW
+        )
+
+    def erase(session):
+        time.sleep(0.1 if connecting_first else 0)
+        return service.erase(session, account_id, NOW)
+
+    erased, _ = run_together(erase, save)
+
+    assert erased == "erased"
+    with SessionLocal() as session:
+        left = session.scalars(
+            select(ConnectedAccount)
+            .join(Creator, Creator.id == ConnectedAccount.creator_id)
+            .where(Creator.account_id == account_id)
+        ).all()
+    assert left == []
+    # Kept by neither side: our access is ended at the platform too.
+    assert platforms["youtube"].revoked == ["access-for-yt"]

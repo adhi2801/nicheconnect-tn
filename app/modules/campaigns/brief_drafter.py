@@ -127,15 +127,20 @@ class BriefDrafter(Protocol):
     def draft(self, idea: str) -> Drafted: ...
 
 
+def _clean(text: str) -> str:
+    """Postgres keeps no NUL, so one would lose an answer already paid for."""
+    return text.replace("\x00", "").strip()
+
+
 def to_fields(answer: DraftedBrief) -> BriefFields:
     """The model's answer as a brand may use it. Raises ValidationError when it does not fit."""
     cities = list(
-        dict.fromkeys(c.strip() for c in answer.cities if 2 <= len(c.strip()) <= 60)
+        dict.fromkeys(c for c in map(_clean, answer.cities) if 2 <= len(c) <= 60)
     )
     return BriefFields(
-        title=answer.title.strip(),
-        description=answer.description.strip(),
-        deliverables=answer.deliverables.strip(),
+        title=_clean(answer.title),
+        description=_clean(answer.description),
+        deliverables=_clean(answer.deliverables),
         campaign_type=answer.campaign_type,
         niches=list(dict.fromkeys(answer.niches)),
         cities=cities,

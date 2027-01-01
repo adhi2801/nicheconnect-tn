@@ -24,8 +24,8 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
 from app.core.deadline import Deadline
-from app.modules.auth.models.account_return import AccountReturn
-from app.modules.me.return_team_alerts import take_one
+from app.modules.auth.models.account_return import AccountReturn, AccountReturnAlert
+from app.modules.me.return_team_alerts import for_each
 from app.modules.notifications import service as notifications
 
 LIMITED = "sign_in_limited"
@@ -46,30 +46,26 @@ def tell_owners(
     budget: Deadline | None = None,
 ) -> OwnerAlertRun:
     """Every waiting row, oldest first, each in a transaction of its own."""
-    told = settled = 0
-    while budget is None or not budget.expired():
-        with open_session() as db:
-            taken = take_one(db, "account", now)
-            if taken is None:
-                break
-            alert, found = taken
-            what = _what_to_say(alert.kind, found, now)
-            if what is None:
-                db.delete(alert)
-                settled += 1
-            else:
-                kind, details = what
-                notifications.record_many(
-                    db,
-                    notification_type=kind,
-                    now=now,
-                    to=[(found.account_id, details)],
-                )
-                alert.sent_at = now
-                alert.updated_at = now
-                told += 1
-            db.commit()
-    return OwnerAlertRun(told, settled)
+    outcomes = for_each(open_session, "account", _tell_owner, now, budget)
+    return OwnerAlertRun(outcomes.count("told"), outcomes.count("settled"))
+
+
+def _tell_owner(
+    db: Session, alert: AccountReturnAlert, found: AccountReturn, now: datetime
+) -> str:
+    what = _what_to_say(alert.kind, found, now)
+    if what is None:
+        db.delete(alert)
+        db.commit()
+        return "settled"
+    kind, details = what
+    notifications.record_many(
+        db, notification_type=kind, now=now, to=[(found.account_id, details)]
+    )
+    alert.sent_at = now
+    alert.updated_at = now
+    db.commit()
+    return "told"
 
 
 def _what_to_say(

@@ -21,6 +21,7 @@ from app.modules.campaigns.brief_drafter import (
     DraftedBrief,
     get_drafter,
     set_drafter,
+    to_fields,
 )
 from tests.claude_api import (
     ANSWERS_THAT_DO_NOT_FIT,
@@ -225,3 +226,23 @@ def test_switched_on_it_is_claude_with_a_limited_client_and_no_retries_of_its_ow
         assert get_drafter() is drafter, "made once"
     finally:
         set_drafter(None)
+
+
+def test_a_nul_is_taken_out_rather_than_losing_the_draft():
+    """Postgres keeps no NUL, and the answer is already paid for."""
+    clean = to_fields(answer())
+    nul = "\x00"
+
+    fields = to_fields(
+        answer(
+            title=nul + clean.title,
+            description=clean.description + nul,
+            deliverables=clean.deliverables[:5] + nul + clean.deliverables[5:],
+            cities=["Sal" + nul + "em"],
+        )
+    )
+
+    assert fields.title == clean.title
+    assert fields.description == clean.description
+    assert fields.deliverables == clean.deliverables
+    assert fields.cities == ["Salem"]

@@ -11,6 +11,7 @@ import re
 import threading
 import time
 import uuid
+from functools import partial
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
@@ -21,6 +22,7 @@ from app.core.deadline import Deadline
 from app.core.job_runs import (
     EVERY_MINUTE_BUDGET_SECONDS,
     LONG_BUDGET_SECONDS,
+    on_its_own,
     one_run_at_a_time,
     run_alone,
     within_budget,
@@ -88,6 +90,40 @@ def test_nothing_is_logged_when_the_budget_holds(caplog):
         list(within_budget(range(3), Deadline(45, Clock()), "test"))
 
     assert "job.budget_spent" not in caplog.text
+
+
+# --- one item's failure is its own ----------------------------------------------
+
+
+def test_one_item_that_fails_never_stops_the_rest_and_says_only_its_kind(caplog):
+    words = " ".join(["somebody's", "private", "words"])  # Not in the source line.
+
+    def work(item: int) -> str:
+        if item == 1:
+            raise ValueError(words)
+        return "done"
+
+    with caplog.at_level(logging.ERROR, logger="app.core.job_runs"):
+        outcomes = [on_its_own("a_job", i, partial(work, i), "failed") for i in range(3)]
+
+    assert outcomes == ["done", "failed", "done"]
+    assert "a_job.failed item_id=1 error_type=ValueError" in caplog.text
+    assert words not in caplog.text
+    # Where it broke, for whoever mends it; and each job's failures told apart.
+    (line,) = caplog.records
+    assert "a_job.failed" in line.msg
+    assert line.exc_info is not None
+    assert line.exc_info[2] is not None
+
+
+def test_a_stop_asked_for_is_never_swallowed():
+    """A shutdown is not an item's failure."""
+
+    def work() -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        on_its_own("a_job", 1, work, None)
 
 
 # --- one run at a time ---------------------------------------------------------

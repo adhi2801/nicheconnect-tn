@@ -13,7 +13,9 @@ longer matches its checkpoint: `app/modules/deal_memo/anchor_service.py`,
 audit C14; until then a failed stamp was only a warning), and the
 report-deadline warnings (`report.due_soon`, `report.overdue`: item 51,
 app/modules/admin/report_clock_service.py), which carry only a report's id,
-category and deadline. Each becomes one Sentry event. The web framework's own capture of 5xx answers is
+category and deadline, and one item of a background job that failed
+(`on_its_own`, app/core/job_runs.py), by its kind and where it broke. Each
+becomes one Sentry event. The web framework's own capture of 5xx answers is
 switched off: a 503 raised on purpose (a dependency down) is a refusal, not a
 bug, and what is reported stays exactly what the app logs as an error.
 

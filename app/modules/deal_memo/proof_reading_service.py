@@ -32,8 +32,9 @@ bill.
 import logging
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from functools import partial
 from urllib.parse import urlparse
 
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
@@ -42,7 +43,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import india_date
 from app.core.config import settings
 from app.core.deadline import Deadline
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.core.storage import FileStore, ObjectTooLarge, storage_failures
 from app.modules.campaigns.models import Application
 from app.modules.deal_memo import record_service as record
@@ -53,7 +54,7 @@ from app.modules.deal_memo.exceptions import (
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
-from app.modules.deal_memo.proof_reader import Reading, ScreenshotReader
+from app.modules.deal_memo.proof_reader import PROMPT_VERSION, Reading, ScreenshotReader
 from app.modules.deal_memo.proof_reading_models import ProofFileReading
 from app.modules.profiles.models import CreatorChannel
 
@@ -337,6 +338,37 @@ def save_reading(db: Session, file_id: uuid.UUID, reading: Reading, now: datetim
     return reading.status
 
 
+def _read_and_save(
+    db: Session,
+    reader: ScreenshotReader,
+    file_id: uuid.UUID,
+    image: bytes,
+    content_type: str,
+    now: datetime,
+) -> str:
+    """Every call that may be paid for is counted, whatever goes wrong after it, so
+    a file is tried three times, not at every run."""
+    nothing = Reading(
+        status="failed",
+        model="unknown",
+        prompt_version=PROMPT_VERSION,
+        failure="api_error",
+    )
+    try:
+        reading = reader.read(image, content_type)
+        nothing = replace(
+            nothing,
+            model=reading.model,
+            input_tokens=reading.input_tokens,
+            output_tokens=reading.output_tokens,
+        )
+        return save_reading(db, file_id, reading, now)
+    except Exception:
+        db.rollback()
+        save_reading(db, file_id, nothing, now)
+        raise
+
+
 def read_one(
     db: Session,
     store: FileStore,
@@ -380,11 +412,13 @@ def read_one(
                     type(error).__name__,
                 )
                 return SKIPPED
-            reading = reader.read(image, content_type)
-            return save_reading(db, file_id, reading, now)
+            return _read_and_save(db, reader, file_id, image, content_type, now)
         finally:
-            lock.execute(select(func.pg_advisory_unlock(LOCK_NAMESPACE, lock_key)))
-            lock.commit()
+            try:
+                db.rollback()  # Whatever failed; nothing once it is saved.
+            finally:
+                lock.execute(select(func.pg_advisory_unlock(LOCK_NAMESPACE, lock_key)))
+                lock.commit()
 
 
 def read_due(
@@ -428,7 +462,14 @@ def read_due(
     to_read = min(limit, allowance)
     outcomes: list[str] = []
     for file_id in within_budget(queue, budget, "proof_files.read"):
-        outcomes.append(read_one(db, store, reader, file_id, now))
+        outcomes.append(
+            on_its_own(
+                "proof_reading",
+                file_id,
+                partial(read_one, db, store, reader, file_id, now),
+                FAILED,
+            )
+        )
         if len(outcomes) - outcomes.count(SKIPPED) >= to_read:
             break
     return ReadingRun(

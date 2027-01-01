@@ -52,6 +52,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import Literal
 
 from sqlalchemy import exists, select
@@ -59,7 +60,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
 from app.core.deadline import Deadline
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.core.storage import FileStore
 from app.modules.auth import erasure
 from app.modules.auth import service as login
@@ -86,6 +87,7 @@ from app.modules.payment_status import upi_service as upi
 from app.modules.profiles import brand_domain_service as brand_domains
 from app.modules.profiles import connection_service as connections
 from app.modules.profiles import rate_card_service as rate_cards
+from app.modules.profiles.platform_clients import Tokens
 from app.modules.safety import block_service as blocks
 
 logger = logging.getLogger(__name__)
@@ -98,7 +100,7 @@ DELETION_WAIT = timedelta(days=30)
 DELETION_ROLES = ("brand", "creator")
 
 DeletionStatus = Literal["none", "waiting", "held"]
-Outcome = Literal["erased", "held", "waiting_for_export"]
+Outcome = Literal["erased", "held", "waiting_for_export", "failed"]
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,7 @@ class DeletionRun:
     erased: int
     held: int
     waiting_for_export: int
+    failed: int
 
 
 def _profile_ids(db: Session, account: Account) -> dict[str, uuid.UUID]:
@@ -275,14 +278,14 @@ def run_deletions(
     Once `budget` is spent no further account is started (item 118, D-186);
     the rest are still due at the next run.
 
-    Each in its own transactions, so one that fails or is held leaves the
-    rest done. Due accounts are looked at oldest first, the held ones too,
-    until the budget is spent. A held account costs one short transaction,
-    and the destroy of an export file it still has, so at pilot scale (a
-    handful due) every one is reached each run. A run cut short leaves the
-    rest for the next, and held accounts first in line could keep a later
-    one waiting run after run; that is named in D-186 (point 14), not
-    prevented here.
+    Each in its own transactions, and one that fails is logged and left due
+    while the run goes on (`on_its_own`). Due accounts are looked at oldest
+    first, the held ones too, until the budget is spent. A held account costs
+    one short transaction, and the destroy of an export file it still has, so
+    at pilot scale (a handful due) every one is reached each run. Only the
+    budget can leave some for the next run: enough held or failing accounts
+    first in line could then keep a later one waiting, which is named in
+    D-186 (point 14), not prevented here.
     """
     with session_factory() as db:
         due = list(
@@ -296,7 +299,12 @@ def run_deletions(
             ).all()
         )
     outcomes = [
-        delete_account(session_factory, store, account_id, now)
+        on_its_own(
+            "account_deletion",
+            account_id,
+            partial(delete_account, session_factory, store, account_id, now),
+            "failed",
+        )
         for account_id in within_budget(due, budget, "account_deletions.run")
     ]
     run = DeletionRun(
@@ -304,13 +312,15 @@ def run_deletions(
         erased=outcomes.count("erased"),
         held=outcomes.count("held"),
         waiting_for_export=outcomes.count("waiting_for_export"),
+        failed=outcomes.count("failed"),
     )
     logger.info(
-        "account_deletion.run due=%d erased=%d held=%d waiting_for_export=%d",
+        "account_deletion.run due=%d erased=%d held=%d waiting_for_export=%d failed=%d",
         run.due,
         run.erased,
         run.held,
         run.waiting_for_export,
+        run.failed,
     )
     return run
 
@@ -395,6 +405,7 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
         db.commit()
         return "waiting_for_export"
 
+    access: dict[str, Tokens] = {}
     if isinstance(profile, Brand):
         departures.end_for_brand(db, profile.id, applications, now)
         brand_domains.erase_for_brand(db, profile.id)
@@ -409,7 +420,7 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
         matching.erase_for_creator(db, profile.id)
         creator_lists.erase_for_creator(db, profile.id)
         campaign_alerts.erase_for_creator(db, profile.id)
-        connections.erase_for_creator(db, profile.id)
+        access = connections.erase_for_creator(db, profile.id)
     notifications.erase_for_account(db, account.id)
     connections.erase_attempts_for_account(db, account.id)
     blocks.erase_for_account(db, account.id)
@@ -419,6 +430,8 @@ def erase(db: Session, account_id: uuid.UUID, now: datetime) -> Outcome | None:
     erasure.empty_identity(db, account, profile, now)
     db.commit()
     logger.info("account_deletion.erased account_id=%s", account_id)
+    # With no transaction open, as storage is called.
+    connections.end_access(access)
     return "erased"
 
 

@@ -34,7 +34,7 @@ more work"):
    | data exports (45 s) | one S3 destroy or write, 30 s | 75 s |
    | alerts (45 s) | one push service, 15 s | 60 s |
    | brand domain checks (45 s) | TXT at two resolvers 2 x 15 s, RDAP's file and the registry 2 x 15 s | 105 s |
-   | account deletions (10 min) | S3 destroy 30 s for each export file the account still has | 600 s + 30 s a file |
+   | account deletions (10 min) | S3 destroy 30 s for each export file the account still has, Google's revoke 15 s | 615 s + 30 s a file |
    | daily checkpoint stamps (10 min) | two timestamp authorities, 2 x 15 s | 630 s |
    | connection refresh (10 min) | the platform's refresh and its profile, 2 x 15 s | 630 s |
 
@@ -149,3 +149,31 @@ def within_budget[T](
             logger.warning("job.budget_spent job=%s left=%d", job, len(queue) - done)
             return
         yield item
+
+
+class ItemFailed(Exception):
+    """Stands in for an item's own error in the log: its kind and where it was
+    raised, never its message, which could carry personal data (backend.md 9)."""
+
+
+def on_its_own[T, F](
+    job: str, item_id: object, work: Callable[[], T], otherwise: F
+) -> T | F:
+    """`work`, whose failure is this one item's alone: `otherwise`, and the run goes
+    on. Most jobs take the oldest first, so one that always fails would else stop
+    every item behind it, run after run. Called around one item whose unsaved work
+    is rolled back, so it is still due; one that costs money to try counts its own
+    tries. The error is ours to see."""
+    try:
+        return work()
+    except Exception as error:
+        kind = type(error).__name__
+        # The job's name is in the text itself, or error tracking would file
+        # every job's failures as one.
+        logger.error(
+            job + ".failed item_id=%s error_type=%s",
+            item_id,
+            kind,
+            exc_info=ItemFailed(kind).with_traceback(error.__traceback__),
+        )
+        return otherwise

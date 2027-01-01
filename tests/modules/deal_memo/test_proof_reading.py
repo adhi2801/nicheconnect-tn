@@ -675,6 +675,49 @@ def test_a_store_that_fails_one_file_leaves_it_due_and_reads_the_rest(
     assert reading_for(db, first_id) is not None
 
 
+def test_a_reader_that_breaks_on_one_file_never_stops_the_rest(client, db, clock, deal):
+    _, creator, memo_id = deal
+    first_id, second_id = cleaned(client, db, clock, creator, memo_id, count=2)
+
+    class Broken(FakeReader):
+        def read(self, image: bytes, content_type: str) -> Reading:
+            if not self.images:
+                self.images.append(image)
+                raise RuntimeError("an error nobody planned for")
+            return super().read(image, content_type)
+
+    result = run(db, clock, Broken())
+
+    assert (result.read, result.failed) == (1, 1)
+    assert reading_for(db, second_id) is not None
+    # Counted as a try, so it waits its turn and is tried three times at most.
+    assert reading_for(db, first_id).attempts == 1
+    assert run(db, clock, FakeReader()).read == 0
+    clock.advance(reading_service.RETRY_AFTER)
+    assert run(db, clock, FakeReader()).read == 1
+
+
+def test_a_reading_that_cannot_be_saved_is_counted_and_the_next_is_saved(
+    client, db, clock, deal
+):
+    _, creator, memo_id = deal
+    first_id, second_id = cleaned(client, db, clock, creator, memo_id, count=2)
+
+    class Broken(FakeReader):
+        def read(self, image: bytes, content_type: str) -> Reading:
+            first = not self.images
+            self.overrides = {"handle": "a\x00"} if first else {}
+            return super().read(image, content_type)
+
+    result = run(db, clock, Broken())
+
+    assert (result.read, result.failed) == (1, 1)
+    assert reading_for(db, second_id).status == "read"
+    failed = reading_for(db, first_id)
+    assert (failed.status, failed.failure, failed.attempts) == ("failed", "api_error", 1)
+    assert failed.input_tokens == 3400
+
+
 PER_RUN = reading_service.PER_RUN
 
 

@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import logging
+from contextlib import nullcontext
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,9 +18,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.storage import memory_store
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
-from app.modules.me import export_service
+from app.modules.me import account_deletion_service, export_service
 from app.modules.profiles.connection_models import (
     ConnectedAccount,
     ConnectionAttempt,
@@ -296,6 +298,97 @@ def test_disconnecting_deletes_and_revokes(client, db, creator, platforms):
         404,
         "connection_not_found",
     )
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_deleting_the_account_ends_our_access_there_too(
+    client, db, clock, creator, platforms, monkeypatch, on
+):
+    """Or their Google account would list us as allowed in for good."""
+    connected(client, creator, platforms, "youtube", code="yt")
+    account = db.get_one(Account, creator.account_id)
+    account.deletion_requested_at = clock.now - account_deletion_service.DELETION_WAIT
+    account.deletion_takes_effect_at = clock.now
+    db.commit()
+    monkeypatch.setattr(settings, "platform_connections_enabled", on)
+    gone_when_asked = []
+    revoke = platforms["youtube"].revoke
+
+    def watched(tokens):
+        gone_when_asked.append(
+            db.scalar(select(Account.deleted_at).where(Account.id == creator.account_id))
+            is not None
+        )
+        revoke(tokens)
+
+    monkeypatch.setattr(platforms["youtube"], "revoke", watched)
+
+    run = account_deletion_service.run_deletions(
+        lambda: nullcontext(db), memory_store(), clock.now
+    )
+
+    assert run.erased == 1
+    # Nothing is called while the feature is off, as when disconnecting.
+    assert platforms["youtube"].revoked == (["access-for-yt"] if on else [])
+    assert gone_when_asked == ([True] if on else [])
+
+
+def leaving(db, clock, creator):
+    account = db.get_one(Account, creator.account_id)
+    account.deletion_requested_at = clock.now - account_deletion_service.DELETION_WAIT
+    account.deletion_takes_effect_at = clock.now
+    db.commit()
+    return account
+
+
+def erased_now(db, clock):
+    return account_deletion_service.run_deletions(
+        lambda: nullcontext(db), memory_store(), clock.now
+    ).erased
+
+
+@pytest.mark.parametrize("fault", ["a platform that breaks", "tokens we cannot open"])
+def test_nothing_about_a_platform_keeps_somebody_here(
+    client, db, clock, creator, platforms, monkeypatch, fault
+):
+    connected(client, creator, platforms, "youtube", code="yt")
+    account = leaving(db, clock, creator)
+
+    def breaks(tokens):
+        raise RuntimeError("an error nobody planned for")
+
+    if fault == "a platform that breaks":
+        monkeypatch.setattr(platforms["youtube"], "revoke", breaks)
+    else:
+        db.scalars(select(ConnectedAccount)).one().access_token_sealed = b"short"
+        db.commit()
+
+    assert erased_now(db, clock) == 1
+    db.refresh(account)
+    assert account.deleted_at is not None
+
+
+def test_a_channel_connected_while_the_account_goes_is_not_kept(
+    client, db, clock, creator, platforms, monkeypatch
+):
+    """The platform is asked with nothing locked, so the erasure can run then."""
+    leaving(db, clock, creator)
+    platforms["youtube"].profiles["yt"] = profile(user_id="1784")
+    state = start(client, creator, "youtube")["state"]
+    read = platforms["youtube"].profile
+
+    def erased_meanwhile(tokens):
+        assert erased_now(db, clock) == 1
+        return read(tokens)
+
+    monkeypatch.setattr(platforms["youtube"], "profile", erased_meanwhile)
+
+    response = complete(client, creator, state, "yt", "youtube")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "connection_attempt_invalid"
+    assert db.scalars(select(ConnectedAccount)).all() == []
+    assert platforms["youtube"].revoked == ["access-for-yt"]
 
 
 def test_disconnecting_works_with_the_switch_off(client, creator, platforms, monkeypatch):

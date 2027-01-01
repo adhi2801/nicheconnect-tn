@@ -398,3 +398,55 @@ def test_a_run_whose_budget_is_spent_drafts_nothing_and_leaves_it_waiting(
     )
     # Still waiting: the next run, with time to spare, drafts it.
     assert brief_service.run(db, drafter, clock.now, budget=Deadline(45)).drafted == 1
+
+
+def test_one_draft_that_cannot_be_made_never_stops_the_rest(client, db, clock, drafter):
+    """Oldest first: every draft behind it would otherwise wait for good."""
+
+    class Broken(FakeDrafter):
+        def draft(self, idea: str) -> Drafted:
+            if not self.ideas:
+                self.ideas.append(idea)
+                raise RuntimeError("an error nobody planned for")
+            return super().draft(idea)
+
+    oldest = brand_user(db, clock)
+    first = ask(client, oldest)
+    clock.advance(timedelta(seconds=1))
+    ask(client, brand_user(db, clock))
+
+    run = brief_service.run(db, Broken(), clock.now)
+
+    assert (run.failed, run.drafted) == (1, 1)
+    # Still waiting, so the next run tries it again.
+    assert brief_service.run(db, FakeDrafter(), clock.now).drafted == 1
+    assert (
+        client.get(first.headers["Location"], headers=oldest.headers).json()["status"]
+        == "ready"
+    )
+
+
+def test_a_draft_that_can_never_be_saved_is_paid_for_three_times_and_counted(
+    client, db, clock, drafter, monkeypatch
+):
+    """Or it would be asked for every minute of its week, and never be counted."""
+    brand = brand_user(db, clock)
+    asked = ask(client, brand)
+    clock.advance(timedelta(seconds=1))
+    behind = ask(client, brand_user(db, clock))
+    bad = Drafted(
+        FIELDS.model_copy(update={"title": "a\x00"}), None, "fake", input_tokens=5
+    )
+    answers = FakeDrafter(bad, Drafted(FIELDS, None, "fake"), bad, bad)
+
+    first = brief_service.run(db, answers, clock.now)
+    # The same session goes on, whatever the first left in it.
+    assert (first.failed, first.drafted) == (1, 1)
+    assert behind.status_code in (201, 202)
+    for _ in range(5):
+        brief_service.run(db, answers, clock.now)
+
+    assert len(answers.ideas) == 4
+    assert brief_service.drafted_in_last_day(db, clock.now) == 3 + 1
+    shown = client.get(asked.headers["Location"], headers=brand.headers).json()
+    assert shown["status"] == "failed"

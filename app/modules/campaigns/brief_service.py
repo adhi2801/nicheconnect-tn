@@ -26,8 +26,9 @@ nothing here creates or changes a campaign.
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import case, delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
@@ -36,7 +37,7 @@ from app.core import rollout
 from app.core.config import settings
 from app.core.deadline import Deadline
 from app.core.export import MAX_ROWS_PER_SECTION, ExportedSection, allow, build_section
-from app.core.job_runs import within_budget
+from app.core.job_runs import on_its_own, within_budget
 from app.modules.auth.brand_access import BrandAccess
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
@@ -181,6 +182,21 @@ def save(db: Session, draft_id: uuid.UUID, drafted: Drafted, now: datetime) -> s
     return outcome
 
 
+def _draft_and_save(
+    db: Session, drafter: BriefDrafter, draft_id: uuid.UUID, idea: str, now: datetime
+) -> str:
+    """Every call that may be paid for is counted, whatever goes wrong after it:
+    or one draft could be asked for every minute of its week."""
+    drafted = Drafted(None, "api_error", model="unknown")
+    try:
+        drafted = drafter.draft(idea)
+        return save(db, draft_id, drafted, now)
+    except Exception:
+        db.rollback()
+        save(db, draft_id, replace(drafted, fields=None, failure="api_error"), now)
+        raise
+
+
 def draft_one(
     db: Session, drafter: BriefDrafter, draft_id: uuid.UUID, now: datetime
 ) -> str:
@@ -202,10 +218,13 @@ def draft_one(
             db.rollback()
             if idea is None:
                 return "skipped"
-            return save(db, draft_id, drafter.draft(idea), now)
+            return _draft_and_save(db, drafter, draft_id, idea, now)
         finally:
-            lock.execute(select(func.pg_advisory_unlock(LOCK_NAMESPACE, lock_key)))
-            lock.commit()
+            try:
+                db.rollback()  # Whatever failed; nothing once it is saved.
+            finally:
+                lock.execute(select(func.pg_advisory_unlock(LOCK_NAMESPACE, lock_key)))
+                lock.commit()
 
 
 def run(
@@ -263,7 +282,12 @@ def run(
         after = (page[-1].created_at, page[-1].id)
     queue = queue[:wanted]
     outcomes = [
-        draft_one(db, drafter, draft_id, now)
+        on_its_own(
+            "brief_draft",
+            draft_id,
+            partial(draft_one, db, drafter, draft_id, now),
+            "failed",
+        )
         for draft_id in within_budget(queue, budget, "brief_drafts.run")
     ]
     return DraftRun(
