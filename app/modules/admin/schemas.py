@@ -139,7 +139,11 @@ class AdminAccountRead(BaseModel):
     suspension_reason: ReportCategory | None
     profile: AdminProfileRead | None
     deals: int = Field(description="Deal memos this account is a party to")
-    reports_about_open: int
+    reports_about_open: int = Field(
+        description=(
+            "Reports, not people: one person may have one open for each category (D-269)"
+        )
+    )
     reports_about_total: int
     reports_made: int
 

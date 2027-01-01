@@ -1,8 +1,10 @@
 """Users reporting a creator, a brand or a campaign (D-061).
 
 A report must point at something that exists; nobody may report
-themselves; and a second report of the same thing while the first is open
-changes nothing and says so, rather than filling the queue with duplicates.
+themselves; and a second report of the same thing, for the same reason, while
+the first is open changes nothing and says so, rather than filling the queue
+with duplicates. For another reason it is another report, with its own clock
+(D-269): an urgent one must never wait behind a slower one.
 The person who reported can always see what became of each report (item
 102): a report nobody answers teaches people to stop reporting.
 
@@ -56,13 +58,18 @@ def _owner_account_id(db: Session, subject_kind: str, subject_id: uuid.UUID) -> 
 
 
 def _open_report(
-    db: Session, reporter: Account, subject_kind: str, subject_id: uuid.UUID
+    db: Session,
+    reporter: Account,
+    subject_kind: str,
+    subject_id: uuid.UUID,
+    category: str,
 ) -> Report | None:
     return db.scalars(
         select(Report).where(
             Report.reporter_account_id == reporter.id,
             Report.subject_kind == subject_kind,
             Report.subject_id == subject_id,
+            Report.category == category,
             Report.status == "open",
         )
     ).first()
@@ -81,7 +88,7 @@ def file_report(
     if _owner_account_id(db, subject_kind, subject_id) == reporter.id:
         raise CannotReportYourself()
 
-    existing = _open_report(db, reporter, subject_kind, subject_id)
+    existing = _open_report(db, reporter, subject_kind, subject_id, category)
     if existing is not None:
         return Filed(existing, already_open=True)
 
@@ -117,7 +124,7 @@ def file_report(
     except IntegrityError:
         # Two taps at once: the partial unique index let only one through.
         db.rollback()
-        found = _open_report(db, reporter, subject_kind, subject_id)
+        found = _open_report(db, reporter, subject_kind, subject_id, category)
         if found is None:
             raise
         return Filed(found, already_open=True)

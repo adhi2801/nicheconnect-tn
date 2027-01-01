@@ -1,7 +1,7 @@
 """Users reporting a creator, a brand or a campaign (D-061)."""
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -86,11 +86,58 @@ def test_reporting_the_same_thing_again_changes_nothing_and_says_so(
 ):
     first = report(client, brand, "creator", creator_id(db, creator))
 
-    again = report(client, brand, "creator", creator_id(db, creator), category="abuse")
+    again = report(client, brand, "creator", creator_id(db, creator), note="Again.")
 
     assert again.status_code == 200
     assert again.json()["id"] == first.json()["id"]
-    assert again.json()["category"] == "fake_profile"  # unchanged
+    assert again.json()["note"] is None  # unchanged
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "hours"),
+    [
+        ("non_payment", "intimate_content", 2),
+        ("spam", "impersonation", 2),
+        ("impersonation", "non_payment", 7 * 24),
+    ],
+)
+def test_another_kind_of_complaint_is_a_report_of_its_own(
+    client, db, brand, creator, clock, admin, first, second, hours
+):
+    """An urgent complaint must not wait behind a slower one (D-269)."""
+    subject = brand_id(db, brand)
+    earlier = report(
+        client, creator, "brand", subject, category=first, note="Late."
+    ).json()
+
+    filed = report(client, creator, "brand", subject, category=second, note="Worse.")
+
+    assert filed.status_code == 201
+    body = filed.json()
+    assert body["id"] != earlier["id"]
+    assert (body["category"], body["note"]) == (second, "Worse.")
+    assert datetime.fromisoformat(body["due_at"]) == clock.now + timedelta(hours=hours)
+    mine = client.get(MINE, headers=creator.headers).json()["items"]
+    assert {(r["category"], r["due_at"]) for r in mine} == {
+        (r["category"], r["due_at"]) for r in (earlier, body)
+    }
+    received = [
+        n
+        for n in client.get(NOTIFICATIONS, headers=creator.headers).json()["items"]
+        if n["notification_type"] == "report_received"
+    ]
+    assert {n["details"]["category"] for n in received} == {first, second}
+
+    resolve(client, admin, body["id"], "dismissed", "Looked at it.")
+
+    left = client.get(MINE, headers=creator.headers).json()["items"]
+    assert [r["id"] for r in left if r["status"] == "open"] == [earlier["id"]]
+    (answered,) = [
+        n
+        for n in client.get(NOTIFICATIONS, headers=creator.headers).json()["items"]
+        if n["notification_type"] == "report_resolved"
+    ]
+    assert answered["details"]["category"] == second
 
 
 # --- acknowledged at once, with its deadline (item 51) -----------------------------------
@@ -158,7 +205,7 @@ def test_a_second_report_of_the_same_thing_is_not_acknowledged_again(
 ):
     first = report(client, brand, "creator", creator_id(db, creator)).json()
 
-    again = report(client, brand, "creator", creator_id(db, creator), category="abuse")
+    again = report(client, brand, "creator", creator_id(db, creator))
 
     assert again.json()["due_at"] == first["due_at"]  # the first deadline stands
     received = [
@@ -352,6 +399,7 @@ def test_resolving_tells_the_reporter_and_nobody_else(client, db, clock, admin, 
     assert told[0]["details"] == {
         "report_id": filed,
         "subject_kind": "creator",
+        "category": "fake_profile",
         "outcome": "dismissed",
     }
     reported_side = client.get(NOTIFICATIONS, headers=reported.headers).json()["items"]

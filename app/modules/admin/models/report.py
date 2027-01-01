@@ -40,12 +40,15 @@ class Report(Base):
         CheckConstraint(
             "(status = 'open') = (resolved_at IS NULL)", name="resolved_when_closed"
         ),
-        # One open report per person per subject: a second is the same report.
+        # One open report per person, subject and category: a second is the same
+        # report. Another category is another complaint, with its own legal
+        # clock (D-269).
         Index(
-            "uq_report_open_per_reporter",
+            "uq_report_open_per_reporter_category",
             "reporter_account_id",
             "subject_kind",
             "subject_id",
+            "category",
             unique=True,
             postgresql_where=text("status = 'open'"),
         ),

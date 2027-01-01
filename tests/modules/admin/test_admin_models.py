@@ -103,15 +103,16 @@ def test_a_suspension_reason_must_be_a_known_category(db):
 # --- reports ---------------------------------------------------------------------------
 
 
-def test_one_open_report_per_reporter_per_subject(db):
+def test_one_open_report_per_reporter_subject_and_category(db):
     reporter = create_account(db, "brand")
     subject = uuid.uuid4()
     db.add(report(reporter, subject_id=subject))
+    db.add(report(reporter, subject_id=subject, category="intimate_content"))
     db.flush()
 
     said = refused(db, adding(db, report(reporter, subject_id=subject)))
 
-    assert said.constraint_name == "uq_report_open_per_reporter"
+    assert said.constraint_name == "uq_report_open_per_reporter_category"
 
 
 def test_a_resolved_report_does_not_block_a_new_one(db):

@@ -26,13 +26,14 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.modules.admin.models.report import Report
 from app.modules.deal_memo import record_service
 from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes.models import Dispute
 from app.modules.payment_status.correction_models import PaymentReferenceCorrection
 from app.modules.payment_status.models import PaymentStatus
 from tests.deal_flow import accepted_memo, brand_user, creator_user
-from tests.factories import build_brand, create_account, unique_test_phone
+from tests.factories import FIXED_NOW, build_brand, create_account, unique_test_phone
 
 VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 
@@ -83,6 +84,7 @@ REFUSING = {
     "7d1b6f0c2e94": "payments a creator says never arrived, and their sealed entries",
     "d7a3c5e9f012": "payment references corrected, and their sealed entries",
     "f6c1a9d4e257": "payments both sides have disputed",
+    "a7d2c95e1b48": "two open reports by one person about one item",
     "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
 }
@@ -1156,3 +1158,22 @@ def test_a_payment_both_sides_have_disputed(client, db, clock):
     assert f"{before + 1} payment(s) have a dispute from each side" in refusal(
         db, "f6c1a9d4e257"
     )
+
+
+def test_two_kinds_of_open_report_about_one_item(db):
+    reporter, subject = create_account(db, "creator"), uuid.uuid4()
+    for category in ("non_payment", "intimate_content"):
+        db.add(
+            Report(
+                reporter_account_id=reporter.id,
+                subject_kind="brand",
+                subject_id=subject,
+                category=category,
+                status="open",
+                created_at=FIXED_NOW,
+                due_at=FIXED_NOW + timedelta(hours=2),
+            )
+        )
+    db.flush()
+
+    assert "1 item(s) have two open reports by one person" in refusal(db, "a7d2c95e1b48")

@@ -280,6 +280,8 @@ def resolve_report(
         details={
             "report_id": str(report.id),
             "subject_kind": report.subject_kind,
+            # One item may have a report of each kind by one person (D-269).
+            "category": report.category,
             "outcome": outcome,
         },
     )

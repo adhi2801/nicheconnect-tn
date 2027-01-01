@@ -3630,3 +3630,18 @@ Newest entries at the bottom.
   6. **What it cannot stop:** friends agreeing a larger fee that nobody pays. `distinct_creators` beside it shows how many people the record rests on. A creator's own delivery record can be built from tiny deals the same way, and says nothing of it yet.
   7. No table, column or query is added. The line itself is still to build on the website, and Erode Harish's yes is owed before `docs/standards/ux.md` section 5 asks for it, and `docs/standards/trust-and-safety.md`'s row on pumped records names it.
 - Proven by: `test_reliability.py`, `test_reliability_api.py` and `test_debts_follow_the_owner_api.py` in `tests/modules/payment_status/`, with 11 rules broken on purpose and seen caught.
+
+## D-269: A report of another kind is a report of its own, with its own clock
+- Date: 2027-01-01
+- Approved by: Adhi, in session, "yes" to one open report per person for each kind of complaint, and to the changed key on the `report` table.
+- Context: the check of reports (C19). One person could have one open report about an item, whatever it was about (D-061). A report of intimate images or impersonation (2 hours, D-103) made while one of non-payment (7 days) was open answered with the earlier one, and was never recorded.
+- Options considered: A) one open report per person, item and category; B) move the open report to the shorter clock; C) as it was.
+- Chosen: A.
+- Reason: each complaint keeps its own words, clock, acknowledgement and answer. B makes two complaints one, and the slower is lost. The 2026 amendment cut the window for intimate images and impersonation to [2 hours](https://www.outlookindia.com/national/centre-cuts-sensitive-content-takedown-window-to-2-hours-all-you-need-to-know), and Meta [reviews the most severe first](https://transparency.meta.com/policies/improving/prioritizing-content-review/) (search results, 1 January 2027). No source found says how others treat two kinds of complaint about one item; this is our own judgement.
+- Consequences / follow-ups:
+  1. **Amends D-061's "one open report per reporter per subject".** The same category again still changes nothing and answers with the first, so new words in it are not added.
+  2. One migration changes the key. No row changes. Undoing it refuses while anyone has two open reports about one item.
+  3. One person can have up to seven open about one item, one for each category. The limits on filing, 10 an hour and 30 a day, are unchanged, and a report alone still hides nothing (D-104).
+  4. Answering one leaves the others open: each needs its own answer, and the notice of it now says which category it was.
+  5. Erode Harish's yes is owed before the report row of `docs/standards/trust-and-safety.md` says it.
+- Proven by: `tests/modules/admin/test_reports_api.py` and `test_admin_models.py`; four at once in `test_report_concurrency.py`; the undo in `tests/modules/test_refusing_downgrades.py`.

@@ -41,9 +41,10 @@ _ERRORS: ResponseDocs = {
     status_code=status.HTTP_201_CREATED,
     summary="Report a creator, a brand or a campaign",
     description=(
-        "Flags it for an admin to look at. Reporting the same thing again "
-        "while your first report is still open changes nothing and answers "
-        "200 with that report, rather than 201. You cannot report yourself. "
+        "Flags it for an admin to look at. Reporting the same thing again in "
+        "the same category while your first report is still open changes "
+        "nothing and answers 200 with that report, rather than 201. In another "
+        "category it is a report of its own, with its own deadline. You cannot report yourself. "
         "At most 10 reports an hour."
     ),
     responses={
