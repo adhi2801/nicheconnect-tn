@@ -20,11 +20,18 @@ from app.modules.admin import takedown_service as service
 from app.modules.admin.models.admin_action import AdminAction
 from app.modules.auth.models.account import Account
 from app.modules.auth.models.brand import Brand
+from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Campaign
 from app.modules.notifications.models import Notification
 from app.modules.safety.takedown_models import Takedown
 from app.modules.safety.takedown_service import move_owner
-from tests.factories import build_brand, build_campaign, create_account, unique_test_phone
+from tests.factories import (
+    build_brand,
+    build_campaign,
+    build_creator,
+    create_account,
+    unique_test_phone,
+)
 from tests.modules.conftest import CONCURRENCY_NOW
 from tests.owner import owner_engine
 
@@ -50,12 +57,19 @@ def world() -> Iterator[dict[str, uuid.UUID]]:
         session.flush()
         campaign = build_campaign(session, status="open", brand_id=brand.id)
         session.add(campaign)
+        leaver = create_account(session, "creator", phone=unique_test_phone())
+        creator = build_creator(
+            session, account_id=leaver.id, handle=f"tk{uuid.uuid4().hex[:12]}"
+        )
+        session.add(creator)
         session.commit()
         ids = {
             "campaign": campaign.id,
             "brand": brand.id,
             "owner": owner.id,
             "taker": taker.id,
+            "leaver": leaver.id,
+            "creator": creator.id,
             **{f"admin{n}": admin.id for n, admin in enumerate(admins)},
         }
     admin_ids = [ids[f"admin{n}"] for n in range(THREADS)]
@@ -71,20 +85,27 @@ def world() -> Iterator[dict[str, uuid.UUID]]:
             )
             connection.execute(
                 delete(Takedown).where(
-                    Takedown.subject_id.in_([ids["campaign"], ids["brand"]])
+                    Takedown.subject_id.in_(
+                        [ids["campaign"], ids["brand"], ids["creator"]]
+                    )
                 )
             )
         with SessionLocal() as session:
             session.execute(
                 delete(Notification).where(
-                    Notification.account_id.in_([ids["owner"], ids["taker"]])
+                    Notification.account_id.in_(
+                        [ids["owner"], ids["taker"], ids["leaver"]]
+                    )
                 )
             )
             session.execute(delete(Campaign).where(Campaign.id == ids["campaign"]))
             session.execute(delete(Brand).where(Brand.id == ids["brand"]))
+            session.execute(delete(Creator).where(Creator.id == ids["creator"]))
             session.execute(
                 delete(Account).where(
-                    Account.id.in_([ids["owner"], ids["taker"], *admin_ids])
+                    Account.id.in_(
+                        [ids["owner"], ids["taker"], ids["leaver"], *admin_ids]
+                    )
                 )
             )
             session.commit()
@@ -191,6 +212,38 @@ def test_four_admins_lifting_at_once_lift_it_once(world, slow_writes):
     assert (restored, logged) == (1, 1)
 
 
+def place_during(
+    world,
+    kind: str,
+    change: Callable[[], None],
+    holding: threading.Event,
+    release: threading.Event,
+) -> None:
+    """Place a takedown while `change` holds the item's row, then let it finish."""
+
+    def place() -> None:
+        with SessionLocal() as session:
+            service.withhold(
+                session,
+                session.get_one(Account, world["admin0"]),
+                subject_kind=kind,
+                subject_id=world[kind],
+                order=order(),
+                report_id=None,
+                note="The order names it.",
+                now=CONCURRENCY_NOW,
+            )
+
+    changer, placer = (threading.Thread(target=f) for f in (change, place))
+    changer.start()
+    assert holding.wait(10)
+    placer.start()
+    placer.join(1)
+    release.set()
+    changer.join(10)
+    placer.join(10)
+
+
 @pytest.mark.parametrize("kind", ["brand", "campaign"])
 def test_a_takedown_placed_as_the_brand_changes_hands_names_the_new_owner(world, kind):
     """The new owner is the one to be told, and the old one reads it no more."""
@@ -206,27 +259,7 @@ def test_a_takedown_placed_as_the_brand_changes_hands_names_the_new_owner(world,
             move_owner(session, world["owner"], world["taker"], CONCURRENCY_NOW)
             session.commit()
 
-    def place() -> None:
-        with SessionLocal() as session:
-            service.withhold(
-                session,
-                session.get_one(Account, world["admin0"]),
-                subject_kind=kind,
-                subject_id=world[kind],
-                order=order(),
-                report_id=None,
-                note="The order names it.",
-                now=CONCURRENCY_NOW,
-            )
-
-    mover, placer = (threading.Thread(target=f) for f in (hand_over_slowly, place))
-    mover.start()
-    assert holding.wait(10)
-    placer.start()
-    placer.join(1)
-    release.set()
-    mover.join(10)
-    placer.join(10)
+    place_during(world, kind, hand_over_slowly, holding, release)
 
     with SessionLocal() as session:
         owners = session.scalars(
@@ -239,3 +272,29 @@ def test_a_takedown_placed_as_the_brand_changes_hands_names_the_new_owner(world,
             )
         ).all()
     assert (owners, told) == ([world["taker"]], [world["taker"]])
+
+
+def test_a_takedown_placed_as_a_creator_is_erased_keeps_nothing_erased(world):
+    holding, release = threading.Event(), threading.Event()
+
+    def erase_slowly() -> None:
+        # As an erasure does: the creator's row lock, then the profile emptied.
+        with SessionLocal() as session:
+            creator = session.get_one(Creator, world["creator"], with_for_update=True)
+            holding.set()
+            release.wait(10)
+            creator.display_name = "Deleted account"
+            creator.bio = None
+            session.commit()
+
+    with SessionLocal() as session:
+        session.get_one(Creator, world["creator"]).bio = "Salem food, every day."
+        session.commit()
+
+    place_during(world, "creator", erase_slowly, holding, release)
+
+    with SessionLocal() as session:
+        kept = session.scalars(
+            select(Takedown.preserved).where(Takedown.subject_id == world["creator"])
+        ).one()
+    assert (kept["display_name"], kept["bio"]) == ("Deleted account", None)

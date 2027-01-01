@@ -142,7 +142,9 @@ def _subject(
     A brand's row is locked as it is read, the lock a hand-over takes first
     (D-148): a takedown placed as the brand changes hands waits and names the
     new owner, and a hand-over after it finds the takedown and moves it. Read
-    without it, the takedown stayed the old owner's for good.
+    without it, the takedown stayed the old owner's for good. A creator's row
+    is locked too, as an erasure does (D-122): one placed as the account is
+    erased waits, and never saves the profile that was just erased.
     Raises TakedownSubjectNotFound.
     """
     if subject_kind == "campaign":
@@ -155,7 +157,12 @@ def _subject(
         if row is not None:
             return row[1], _campaign_text(row[0])
     elif subject_kind == "creator":
-        creator = db.get(Creator, subject_id)
+        creator = db.get(
+            Creator,
+            subject_id,
+            with_for_update={"key_share": True},
+            populate_existing=True,
+        )
         if creator is not None:
             return creator.account_id, _creator_text(db, creator)
     else:
