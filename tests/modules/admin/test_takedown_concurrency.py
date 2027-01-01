@@ -298,6 +298,8 @@ def test_a_takedown_placed_as_a_creator_is_erased_keeps_nothing_erased(world):
                 creator_id=world["creator"],
                 platform="instagram",
                 profile_url="https://www.instagram.com/salem.food/",
+                followers=5000,
+                figures_as_of=CONCURRENCY_NOW.date(),
             )
         )
         session.commit()
