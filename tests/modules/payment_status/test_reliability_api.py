@@ -4,9 +4,10 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.modules.auth.models.brand import Brand
+from app.modules.campaigns.models import Campaign
 from tests.deal_flow import (
     LINK,
     MEMOS_URL,
@@ -25,10 +26,10 @@ def brand_id_of(db, user) -> str:
     return str(db.scalar(select(Brand.id).where(Brand.account_id == user.account_id)))
 
 
-def approved_deal(client: TestClient, db, clock, brand, creator=None) -> str:
+def approved_deal(client: TestClient, db, clock, brand, creator=None, **terms) -> str:
     """One deal taken all the way to approved work, so payment is open."""
     creator = creator or creator_user(db, clock)
-    memo_id = accepted_memo(client, brand, creator)
+    memo_id = accepted_memo(client, brand, creator, **terms)
     proof_id = client.post(
         f"{MEMOS_URL}/{memo_id}/proof",
         json={"content_url": LINK, "format": "reel", "disclosure_confirmed": True},
@@ -50,10 +51,10 @@ def pay(client, brand, memo_id) -> None:
     assert response.status_code == 200, response.text
 
 
-def paid_deal(client, db, clock, brand) -> None:
+def paid_deal(client, db, clock, brand, **terms) -> None:
     """A deal the brand says it paid and the creator confirmed."""
     creator = creator_user(db, clock)
-    memo_id = approved_deal(client, db, clock, brand, creator)
+    memo_id = approved_deal(client, db, clock, brand, creator, **terms)
     pay(client, brand, memo_id)
     confirm(client, creator, memo_id)
 
@@ -109,6 +110,34 @@ def test_three_deals_paid_on_time_reads_as_a_clean_record(client, db, brand, clo
     assert body["deals_paid"] == 3
     assert body["paid_on_time_share"] == 1.0
     assert body["median_days_to_pay"] == 0
+
+
+def test_a_record_built_on_one_rupee_deals_says_so(client, db, brand, clock):
+    for _ in range(3):
+        paid_deal(client, db, clock, brand, fee_amount_paise=100)
+
+    body = client.get(
+        reliability_url(brand_id_of(db, brand)), headers=brand.headers
+    ).json()
+
+    assert body["mostly_very_small"] is True
+    assert (body["deals_paid"], body["paid_on_time_share"]) == (3, 1.0)
+
+
+def test_a_brand_paying_mostly_commission_is_not_called_a_small_one(
+    client, db, brand, clock
+):
+    """Only the fixed part of a commission is on the record (D-268)."""
+    for _ in range(3):
+        paid_deal(client, db, clock, brand, fee_amount_paise=50_000)
+    db.execute(update(Campaign).values(campaign_type="commission"))
+
+    body = client.get(
+        reliability_url(brand_id_of(db, brand)), headers=brand.headers
+    ).json()
+
+    assert body["mostly_very_small"] is None
+    assert body["deals_completed"] == 3
 
 
 # --- a brand that does not pay --------------------------------------------

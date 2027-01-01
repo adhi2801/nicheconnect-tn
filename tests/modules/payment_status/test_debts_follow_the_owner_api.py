@@ -11,11 +11,13 @@ sent late does not lift the debt, since only the creator can say it came.
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import select, update
 
 from app.core.clock import india_date
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.brand_team import BrandHandover
+from app.modules.campaigns.models import Campaign
 from app.modules.deal_memo.models import DealMemo
 from app.modules.payment_status import reliability
 from tests.deal_flow import User, accepted_memo, creator_user
@@ -58,6 +60,25 @@ def record(client, reader: User, brand_id: str) -> dict:
     return response.json()
 
 
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [("paid", True), ("local_business", True), ("direct", True), ("commission", None)],
+)
+def test_the_deals_that_follow_an_owner_keep_the_kind_they_were(
+    client, db, clock, owner, kind, said
+):
+    """Only the fixed part of a commission is on the record (D-268)."""
+    for _ in range(3):
+        approved_deal(client, db, clock, owner, fee_amount_paise=50_000)
+    db.execute(update(Campaign).values(campaign_type=kind))
+    clock.advance(LONG_UNPAID)
+    handed_over(client, db, clock, owner)
+
+    seen = record(client, creator_user(db, clock), new_brand(db, owner))
+
+    assert (seen["deals_unpaid"], seen["mostly_very_small"]) == (3, said)
+
+
 def test_a_new_brand_carries_the_debts_its_owner_handed_away(client, db, clock, owner):
     creator = creator_user(db, clock)
     old = brand_id_of(db, owner)
@@ -71,6 +92,7 @@ def test_a_new_brand_carries_the_debts_its_owner_handed_away(client, db, clock, 
     assert (seen["deals_unpaid"], seen["currently_overdue"]) == (3, 3)
     assert (seen["status"], seen["paid_on_time_share"]) == ("has_payment_history", 0.0)
     assert seen["distinct_creators"] == 3
+    assert seen["mostly_very_small"] is False
     assert record(client, creator, old)["deals_unpaid"] == 3
 
 

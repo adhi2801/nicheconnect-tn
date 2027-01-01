@@ -3475,6 +3475,18 @@
             ],
             "title": "Median Days To Pay"
           },
+          "mostly_very_small": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "More than half the settled deals were for under 1,000 rupees each. When true, say beside the figures that most of these deals were very small, and nothing more: it takes nothing from the deals never paid. No amount is ever given. A deal paid by commission is never called small, since we hold only its fixed part. Null below three completed deals of other kinds (D-268)",
+            "title": "Mostly Very Small"
+          },
           "paid_on_time_share": {
             "anyOf": [
               {
@@ -3519,7 +3531,8 @@
           "currently_overdue",
           "paid_on_time_share",
           "median_days_to_pay",
-          "distinct_creators"
+          "distinct_creators",
+          "mostly_very_small"
         ],
         "title": "BrandReliabilityRead",
         "type": "object"

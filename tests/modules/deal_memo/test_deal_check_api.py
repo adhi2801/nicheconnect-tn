@@ -191,12 +191,17 @@ def test_the_creator_reads_facts_about_the_brand_and_only_this_brand(
     owner = db.get_one(Account, brand.account_id)
     assert about["account_created_on"] == india_date(owner.created_at).isoformat()
     record = about["payment_record"]
+    page = client.get(
+        f"/api/v1/brands/{about['brand_id']}/reliability", headers=creator.headers
+    )
+    assert record == page.json()
     assert record["brand_id"] == about["brand_id"]
     # One confirmed; one marked paid and argued about, which only the brand says
     # it paid (D-249).
     assert (record["deals_completed"], record["deals_paid"]) == (1, 1)
     assert record["deals_paid_unconfirmed"] == 1
     assert record["distinct_creators"] == 1
+    assert record["mostly_very_small"] is None  # one deal says nothing yet
     assert record["verified_domain"] is None
     assert record["brand_name_flag"] is None
     assert about["disputes"] == {

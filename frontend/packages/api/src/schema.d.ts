@@ -6170,6 +6170,11 @@ export interface components {
             distinct_creators: number;
             /** Median Days To Pay */
             median_days_to_pay: number | null;
+            /**
+             * Mostly Very Small
+             * @description More than half the settled deals were for under 1,000 rupees each. When true, say beside the figures that most of these deals were very small, and nothing more: it takes nothing from the deals never paid. No amount is ever given. A deal paid by commission is never called small, since we hold only its fixed part. Null below three completed deals of other kinds (D-268)
+             */
+            mostly_very_small: boolean | null;
             /** Paid On Time Share */
             paid_on_time_share: number | null;
             /**

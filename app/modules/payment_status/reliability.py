@@ -4,7 +4,7 @@ A creator deciding whether to spend a week filming for someone has one
 question: does this brand actually pay? This answers it from what happened,
 never from an opinion.
 
-Four things shape the design, and all four are about not misleading
+Six things shape the design, and all six are about not misleading
 somebody who is about to risk a week of work.
 
 **1. Silence must not launder a bad record.** The strongest finding in the
@@ -49,6 +49,11 @@ hand an indebted brand to an account of their own and open a clean one the same
 minute. So a brand also counts the deals its present owner agreed while they
 owned a brand they have handed over, until the creator confirms each one was
 paid. The brand handed over keeps its own record whole.
+
+**6. A clean record can be bought with one-rupee deals (D-268).** The least a
+deal can be for is one paisa, so three of them with friends read as three paid
+on time. No count or share changes, since each is true; `mostly_very_small`
+says what the record rests on.
 """
 
 import statistics
@@ -93,6 +98,10 @@ from app.modules.safety.blocks import not_blocked_with_brand
 # Below this, the figures are withheld rather than shown with a caveat
 # nobody reads (D-027).
 MIN_DEALS_FOR_HISTORY = 3
+
+# Under a thousand rupees. Our own figure, with no source: to be set again from
+# what real deals are worth (D-268).
+VERY_SMALL_DEAL_PAISE = 1_000_00
 
 # A record that has reached a settled outcome. `late` is missing on purpose:
 # it is still live, and counting a payment that is four days overdue as a
@@ -146,6 +155,9 @@ class ReliabilityRecord:
     # How many different creators the settled deals were with (item 61):
     # many deals with one creator say less than the same number across many.
     distinct_creators: int
+    # Whether more than half the settled deals were for very little. One paid by
+    # commission is never called small. None when fewer than three are not.
+    mostly_very_small: bool | None
 
     @property
     def has_history(self) -> bool:
@@ -181,8 +193,8 @@ def _is_settled(
 
 def _carried_payments(
     db: Session, brand_ids: set[uuid.UUID]
-) -> list[tuple[uuid.UUID, PaymentStatus, uuid.UUID]]:
-    """(brand, payment, creator) for deals each brand's present owner agreed
+) -> list[tuple[uuid.UUID, PaymentStatus, uuid.UUID, str]]:
+    """(brand, payment, creator, campaign type) for deals each brand's present owner agreed
     for a brand they have since handed over, in one query, each once.
 
     Only those agreed while the brand was theirs: an earlier owner's deals and
@@ -193,7 +205,7 @@ def _carried_payments(
     """
     owned = aliased(Brand)
     rows = db.execute(
-        select(owned.id, PaymentStatus, Application.creator_id)
+        select(owned.id, PaymentStatus, Application.creator_id, Campaign.campaign_type)
         .join(BrandHandover, BrandHandover.former_owner_account_id == owned.account_id)
         .join(Campaign, Campaign.brand_id == BrandHandover.brand_id)
         .join(Application, Application.campaign_id == Campaign.id)
@@ -211,7 +223,7 @@ def _carried_payments(
         )
         .order_by(PaymentStatus.due_on, PaymentStatus.id)
     ).tuples()
-    return [(brand_id, payment, creator_id) for brand_id, payment, creator_id in rows]
+    return list(rows)
 
 
 def _days_to_pay(payment: PaymentStatus) -> int:
@@ -228,6 +240,15 @@ def _paid_on_time(payment: PaymentStatus) -> bool:
     return sent_in_full_on(payment) <= payment.due_on
 
 
+def _mostly_very_small(whole_fees_paise: list[int], settled: int) -> bool | None:
+    """Whether more than half of all the settled deals were very small. None when
+    fewer than three have a fee we know to be the whole of it."""
+    if len(whole_fees_paise) < MIN_DEALS_FOR_HISTORY:
+        return None
+    small = sum(1 for fee in whole_fees_paise if fee < VERY_SMALL_DEAL_PAISE)
+    return small * 2 > settled
+
+
 def build_record(
     payments: list[PaymentStatus],
     brand_id: uuid.UUID,
@@ -236,6 +257,7 @@ def build_record(
     creator_of: dict[uuid.UUID, uuid.UUID] | None = None,
     denied_until_late: set[uuid.UUID] | None = None,
     day_unknown: set[uuid.UUID] | None = None,
+    fee_is_part: Collection[uuid.UUID] = (),
 ) -> ReliabilityRecord:
     """Work the record out from payment rows. Pure, so it is easy to trust.
 
@@ -253,6 +275,9 @@ def build_record(
     `day_unknown` holds those `late_confirmation` marks NO_DAY: they
     leave the share paid on time altogether, unless the brand's own date was
     already late. So does one whose rest was sent after the due date.
+
+    `fee_is_part` holds the payments of commission deals: the fee we hold is only
+    the fixed part, so it says nothing of how large the deal was (D-268).
     """
     argued_about = disputed or set()
     denied_ids = denied_until_late or set()
@@ -322,6 +347,14 @@ def build_record(
         paid_on_time_share=on_time_share,
         median_days_to_pay=median_days,
         distinct_creators=len({creators.get(payment.id) for payment in settled} - {None}),
+        mostly_very_small=_mostly_very_small(
+            [
+                payment.amount_paise
+                for payment in settled
+                if payment.id not in fee_is_part
+            ],
+            len(settled),
+        ),
     )
 
 
@@ -345,7 +378,12 @@ def for_brands(
     if not brand_ids:
         return {}
     rows = db.execute(
-        select(Campaign.brand_id, PaymentStatus, Application.creator_id)
+        select(
+            Campaign.brand_id,
+            PaymentStatus,
+            Application.creator_id,
+            Campaign.campaign_type,
+        )
         .join(Application, Application.campaign_id == Campaign.id)
         .join(DealMemo, DealMemo.application_id == Application.id)
         .join(PaymentStatus, PaymentStatus.deal_memo_id == DealMemo.id)
@@ -356,17 +394,20 @@ def for_brands(
         brand_id: [] for brand_id in brand_ids
     }
     creator_of: dict[uuid.UUID, uuid.UUID] = {}
-    for brand_id, payment, creator_id in rows:
+    fee_is_part: set[uuid.UUID] = set()
+    for brand_id, payment, creator_id, campaign_type in [
+        *rows,
+        *_carried_payments(db, brand_ids),
+    ]:
         by_brand[brand_id].append(payment)
         creator_of[payment.id] = creator_id
-    for brand_id, payment, creator_id in _carried_payments(db, brand_ids):
-        by_brand[brand_id].append(payment)
-        creator_of[payment.id] = creator_id
+        if campaign_type == "commission":
+            fee_is_part.add(payment.id)
     disputed = disputes.open_on(db, set(creator_of), today).by_creator
     denied, no_day = late_confirmation.confirmed_late(db, set(creator_of))
     return {
         brand_id: build_record(
-            payments, brand_id, today, disputed, creator_of, denied, no_day
+            payments, brand_id, today, disputed, creator_of, denied, no_day, fee_is_part
         )
         for brand_id, payments in by_brand.items()
     }

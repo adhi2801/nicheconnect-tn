@@ -3613,3 +3613,20 @@ Newest entries at the bottom.
   8. **Where it shows:** on the deal's proof and the brand's answer to it. Not in the notice, the content library or the campaign report, and silence can still approve a proof the brand never opened (D-146).
   9. Still for the website: the question before sending, and the line on the brand's side.
 - Proven by: `tests/modules/deal_memo/test_proof_reuse_api.py`, with 24 rules broken on purpose and seen caught; speed in `docs/PERFORMANCE.md`.
+
+## D-268: A payment record resting mostly on very small deals says so
+- Date: 2026-12-31
+- Approved by: Adhi, in session, "yes" to a line, "most of these deals were very small", beside a brand's payment record when its typical (median) deal is under ₹1,000; and on 1 January 2027, "yes" to showing it only when more than half are, and to leaving commission deals out; then, the same day, "yes" to counting them in the total while never calling them small, so the line is only said when it is true.
+- Context: the check of the payment record (C16). A deal can be for as little as one paisa, so a brand could make three with friends for a rupee each and read as paying everyone on time.
+- Options considered: A) say it beside the record; B) weigh larger deals more, as Upwork's score does (search result, 31 December 2026); C) leave small deals out; D) set a least fee.
+- Chosen: A.
+- Reason: the record is what happened, not a score (D-027). B and C would publish a share that is not true of the brand, and D would shut out honest small work.
+- Consequences / follow-ups:
+  1. `mostly_very_small` on the brand's payment record, wherever it is shown: the brand's page, the deal check and matched campaigns. True when more than half the settled deals were under ₹1,000 each; exactly half is not "most". Null below three completed deals of other kinds than commission.
+  2. **A deal paid by commission is never called small,** though it counts among all the deals the small ones must be more than half of: we hold only its fixed fee, so an honest brand paying mostly commission would read as doing tiny deals. A cheat could call tiny deals commission to stay out of it, and with three deals one is enough, since only two are then left to judge; `distinct_creators` still shows how many people the record rests on.
+  3. **No count or share changes,** and no amount is given: with few deals it would tell what a creator was paid. A little still shows: with three deals and the line, somebody paid more than ₹1,000 knows the other two were paid less.
+  4. Only settled deals are looked at, so large deals opened to hide it change nothing until they settle, paid or not, which the record then shows.
+  5. **₹1,000 is our own figure, with no source.** It is to be set again from what real deals are worth.
+  6. **What it cannot stop:** friends agreeing a larger fee that nobody pays. `distinct_creators` beside it shows how many people the record rests on. A creator's own delivery record can be built from tiny deals the same way, and says nothing of it yet.
+  7. No table, column or query is added. The line itself is still to build on the website, and Erode Harish's yes is owed before `docs/standards/ux.md` section 5 asks for it, and `docs/standards/trust-and-safety.md`'s row on pumped records names it.
+- Proven by: `test_reliability.py`, `test_reliability_api.py` and `test_debts_follow_the_owner_api.py` in `tests/modules/payment_status/`, with 11 rules broken on purpose and seen caught.

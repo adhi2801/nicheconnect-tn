@@ -56,9 +56,11 @@ def denied_on(day: int, **overrides) -> PaymentStatus:
     )
 
 
-def never_paid(due_on: date = date(2026, 8, 1)) -> PaymentStatus:
+def never_paid(due_on: date = date(2026, 8, 1), **overrides) -> PaymentStatus:
     """Long past due and past the silence window: an unpaid record."""
-    return record(due_on=due_on, created_at=datetime(2026, 7, 25, 9, 0, tzinfo=UTC))
+    return record(
+        due_on=due_on, created_at=datetime(2026, 7, 25, 9, 0, tzinfo=UTC), **overrides
+    )
 
 
 def build(payments, today=TODAY):
@@ -578,3 +580,94 @@ def test_when_no_day_is_known_there_is_no_share_to_give():
 
     assert record.has_history
     assert (record.paid_on_time_share, record.median_days_to_pay) == (None, None)
+
+
+# --- a record built on very small deals (D-268) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rupees", "said"),
+    [
+        ([1, 1, 1], True),
+        ([1, 999, 50_000], True),
+        # A thousand is not under a thousand.
+        ([1, 1_000, 50_000], False),
+        ([1, 8_000, 8_000], False),
+        # Half of them is not most of them.
+        ([1, 1, 8_000, 8_000], False),
+        ([500, 500, 1_200, 1_200], False),
+        ([1, 1, 1, 8_000], True),
+    ],
+)
+def test_a_record_resting_mostly_on_very_small_deals_says_so(rupees, said):
+    deals = [confirmed_on(5, amount_paise=amount * 100) for amount in rupees]
+
+    seen = build(deals)
+
+    assert seen.mostly_very_small is said
+    # Said beside the record, never taken off it.
+    assert (seen.deals_paid, seen.paid_on_time_share) == (len(deals), 1.0)
+
+
+def test_one_paisa_under_a_thousand_rupees_is_very_small():
+    assert build([confirmed_on(5, amount_paise=99_999)] * 3).mostly_very_small is True
+
+
+def test_two_small_deals_are_too_few_to_say_it():
+    assert build([confirmed_on(5, amount_paise=100)] * 2).mostly_very_small is None
+
+
+def test_only_settled_deals_say_what_the_record_rests_on():
+    """Neither a payment not yet due nor one only the brand vouches for, or
+    large ones could be opened to hide it."""
+    small = [confirmed_on(5, amount_paise=100)] * 3
+    large = [
+        record(due_on=TODAY, amount_paise=9_000_000),
+        paid_on(5, amount_paise=9_000_000),
+    ]
+
+    assert build(small + large * 3).mostly_very_small is True
+
+    settled = [confirmed_on(5)] * 3
+    not_yet = [record(due_on=TODAY, amount_paise=100)] * 4
+
+    assert build(settled + not_yet).mostly_very_small is False
+
+
+def test_unpaid_deals_are_among_them():
+    small = [confirmed_on(5, amount_paise=100)] * 2
+
+    assert build([*small, never_paid(), never_paid()]).mostly_very_small is False
+
+
+def test_small_deals_never_paid_are_said_beside_the_debt_not_in_its_place():
+    seen = build([never_paid(amount_paise=90_000) for _ in range(3)])
+
+    assert seen.mostly_very_small is True
+    assert (seen.deals_unpaid, seen.paid_on_time_share) == (3, 0.0)
+
+
+def test_a_deal_with_no_day_we_can_state_is_still_a_deal():
+    deals = [confirmed_on(5, id=uuid.uuid4(), amount_paise=100) for _ in range(3)]
+
+    seen = reliability.build_record(deals, BRAND, TODAY, day_unknown={deals[0].id})
+
+    assert seen.paid_on_time_share is None
+    assert seen.mostly_very_small is True
+
+
+def test_a_deal_paid_by_commission_is_never_called_small():
+    """We hold only its fixed part. It is still one of the deals the line is about,
+    or "most of these" would be false."""
+    small = [confirmed_on(5, id=uuid.uuid4(), amount_paise=100) for _ in range(3)]
+    large = [confirmed_on(5, id=uuid.uuid4()) for _ in range(3)]
+
+    def said(payments, commission):
+        return reliability.build_record(
+            payments, BRAND, TODAY, fee_is_part={deal.id for deal in commission}
+        ).mostly_very_small
+
+    assert said(small, small[:1]) is None
+    assert said(small + large, small) is False
+    assert said(small + large[:2], large[:2]) is True
+    assert said(small + large, large) is False
