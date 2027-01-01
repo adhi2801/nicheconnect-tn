@@ -130,6 +130,7 @@ _LINK_ERRORS: ResponseDocs = {
         "suspended or left"
     ),
     422: problem_doc("The `Offer-Token` header is missing or too long"),
+    451: problem_doc("The creator is withheld for legal reasons (item 52)"),
     429: problem_doc("Too many requests; see the Retry-After header"),
     503: _OFF,
 }
@@ -197,7 +198,8 @@ def to_read(offer: DirectOffer, now: datetime) -> DirectOfferRead:
             "The creator profile has not been created yet; `due_date_has_passed`; "
             "`direct_offer_own_number` (your own number); "
             "`direct_offer_stopped_by_recipient` (the number stopped your offers); "
-            "`creator_left`"
+            "`creator_left`; `own_content_withheld` (your profile is withheld "
+            "for legal reasons)"
         ),
         422: problem_doc(
             "A field is missing or invalid; a due date more than a year ahead (`content_due_on`)"

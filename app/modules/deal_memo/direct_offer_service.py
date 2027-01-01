@@ -146,7 +146,8 @@ from app.modules.notifications import service as notifications
 from app.modules.profiles import brand_name_service
 from app.modules.profiles.exceptions import EmailTaken, MustBeAnAdult
 from app.modules.profiles.profile_service import is_adult
-from app.modules.safety import blocks
+from app.modules.safety import blocks, takedowns
+from app.modules.safety.exceptions import ContentWithheld, OwnContentWithheld
 
 logger = logging.getLogger(__name__)
 
@@ -276,7 +277,9 @@ def send(
     everyone, a withdrawn offer in both since D-235 and a stopped one not in
     the 10).
     Raises DueDateHasPassed,
-    DueDateTooFar, CreatorLeft, DirectOfferOwnNumber,
+    DueDateTooFar, CreatorLeft, OwnContentWithheld (their profile is withheld
+    for legal reasons, and a new offer would reach someone new: D-104),
+    DirectOfferOwnNumber,
     DirectOfferStoppedByRecipient, and DirectOfferDailyLimit,
     DirectOfferCreatorNumberLimit and DirectOfferNumberLimit (each 429 with
     Retry-After).
@@ -299,6 +302,9 @@ def send(
         # Deleted meanwhile (D-122): nothing new starts with someone who left.
         db.rollback()
         raise CreatorLeft()
+    if takedowns.is_withheld(db, "creator", creator.id):
+        db.rollback()
+        raise OwnContentWithheld()
     phone: str = fields.pop("brand_phone")
     if phone == own_phone:
         db.rollback()
@@ -540,6 +546,8 @@ def _lock(db: Session, offer: DirectOffer, *, shared: bool = False) -> None:
 class LinkView:
     offer: DirectOffer
     creator: Creator
+    # The creator's profile is withheld for legal reasons (item 52).
+    withheld: bool
 
 
 def _find_by_token(db: Session, token: str) -> LinkView:
@@ -548,7 +556,7 @@ def _find_by_token(db: Session, token: str) -> LinkView:
     if not rules.is_link_token(token):
         raise DirectOfferNotFound()
     found = db.execute(
-        select(DirectOffer, Creator)
+        select(DirectOffer, Creator, takedowns.not_withheld("creator", Creator.id))
         .join(Creator, Creator.id == DirectOffer.creator_id)
         .where(
             DirectOffer.token_hash == rules.hash_link_token(token),
@@ -557,19 +565,23 @@ def _find_by_token(db: Session, token: str) -> LinkView:
     ).first()
     if found is None:
         raise DirectOfferNotFound()
-    return LinkView(offer=found[0], creator=found[1])
+    return LinkView(offer=found[0], creator=found[1], withheld=not found[2])
 
 
 def open_link(db: Session, token: str, now: datetime) -> LinkView:
     """What the brand sees at the link, while the offer waits.
 
     The first opening is noted for the creator's list, in one statement
-    that only an unopened offer matches. Raises DirectOfferNotFound and the
-    ended errors, so a link that no longer works says why.
+    that only an unopened offer matches. Raises DirectOfferNotFound,
+    ContentWithheld and the ended errors, so a link that no longer works says why.
     """
     view = _find_by_token(db, token)
     ensure_on()
     _ensure_waiting(db, view.offer, now)
+    if view.withheld:
+        # The link shows the creator to someone new, so a takedown of their
+        # profile reaches it (D-104). Stopping and withdrawing stay open.
+        raise ContentWithheld()
     # Only an unopened offer is written to: every later reading is the one
     # query that found it.
     if view.offer.opened_at is None:
@@ -637,7 +649,7 @@ def request_code(
     nor its expiry, nor a later refusal tells the creator, who holds the
     link too, that a block exists. Only its delivery is left out.
 
-    Raises DirectOfferNotFound, the ended errors, DirectOfferStopped,
+    Raises DirectOfferNotFound, the ended errors, ContentWithheld, DirectOfferStopped,
     DirectOfferCodesUsedUp, DirectOfferCodeDailyLimit, OtpSendLimitReached
     and CodesResting (the budget across every number, D-227).
     """
@@ -654,6 +666,10 @@ def request_code(
     _lock_creator_codes(db, creator_id)
     _lock(db, view.offer, shared=True)
     _ensure_waiting(db, view.offer, now)
+    if takedowns.is_withheld(db, "creator", creator_id):
+        # Asked under the locks, so one landing meanwhile is seen (D-104).
+        db.rollback()
+        raise ContentWithheld()
     if _codes_for_offer(db, view.offer.id) >= rules.CODES_PER_OFFER:
         db.rollback()
         raise DirectOfferCodesUsedUp()
@@ -825,7 +841,7 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
     account and the creator have blocked each other, either way (item 59),
     is refused exactly as an expired offer is (D-207): the creator holds
     the link too, and must not learn that a block exists. Raises
-    DirectOfferNotFound, the ended errors, OtpVerifyLimitReached, OtpInvalid,
+    DirectOfferNotFound, the ended errors, ContentWithheld, OtpVerifyLimitReached, OtpInvalid,
     DirectOfferTermsMismatch, DueDateHasPassed, BrandAccountExists,
     DirectOfferOwnNumber, PhoneChangeWaiting, RoleMismatch, AccountSuspended,
     MustBeAnAdult, EmailTaken and BrandNameNeedsDomain (item 75).
@@ -869,6 +885,10 @@ def accept(db: Session, token: str, fields: dict[str, Any], now: datetime) -> Ac
     if offer.recipient_phone != phone:  # pragma: no cover - ended above
         db.rollback()
         raise DirectOfferNotFound()
+    if takedowns.is_withheld(db, "creator", creator.id):
+        # Asked under the locks, so one landing meanwhile is seen (D-104).
+        db.rollback()
+        raise ContentWithheld()
     if _number_blocks_creator(db, phone, creator.account_id):
         # Answered as an offer whose days ran out, byte for byte, so the
         # creator, who holds the link and could ask, learns nothing (D-207).

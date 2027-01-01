@@ -139,6 +139,10 @@ def _subject(
 ) -> tuple[uuid.UUID, dict[str, Any]]:
     """The owner's account and the item's visible text, as it stands now.
 
+    A brand's row is locked as it is read, the lock a hand-over takes first
+    (D-148): a takedown placed as the brand changes hands waits and names the
+    new owner, and a hand-over after it finds the takedown and moves it. Read
+    without it, the takedown stayed the old owner's for good.
     Raises TakedownSubjectNotFound.
     """
     if subject_kind == "campaign":
@@ -146,6 +150,7 @@ def _subject(
             select(Campaign, Brand.account_id)
             .join(Brand, Brand.id == Campaign.brand_id)
             .where(Campaign.id == subject_id)
+            .with_for_update(key_share=True, of=Brand)
         ).first()
         if row is not None:
             return row[1], _campaign_text(row[0])
@@ -154,7 +159,9 @@ def _subject(
         if creator is not None:
             return creator.account_id, _creator_text(db, creator)
     else:
-        brand = db.get(Brand, subject_id)
+        brand = db.get(
+            Brand, subject_id, with_for_update={"key_share": True}, populate_existing=True
+        )
         if brand is not None:
             return brand.account_id, _brand_text(db, brand)
     raise TakedownSubjectNotFound()
@@ -208,8 +215,7 @@ def withhold(
     Raises TakedownSubjectNotFound, ReportNotFound, ReportNamesAnotherItem,
     OrderTimeNotPossible and AlreadyWithheld.
     """
-    # Reads only, with nothing locked, so a refusal here needs no rollback.
-    owner_account_id, preserved = _subject(db, subject_kind, subject_id)
+    # The clock first: it only reads, so its refusals hold no lock.
     received_at, due_at = _clock(
         db,
         order=order,
@@ -218,6 +224,7 @@ def withhold(
         subject_id=subject_id,
         now=now,
     )
+    owner_account_id, preserved = _subject(db, subject_kind, subject_id)
     takedown = Takedown(
         subject_kind=subject_kind,
         subject_id=subject_id,

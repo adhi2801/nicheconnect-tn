@@ -23,6 +23,7 @@ from app.modules.auth.models.brand import Brand
 from app.modules.campaigns.models import Campaign
 from app.modules.notifications.models import Notification
 from app.modules.safety.takedown_models import Takedown
+from app.modules.safety.takedown_service import move_owner
 from tests.factories import build_brand, build_campaign, create_account, unique_test_phone
 from tests.modules.conftest import CONCURRENCY_NOW
 from tests.owner import owner_engine
@@ -39,6 +40,7 @@ def world() -> Iterator[dict[str, uuid.UUID]]:
             for _ in range(THREADS)
         ]
         owner = create_account(session, "brand", phone=unique_test_phone())
+        taker = create_account(session, "brand", phone=unique_test_phone())
         brand = build_brand(
             session,
             account_id=owner.id,
@@ -53,6 +55,7 @@ def world() -> Iterator[dict[str, uuid.UUID]]:
             "campaign": campaign.id,
             "brand": brand.id,
             "owner": owner.id,
+            "taker": taker.id,
             **{f"admin{n}": admin.id for n, admin in enumerate(admins)},
         }
     admin_ids = [ids[f"admin{n}"] for n in range(THREADS)]
@@ -67,16 +70,22 @@ def world() -> Iterator[dict[str, uuid.UUID]]:
                 delete(AdminAction).where(AdminAction.admin_account_id.in_(admin_ids))
             )
             connection.execute(
-                delete(Takedown).where(Takedown.subject_id == ids["campaign"])
+                delete(Takedown).where(
+                    Takedown.subject_id.in_([ids["campaign"], ids["brand"]])
+                )
             )
         with SessionLocal() as session:
             session.execute(
-                delete(Notification).where(Notification.account_id == ids["owner"])
+                delete(Notification).where(
+                    Notification.account_id.in_([ids["owner"], ids["taker"]])
+                )
             )
             session.execute(delete(Campaign).where(Campaign.id == ids["campaign"]))
             session.execute(delete(Brand).where(Brand.id == ids["brand"]))
             session.execute(
-                delete(Account).where(Account.id.in_([ids["owner"], *admin_ids]))
+                delete(Account).where(
+                    Account.id.in_([ids["owner"], ids["taker"], *admin_ids])
+                )
             )
             session.commit()
 
@@ -180,3 +189,53 @@ def test_four_admins_lifting_at_once_lift_it_once(world, slow_writes):
     assert len(wins) == 1
     assert [r.code for r in refusals] == ["takedown_already_lifted"] * (THREADS - 1)
     assert (restored, logged) == (1, 1)
+
+
+@pytest.mark.parametrize("kind", ["brand", "campaign"])
+def test_a_takedown_placed_as_the_brand_changes_hands_names_the_new_owner(world, kind):
+    """The new owner is the one to be told, and the old one reads it no more."""
+    holding, release = threading.Event(), threading.Event()
+
+    def hand_over_slowly() -> None:
+        # As a hand-over does: the brand's row lock, its owner, its takedowns.
+        with SessionLocal() as session:
+            brand = session.get_one(Brand, world["brand"], with_for_update=True)
+            holding.set()
+            release.wait(10)
+            brand.account_id = world["taker"]
+            move_owner(session, world["owner"], world["taker"], CONCURRENCY_NOW)
+            session.commit()
+
+    def place() -> None:
+        with SessionLocal() as session:
+            service.withhold(
+                session,
+                session.get_one(Account, world["admin0"]),
+                subject_kind=kind,
+                subject_id=world[kind],
+                order=order(),
+                report_id=None,
+                note="The order names it.",
+                now=CONCURRENCY_NOW,
+            )
+
+    mover, placer = (threading.Thread(target=f) for f in (hand_over_slowly, place))
+    mover.start()
+    assert holding.wait(10)
+    placer.start()
+    placer.join(1)
+    release.set()
+    mover.join(10)
+    placer.join(10)
+
+    with SessionLocal() as session:
+        owners = session.scalars(
+            select(Takedown.owner_account_id).where(Takedown.subject_id == world[kind])
+        ).all()
+        told = session.scalars(
+            select(Notification.account_id).where(
+                Notification.notification_type == "content_withheld",
+                Notification.account_id.in_([world["owner"], world["taker"]]),
+            )
+        ).all()
+    assert (owners, told) == ([world["taker"]], [world["taker"]])

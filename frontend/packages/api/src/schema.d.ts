@@ -17218,6 +17218,16 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
+            /** @description The creator is withheld for legal reasons (item 52) */
+            451: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
             /** @description `direct_offers_unavailable`: direct offers are off until the notice wording exists */
             503: {
                 headers: {
@@ -17292,6 +17302,16 @@ export interface operations {
             };
             /** @description `otp_send_limit_reached`: the number has had 3 offer codes in the last 24 hours; `direct_offer_code_daily_limit`: no more codes today for this creator's offers; or too many requests. Wait the seconds in Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The creator is withheld for legal reasons (item 52) */
+            451: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31638,6 +31658,16 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
+            /** @description The creator is withheld for legal reasons (item 52) */
+            451: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": unknown;
+                };
+            };
             /** @description `direct_offers_unavailable`: direct offers are off until the notice wording exists */
             503: {
                 headers: {
@@ -31885,7 +31915,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description The creator profile has not been created yet; `due_date_has_passed`; `direct_offer_own_number` (your own number); `direct_offer_stopped_by_recipient` (the number stopped your offers); `creator_left` */
+            /** @description The creator profile has not been created yet; `due_date_has_passed`; `direct_offer_own_number` (your own number); `direct_offer_stopped_by_recipient` (the number stopped your offers); `creator_left`; `own_content_withheld` (your profile is withheld for legal reasons) */
             409: {
                 headers: {
                     [name: string]: unknown;
