@@ -60,13 +60,14 @@ EVIDENCE_HOSTS: tuple[str, ...] = (
 )
 
 
-# Hosts that do nothing but send the reader on to another address.
+# Hosts that do nothing but send the reader on, or ask them to sign in.
 REDIRECT_HOSTS: tuple[str, ...] = (
     "l.instagram.com",
     "l.facebook.com",
     "lm.facebook.com",
     "l.threads.net",
     "l.threads.com",
+    "accounts.snapchat.com",
 )
 # Pages on a known site that send the reader on, or ask them to sign in, allow
 # an app or hand something over. By site, then by whole steps of the path, so a
@@ -74,22 +75,40 @@ REDIRECT_HOSTS: tuple[str, ...] = (
 # in a code, so the page itself is refused, not only an address seen in it.
 REFUSED_PAGES: dict[str, tuple[str, ...]] = {
     "instagram.com": ("oauth", "accounts"),
-    "threads.net": ("oauth",),
-    "threads.com": ("oauth",),
+    "threads.net": ("oauth", "login"),
+    "threads.com": ("oauth", "login"),
     "youtube.com": ("redirect", "attribution_link", "signin"),
     "facebook.com": ("l.php", "flx", "dialog", "login", "login.php"),
-    "x.com": ("i/redirect", "i/oauth2", "i/flow", "oauth"),
-    "twitter.com": ("i/redirect", "i/oauth2", "i/flow", "oauth"),
-    "linkedin.com": ("redir", "safety/go", "slink", "oauth", "login", "uas"),
+    "x.com": ("i/redirect", "i/oauth2", "i/flow", "oauth", "login"),
+    "twitter.com": ("i/redirect", "i/oauth2", "i/flow", "oauth", "login"),
+    "linkedin.com": (
+        "redir",
+        "safety/go",
+        "slink",
+        "oauth",
+        "login",
+        "uas",
+        "checkpoint",
+    ),
     "docs.google.com": ("forms",),
-    "dropbox.com": ("request", "oauth2", "login"),
+    "dropbox.com": ("request", "file_requests", "oauth2", "login"),
 }
-# What the sites add themselves to say where a link was copied from.
-TRACKING_NAMES = frozenset(
-    {"embeds_referring_euri", "embeds_referring_origin", "ref_url"}
-)
+# What a site adds itself to say where a link was copied from, on that site only.
+# One of them may hold another address, and that is the site's own note.
+TRACKING_NAMES: dict[str, frozenset[str]] = {
+    "youtube.com": frozenset(
+        {"embeds_referring_euri", "embeds_referring_origin", "embeds_euri"}
+    ),
+    "x.com": frozenset({"ref_url", "original_referer"}),
+    "twitter.com": frozenset({"ref_url", "original_referer"}),
+    "linkedin.com": frozenset({"lipi", "original_referer"}),
+}
 # Facebook puts its API's version before the page: /v19.0/dialog/oauth.
 _VERSION = re.compile(r"v\d+(\.\d+)?")
+# Google puts whose account it is before the page: /u/0/forms, /a/acme.in/forms.
+_GOOGLE_ACCOUNT = frozenset({"u", "a"})
+# A browser reads https:/evil.in as https://evil.in.
+_ADDRESS = re.compile(r"//|https?:", re.IGNORECASE)
 # Encoded over and over, an address is still one. Past this many times it is
 # nobody's Share button.
 MAX_DECODES = 5
@@ -106,28 +125,36 @@ def _decoded(text: str) -> str | None:
     return None
 
 
-def _carries_an_address(query: str, fragment: str) -> bool:
+def _carries_an_address(host: str, query: str, fragment: str) -> bool:
     """Whether the link holds another address, however encoded."""
+    notes = {
+        name
+        for site, names in TRACKING_NAMES.items()
+        if host_allowed(host, (site,))
+        for name in names
+    }
     parts = [
-        part
-        for part in query.split("&")
-        if part.partition("=")[0].lower() not in TRACKING_NAMES
+        part for part in query.split("&") if part.partition("=")[0].lower() not in notes
     ]
     return any(
-        plain is None or "//" in plain for plain in map(_decoded, [*parts, fragment])
+        plain is None or _ADDRESS.search(plain)
+        for plain in map(_decoded, [*parts, fragment])
     )
 
 
 def _leads_elsewhere(host: str, path: str) -> bool:
     """Whether the page is one that sends the reader on, or asks for something."""
     plain = _decoded(path)
-    if plain is None or "//" in plain or host in REDIRECT_HOSTS:
+    if plain is None or _ADDRESS.search(plain) or host in REDIRECT_HOSTS:
         return True
-    steps = [step.lower() for step in plain.split("/") if step]
+    # /redirect;x is /redirect to a site that reads what follows a semicolon.
+    steps = [step.partition(";")[0].lower() for step in plain.split("/") if step]
     if "." in steps or ".." in steps:
         return True  # /x/../redirect opens /redirect
     if steps and _VERSION.fullmatch(steps[0]):
         steps = steps[1:]
+    while host == "docs.google.com" and steps and steps[0] in _GOOGLE_ACCOUNT:
+        steps = steps[2:]
     return any(
         host_allowed(host, (site,)) and steps[: len(page.split("/"))] == page.split("/")
         for site, pages in REFUSED_PAGES.items()
@@ -157,7 +184,9 @@ def checked_link(url: str, allowed: tuple[str, ...]) -> str:
         raise PydanticCustomError(
             "link_not_allowed", "Use the plain link the app's Share button gives you"
         )
-    if not host.isascii() or any(label.startswith("xn--") for label in host.split(".")):
+    if not re.fullmatch(r"[a-z0-9.-]+", host) or any(
+        label.startswith("xn--") for label in host.split(".")
+    ):
         raise PydanticCustomError(
             "link_not_allowed", "That link's address is not allowed"
         )
@@ -168,7 +197,7 @@ def checked_link(url: str, allowed: tuple[str, ...]) -> str:
             {"hosts": ", ".join(allowed)},
         )
     if _leads_elsewhere(host, parts.path) or _carries_an_address(
-        parts.query, parts.fragment
+        host, parts.query, parts.fragment
     ):
         raise PydanticCustomError(
             "link_leads_elsewhere",

@@ -127,7 +127,33 @@ EVIL = "https%3A%2F%2Fevil.in%2Flogin"
         "https://x.com/i/oauth2/authorize?client_id=1",
         "https://www.facebook.com/dialog/oauth?client_id=1",
         "https://www.facebook.com/v19.0/dialog/oauth?client_id=1",
+        "https://www.youtube.com/redirect;x?q=evil.in",
+        "https://www.youtube.com/signin?next=abc",
+        "https://www.instagram.com/accounts/login/",
+        "https://www.instagram.com/oauth/authorize?client_id=1",
+        "https://www.threads.net/login",
+        "https://www.threads.com/login",
+        "https://www.threads.net/oauth/authorize?client_id=1",
+        "https://www.threads.com/oauth/authorize?client_id=1",
+        "https://www.facebook.com/login/?next=abc",
+        "https://www.facebook.com/login.php?next=abc",
+        "https://x.com/login",
+        "https://x.com/i/flow/login",
+        "https://x.com/oauth/authorize?oauth_token=1",
+        "https://twitter.com/login",
+        "https://twitter.com/i/flow/login",
+        "https://twitter.com/i/redirect?url=evil.in",
+        "https://twitter.com/i/oauth2/authorize?client_id=1",
+        "https://www.linkedin.com/login",
+        "https://www.linkedin.com/uas/login",
+        "https://www.linkedin.com/oauth/v2/authorization?client_id=1",
+        "https://www.linkedin.com/checkpoint/lg/login",
+        "https://accounts.snapchat.com/accounts/login",
         # A page nobody has listed yet, by the address it carries.
+        "https://www.youtube.com/new?u=https:/evil.in",
+        "https://www.youtube.com/new/https:/evil.in",
+        # Another site's tracking name is no way in.
+        "https://www.instagram.com/x?ref_url=https://evil.in",
         "https://www.instagram.com/new-way-out/?to=/%09/evil.in",
         f"https://www.instagram.com/new-way-out/?to={EVIL}",
         "https://www.instagram.com/new-way-out/?to=https%253A%252F%252Fevil.in",
@@ -150,7 +176,13 @@ def test_a_known_sites_way_out_is_refused(url):
     "url",
     [
         "https://docs.google.com/forms/d/e/1FAIp/viewform",
+        "https://docs.google.com/a/acme.in/forms/d/e/1/viewform",
+        "https://docs.google.com/u/0/forms/d/e/1/viewform",
+        "https://docs.google.com/a/acme.in/u/0/forms/d/e/1/viewform",
         "https://www.dropbox.com/request/abc",
+        "https://www.dropbox.com/file_requests",
+        "https://www.dropbox.com/login",
+        "https://www.dropbox.com/oauth2/authorize?client_id=1",
     ],
 )
 def test_a_page_that_asks_for_something_is_not_evidence(url):
@@ -185,6 +217,17 @@ def test_every_listed_page_is_refused_and_a_name_like_it_is_not(site, page):
         "https://www.youtube.com/watch?v=abc&embeds_referring_euri=https%3A%2F%2Fa.in%2F",
         "https://x.com/priya/status/1?ref_url=https%3A%2F%2Fa.in",
         "https://onedrive.live.com/redir?resid=1&authkey=abc",
+        "https://www.facebook.com/a/posts/login",
+        "https://youtu.be/abc?si=x",
+        "https://www.youtube.com/watch?v=a&embeds_referring_origin=https%3A%2F%2Fa.in",
+        "https://x.com/priya/status/1?original_referer=https%3A%2F%2Fa.in",
+        "https://twitter.com/priya/status/1?original_referer=https%3A%2F%2Fa.in",
+        "https://twitter.com/priya/status/1?ref_url=https%3A%2F%2Fa.in",
+        "https://docs.google.com/document/u/0/d/1AbC/edit",
+        "https://docs.google.com/a/acme.in/document/d/1AbC/edit",
+        "https://www.youtube.com/watch?v=abc&embeds_euri=https%3A%2F%2Fa.in%2F",
+        "https://www.linkedin.com/posts/priya_1?lipi=urn%3Ali%3Apage%3Aab%2F%2Fcd",
+        "https://www.linkedin.com/posts/p_1?original_referer=https%3A%2F%2Fwww.google.com",
         "https://www.youtube.com/@v2/videos",
         "https://www.instagram.com/reel/abc123/?igsh=MWQ1ZGUxMzBkMA%3D%3D",
         "https://www.instagram.com/p/abc/?utm_source=ig_web_copy_link&img_index=1",
@@ -203,3 +246,9 @@ def test_every_listed_page_is_refused_and_a_name_like_it_is_not(site, page):
 )
 def test_a_link_as_the_share_button_gives_it_passes(url):
     assert evidence.validate_python(url) == url
+
+
+def test_a_host_with_an_encoded_character_is_refused():
+    with pytest.raises(ValidationError) as refused:
+        content.validate_python("https://evil.in%2f.x.com/a")
+    assert refused.value.errors()[0]["type"] == "link_not_allowed"
