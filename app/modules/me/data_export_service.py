@@ -32,16 +32,16 @@ import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import Select, delete, exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.deadline import Deadline
 from app.core.job_runs import within_budget
-from app.core.storage import FileStore
+from app.core.storage import FileStore, StorageUnavailable, while_someone_waits
 from app.modules.auth import step_up_service as step_ups
 from app.modules.auth.models.account import Account
 from app.modules.me import export_service
@@ -70,6 +70,11 @@ MAX_EXPORT_BYTES = 50 * 1024 * 1024
 RECENT_EXPORTS = 5
 # Built in one run of the job; any more are built a minute later.
 MAX_BUILDS_PER_RUN = 10
+# How long each run goes on destroying what a failed export may have stored.
+LEFTOVERS_TRIED_FOR = timedelta(hours=1)
+# After which the bucket's own rule on `exports/` has removed any file: 2 days,
+# and 1 more for its older versions (infra, modules/app/data.tf), with a day over.
+STORED_AT_MOST = timedelta(days=4)
 
 ExportStatus = Literal["preparing", "failed", "ready", "downloaded", "expired"]
 BuildOutcome = Literal["built", "retrying", "failed", "settled"]
@@ -95,7 +100,7 @@ def status_of(export: DataExport, now: datetime) -> ExportStatus:
         return "preparing"
     if export.downloaded_at is not None:
         return "downloaded"
-    if now >= export.expires_at:
+    if now >= export.expires_at or export.file_deleted_at is not None:
         return "expired"
     return "ready"
 
@@ -168,8 +173,12 @@ def download(
 
     Spends a `download_export` code asked for with this export's id. The row
     is locked first, so two downloads at once give the file once. A refused
-    download spends no code. Raises ExportNotFound, ExportNotReady,
-    ExportFailed, ExportAlreadyDownloaded, ExportExpired, and what
+    download spends no code, nor does one storage would not answer: the file
+    is almost always still there to ask for again. One found gone, destroyed by a
+    call whose answer was lost, or before a commit of ours that failed, is marked
+    so and refused, its code spent; they ask for a new export.
+    Raises ExportNotFound, ExportNotReady, ExportFailed,
+    ExportAlreadyDownloaded, ExportExpired, StorageUnavailable, and what
     step_up_service.consume raises.
     """
     get_own(db, account, export_id)
@@ -185,8 +194,19 @@ def download(
     except Exception:
         db.rollback()
         raise
-    data = store.read(object_key(export_id), max_bytes=MAX_EXPORT_BYTES)
-    store.destroy(object_key(export_id))
+    try:
+        with while_someone_waits():
+            try:
+                data = store.read(object_key(export_id), max_bytes=MAX_EXPORT_BYTES)
+            except KeyError:
+                export.file_deleted_at = now
+                export.updated_at = now
+                db.commit()
+                raise ExportExpired() from None
+            store.destroy(object_key(export_id))
+    except StorageUnavailable:
+        db.rollback()
+        raise
     export.downloaded_at = now
     export.file_deleted_at = now
     export.updated_at = now
@@ -204,7 +224,8 @@ def run_exports(
     *,
     budget: Deadline | None = None,
 ) -> ExportRun:
-    """One run of the job: destroy what expired, then build what was asked for.
+    """One run of the job: destroy what expired, build what was asked for, then
+    destroy what a build that failed for good may have stored.
 
     Destroying comes first: a file's 24 hours are a promise to its owner, so
     builds slow enough to spend the run's budget can never put it off. Once
@@ -229,6 +250,7 @@ def run_exports(
         _build(session_factory, store, export_id, now)
         for export_id in within_budget(waiting, budget, "data_exports.build")
     ]
+    _destroy_leftovers(session_factory, store, now, budget)
     run = ExportRun(
         built=outcomes.count("built"),
         retrying=outcomes.count("retrying"),
@@ -298,7 +320,48 @@ def _build(
                 },
             )
         db.commit()
-    return "built"
+    return "built" if marked is not None else "settled"
+
+
+def _failed_since(since: datetime) -> Select[uuid.UUID]:
+    # The newest first: when a run has time for few, those have been tried least.
+    return (
+        select(DataExport.id)
+        .where(DataExport.failed_at > since)
+        .order_by(DataExport.failed_at.desc(), DataExport.id)
+    )
+
+
+def _destroy_leftovers(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    store: FileStore,
+    now: datetime,
+    budget: Deadline | None,
+) -> None:
+    """Destroy the file a failed export may have stored before its answer was lost.
+
+    Nobody can download it: the whole of a person's data, kept for nothing. Each
+    run tries, for an hour after the failure, since storage that has just failed a
+    write may well fail this too; destroying what is gone is no error. After that
+    the bucket's own rule removes it, within days. Only an export marked failed is
+    touched, never one another run has made ready.
+    """
+    with session_factory() as db:
+        failed = list(db.scalars(_failed_since(now - LEFTOVERS_TRIED_FOR)).all())
+    for export_id in within_budget(failed, budget, "data_exports.leftovers"):
+        _destroy_leftover(store, export_id)
+
+
+def _destroy_leftover(store: FileStore, export_id: uuid.UUID) -> None:
+    """One of them. Any failure is logged, so the rest still go."""
+    try:
+        store.destroy(object_key(export_id))
+    except Exception as error:
+        logger.warning(
+            "data_export.leftover_not_destroyed export_id=%s error_type=%s",
+            export_id,
+            type(error).__name__,
+        )
 
 
 def _count_failed_try(
@@ -419,10 +482,18 @@ def destroy_files_of(
 
     With no transaction open while storage is called, as for expired files.
     A file storage fails to destroy stays, and so holds the erasure
-    (`blocks_erasure`) until a later run destroys it. Returns how many were
+    (`blocks_erasure`) until a later run destroys it. What a failed export may have
+    left is tried too, and holds nothing: the bucket's rule removes it. Returns how many were
     destroyed.
     """
     with session_factory() as db:
+        leftovers = list(
+            db.scalars(
+                _failed_since(now - STORED_AT_MOST).where(
+                    DataExport.account_id == account_id
+                )
+            ).all()
+        )
         stored = list(
             db.scalars(
                 select(DataExport.id).where(
@@ -432,6 +503,8 @@ def destroy_files_of(
                 )
             ).all()
         )
+    for export_id in leftovers:
+        _destroy_leftover(store, export_id)
     return sum(
         _destroy_file(session_factory, store, export_id, now) for export_id in stored
     )

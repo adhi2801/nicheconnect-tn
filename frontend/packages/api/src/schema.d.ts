@@ -7541,7 +7541,7 @@ export interface components {
             size_bytes: number | null;
             /**
              * Status
-             * @description `preparing`, then `ready` (download it, once, before `expires_at`), then `downloaded`; or `failed`, or `expired` if not downloaded in 24 hours. Ask for a new one after any of the last three.
+             * @description `preparing`, then `ready` (download it, once, before `expires_at`), then `downloaded`; or `failed`, or `expired` if not downloaded in 24 hours or no longer stored. Ask for a new one after any of the last three.
              * @enum {string}
              */
             status: "preparing" | "failed" | "ready" | "downloaded" | "expired";
@@ -27442,7 +27442,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now. Or: Can't guarantee this request runs only once right now. Safe to retry */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`): nothing was submitted; try again. Or: Can't guarantee this request runs only once right now. Safe to retry */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -27560,7 +27560,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now. Or: Can't guarantee this request runs only once right now. Safe to retry */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`); try again. Or: Can't guarantee this request runs only once right now. Safe to retry */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -27762,7 +27762,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`); try again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -30093,7 +30093,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now. Or: Can't guarantee this request runs only once right now. Safe to retry */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`): nothing was submitted; try again. Or: Can't guarantee this request runs only once right now. Safe to retry */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -30211,7 +30211,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now. Or: Can't guarantee this request runs only once right now. Safe to retry */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`); try again. Or: Can't guarantee this request runs only once right now. Safe to retry */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -30413,7 +30413,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description File uploads are not available right now */
+            /** @description File uploads are not available right now, or storage did not answer (`storage_unavailable`); try again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -34472,7 +34472,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `export_not_ready`, `export_failed`, `export_already_downloaded` or `export_expired` */
+            /** @description `export_not_ready`, `export_failed`, `export_already_downloaded` or `export_expired`: its 24 hours are over, or its file is gone */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34502,7 +34502,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Busy right now: nothing was done. Wait the seconds in the Retry-After header and send the same request again (code `service_busy`) */
+            /** @description `storage_unavailable`: nothing was given and no code was spent; try again, and if that answers `export_expired`, ask for a new export. Or the app has no room for this request right now; wait the number of seconds in the `Retry-After` header and send it again (`service_busy`) */
             503: {
                 headers: {
                     /** @description Seconds to wait before trying again */

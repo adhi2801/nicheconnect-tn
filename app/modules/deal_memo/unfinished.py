@@ -47,7 +47,7 @@ from app.modules.auth.models.account import Account
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo import stage
-from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.models import DealMemo, ever_sent
 from app.modules.deal_memo.record_models import DealRecordEntry
 from app.modules.payment_status.models import SENT_REST, PaymentStatus
 from app.modules.payment_status.service import unpaid_date_for
@@ -231,7 +231,8 @@ def creators_waiting_on(
     """Each creator account with a deal unfinished with this brand, and how many.
     None for a creator who has deleted theirs.
 
-    For telling them when the brand changes hands (D-151). A fixed number
+    For telling them when the brand changes hands (D-151), so never of a memo
+    the brand has not sent them (`ever_sent`). A fixed number
     of queries, however many deals.
     """
     memos = [memo.id for memo in unfinished_by_brand(db, now, {brand_id})[brand_id]]
@@ -244,7 +245,7 @@ def creators_waiting_on(
         .join(Application, Application.id == DealMemo.application_id)
         .join(Creator, Creator.id == Application.creator_id)
         .join(Account, Account.id == Creator.account_id)
-        .where(DealMemo.id.in_(memos), Account.deleted_at.is_(None))
+        .where(DealMemo.id.in_(memos), ever_sent(), Account.deleted_at.is_(None))
     ):
         waiting[account_id] = waiting.get(account_id, 0) + 1
     return waiting

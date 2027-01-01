@@ -54,6 +54,7 @@ connecting locally takes no time).
 import base64
 import hashlib
 import io
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -67,6 +68,8 @@ from typing import Any, Protocol
 from app.core.config import settings
 from app.core.deadline import Clock, Deadline, DeadlinePassed
 from app.core.errors import DomainError
+
+logger = logging.getLogger(__name__)
 
 # Outside AWS nothing is uploaded for real, so the stand-in is only allowed
 # where nobody's files are at stake.
@@ -256,6 +259,32 @@ class StorageNotConfigured(DomainError):
     status_code = HTTPStatus.SERVICE_UNAVAILABLE
     code = "uploads_unavailable"
     title = "File uploads are not available right now"
+
+
+class StorageUnavailable(DomainError):
+    """Storage did not answer, or refused, while somebody was waiting.
+
+    Nothing of ours was changed, so the same request may be sent again. A call
+    that did its work and lost its answer looks the same from here.
+    """
+
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+    code = "storage_unavailable"
+    title = "Files cannot be reached right now. Please try again in a moment"
+
+
+@contextmanager
+def while_someone_waits() -> Iterator[None]:
+    """For a request that calls the store: its failures as StorageUnavailable.
+
+    A job leaves the item due instead (`storage_failures`).
+    """
+    try:
+        yield
+    except storage_failures() as error:
+        # Its type only: a message could carry the key (backend.md 9).
+        logger.error("storage.unavailable error_type=%s", type(error).__name__)
+        raise StorageUnavailable() from error
 
 
 class ObjectTooLarge(ValueError):
@@ -598,13 +627,16 @@ def get_file_store() -> FileStore:
 
     S3 whenever a bucket is set. Without one, the in-memory stand-in in local
     and test only; anywhere else this refuses loudly rather than pretend to
-    keep somebody's proof.
+    keep somebody's proof. Raises StorageUnavailable if S3's client cannot be
+    made now, to a job too: its run fails, and the next one tries again.
     """
     global _s3_store
     if settings.uploads_bucket:
         with _s3_lock:
             if _s3_store is None or _s3_store.bucket != settings.uploads_bucket:
-                _s3_store = S3FileStore(settings.uploads_bucket, s3_client())
+                # Its credentials are fetched as it is made, which can fail too.
+                with while_someone_waits():
+                    _s3_store = S3FileStore(settings.uploads_bucket, s3_client())
             return _s3_store
     if settings.environment in MEMORY_STORE_ENVIRONMENTS:
         return _memory_store

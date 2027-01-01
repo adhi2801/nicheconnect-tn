@@ -18,7 +18,7 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo import stage
 from app.modules.deal_memo.deal_seal import deal_began_since
-from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.models import DealMemo, ever_sent
 from app.modules.deal_memo.proof_models import DeliverableProof
 from app.modules.deal_memo.stage import DealStage
 from app.modules.payment_status.models import PaymentStatus
@@ -81,9 +81,7 @@ def older_open_deals(
     if is_brand:
         query = query.where(Campaign.brand_id == party.id)
     else:
-        query = query.where(
-            Application.creator_id == party.id, DealMemo.status != "draft"
-        )
+        query = query.where(Application.creator_id == party.id, ever_sent())
     if cursor is not None:
         query = query.where(older_than_cursor(DealMemo.created_at, DealMemo.id, cursor))
     rows = (

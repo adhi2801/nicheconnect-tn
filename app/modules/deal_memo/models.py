@@ -4,6 +4,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    ColumnElement,
     Date,
     DateTime,
     ForeignKey,
@@ -231,3 +232,12 @@ class DealMemo(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+def ever_sent() -> ColumnElement[bool]:
+    """Which memos exist for the creator: those sent to them, whatever came after.
+
+    Not "no longer a draft": one cancelled before it was sent was never theirs to
+    see either, its fee and terms included.
+    """
+    return DealMemo.sent_at.is_not(None)

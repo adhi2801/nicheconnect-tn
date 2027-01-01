@@ -325,6 +325,24 @@ def test_the_file_says_what_was_left_out(client, scenario, now):
     assert "hash" in left_out["otp_challenge"]
 
 
+@pytest.mark.parametrize("what", sorted(export_service.ABOUT_YOU_NOT_EXPORTED))
+def test_the_file_says_what_others_said_of_you_is_left_out(client, scenario, now, what):
+    """Whatever it leaves out about its owner it must say. The
+    same line is in everyone's file, so it tells nobody that they were reported."""
+    told = [
+        {
+            entry["data"]: entry["reason"]
+            for entry in download_export(
+                client, auth_for(scenario[f"{side}_account"], now)
+            ).json()["not_included"]
+        }[f"{what}_about_you"]
+        for side in ("brand", "creator")
+    ]
+
+    assert told[0] == told[1]
+    assert what in export_service.exported_tables()
+
+
 def test_the_file_carries_its_version_and_a_timestamp(client, scenario, now):
     body = download_export(client, auth_for(scenario["brand_account"], now)).json()
 

@@ -48,7 +48,7 @@ from app.modules.deal_memo.exceptions import (
     PaidMemoNeedsFee,
     ProofAwaitingAnswer,
 )
-from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.models import DealMemo, ever_sent
 from app.modules.deal_memo.proof_models import DeliverableProof, ProofFile
 from app.modules.deal_memo.proof_reading_models import ProofFileReading
 from app.modules.deal_memo.record_models import DealRecordEntry
@@ -766,7 +766,7 @@ def list_for_creator(
         .join(Application, Application.id == DealMemo.application_id)
         .where(
             Application.creator_id == creator.id,
-            DealMemo.status != "draft",
+            ever_sent(),
             deal_began_since(limited_since),
         )
     )
@@ -783,7 +783,8 @@ def memos_for_account(
     """Every memo this account is a party to, oldest first.
 
     Both sides agreed the same terms, so the query reaches the memo from
-    whichever side the account is on. Shared so that other modules keep one
+    whichever side the account is on; a creator's are those sent to them. Shared
+    so that other modules keep one
     definition of "a memo of mine" rather than each rebuilding the join.
     """
     brand = db.scalars(select(Brand).where(Brand.account_id == account_id)).first()
@@ -796,7 +797,7 @@ def memos_for_account(
     if brand is not None:
         query = query.where(Campaign.brand_id == brand.id)
     elif creator is not None:
-        query = query.where(Application.creator_id == creator.id)
+        query = query.where(Application.creator_id == creator.id, ever_sent())
     else:
         return []
 

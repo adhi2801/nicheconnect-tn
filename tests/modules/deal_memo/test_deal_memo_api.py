@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.main import app
 from app.modules.auth.dependencies import get_now
 from app.modules.auth.tokens import create_access_token
+from app.modules.deal_memo import service as deal_memos
 from app.modules.deal_memo.models import DealMemo
 from tests.factories import FIXED_NOW, build_brand, build_creator
 
@@ -303,6 +304,31 @@ def test_a_draft_is_invisible_to_the_creator_until_it_is_sent(client, db, clock)
         client.get(f"{MEMOS_URL}/{memo['id']}", headers=creator.headers).status_code
         == 200
     )
+
+
+@pytest.mark.parametrize("how", ["draft", "cancelled unsent", "sent", "sent, cancelled"])
+def test_a_creator_holds_only_what_was_sent_to_them(client, db, clock, how):
+    """Everywhere they could meet it, the file of their own data included. One
+    cancelled before it was sent was never theirs to see."""
+    brand, creator = brand_user(db, clock), creator_user(db, clock)
+    memo = draft_memo(client, brand, accepted_application(client, brand, creator))
+    moves = {"draft": [], "cancelled unsent": ["cancel"], "sent": ["send"]}
+    for move in moves.get(how, ["send", "cancel"]):
+        moved = client.post(f"{MEMOS_URL}/{memo['id']}/{move}", headers=brand.headers)
+        assert moved.status_code == 200, moved.text
+    theirs = how.startswith("sent")
+
+    def in_file_of(user: User) -> bool:
+        sections = deal_memos.export_for_account(db, user.account_id)
+        [memos] = [s for s in sections if s.name == "deal_memos"]
+        return [str(r["id"]) for r in memos.records] == [memo["id"]]
+
+    read = client.get(f"{MEMOS_URL}/{memo['id']}", headers=creator.headers)
+    assert read.status_code == (200 if theirs else 404)
+    listed = client.get(f"{MEMOS_URL}/mine", headers=creator.headers).json()
+    assert len(listed["items"]) == theirs
+    assert in_file_of(creator) is theirs
+    assert in_file_of(brand)
 
 
 def test_strangers_see_nothing(client, db, clock):

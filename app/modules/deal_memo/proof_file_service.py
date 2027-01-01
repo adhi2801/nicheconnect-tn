@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.storage import FileStore, UploadForm
+from app.core.storage import FileStore, UploadForm, while_someone_waits
 from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.exceptions import (
     MemoStatusConflict,
@@ -106,14 +106,16 @@ def request_upload(
     )
     db.add(file)
     db.flush()
-    form = store.upload_form(
-        file.storage_key,
-        content_type=content_type,
-        size=size_bytes,
-        sha256_hex=sha256,
-        expires_in=UPLOAD_FORM_LIFETIME,
-        now=now,
-    )
+    # Signed here, but with credentials that may have to be fetched first.
+    with while_someone_waits():
+        form = store.upload_form(
+            file.storage_key,
+            content_type=content_type,
+            size=size_bytes,
+            sha256_hex=sha256,
+            expires_in=UPLOAD_FORM_LIFETIME,
+            now=now,
+        )
     db.commit()
     db.refresh(file)
     return RequestedUpload(file=file, form=form)
@@ -159,7 +161,8 @@ def attach(
         file = found.get(file_id)
         if file is None:
             raise ProofFileNotFound()
-        stored = store.describe(file.storage_key)
+        with while_someone_waits():
+            stored = store.describe(file.storage_key)
         # S3 enforced the size on upload; checking again costs one request
         # and means nothing rests on that check alone.
         if stored is None or stored.size != file.size_bytes:
@@ -205,11 +208,12 @@ def view_links(
         if file.status != "cleaned" or file.clean_key is None or store is None:
             views.append(FileView(file=file, url=None, expires_at=None))
             continue
-        url = store.view_url(
-            file.clean_key,
-            expires_in=VIEW_LINK_LIFETIME,
-            filename=file.clean_key.rsplit("/", 1)[-1],
-        )
+        with while_someone_waits():
+            url = store.view_url(
+                file.clean_key,
+                expires_in=VIEW_LINK_LIFETIME,
+                filename=file.clean_key.rsplit("/", 1)[-1],
+            )
         views.append(FileView(file=file, url=url, expires_at=now + VIEW_LINK_LIFETIME))
     return views
 

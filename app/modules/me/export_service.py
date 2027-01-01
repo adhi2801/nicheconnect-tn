@@ -199,6 +199,43 @@ NOT_EXPORTED: dict[str, str] = {
     ),
 }
 
+# What others hold or said about you, in tables whose rows of your own are in the
+# file. The same lines are in everyone's file, so they never tell anybody that
+# they were reported, blocked or saved, or that a deal is being drafted for them.
+ABOUT_YOU_NOT_EXPORTED: dict[str, str] = {
+    "report": (
+        "Reports other people may have made about you. They are never in this "
+        "file, because what is said can show who said it. This line is in "
+        "everyone's file, whether or not there is one. If we withheld something "
+        "of yours, why is under takedowns. The reports you made are in this file."
+    ),
+    "account_block": (
+        "Whether anyone has blocked you. We never say, to keep people safe. "
+        "This line is in everyone's file. The accounts you blocked are in this "
+        "file."
+    ),
+    "creator_list_entry": (
+        "Whether a brand has saved a creator to a private list of its own, and "
+        "when. The lists belong to the brands. This line is in everyone's file. "
+        "Any lists you made are in this file."
+    ),
+    "deal_memo": (
+        "Whether a brand is drafting a deal memo for a creator and has not sent "
+        "it. It is the brand's own until it is sent. This line is in everyone's "
+        "file. Every memo you wrote or were sent is in this file."
+    ),
+    "deal_feedback": (
+        "Feedback the other side of a deal gave about you, until both have given "
+        "theirs or the time for it is over: neither may see the other's first. "
+        "This line is in everyone's file. Feedback you gave is in this file."
+    ),
+    "direct_offer": (
+        "Whether a creator has sent an offer to your phone number that you have "
+        "not taken up. You can open it from the link they sent you. This line is "
+        "in everyone's file."
+    ),
+}
+
 DATA_EXPORT_FIELDS = allow(
     "id",
     "requested_at",
@@ -641,8 +678,8 @@ def build_export(db: Session, account: Account, now: datetime) -> dict[str, Any]
         "generated_at": to_json_value(now),
         "account_id": str(account.id),
         "about": (
-            "Everything NicheConnect TN holds about this account. Each section "
-            "below is listed in the manifest with the reason we hold it. "
+            "What NicheConnect TN holds about this account; anything left out is "
+            "listed in not_included, with the reason. Each section below is listed in the manifest with the reason we hold it. "
             "NicheConnect TN never receives or holds campaign money; payment "
             "records describe what the two sides told us happened."
         ),
@@ -650,6 +687,10 @@ def build_export(db: Session, account: Account, now: datetime) -> dict[str, Any]
         "not_included": [
             {"data": table, "reason": reason}
             for table, reason in sorted(NOT_EXPORTED.items())
+        ]
+        + [
+            {"data": f"{table}_about_you", "reason": reason}
+            for table, reason in sorted(ABOUT_YOU_NOT_EXPORTED.items())
         ],
         "data": {section.name: section.records for section in sections},
     }

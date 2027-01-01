@@ -509,3 +509,22 @@ def test_more_deals_cost_no_more_queries(client, db, clock):
         accepted_memo(client, brand, creator_user(db, clock))
 
     assert queries_for(client, DELETION, brand.headers) == one
+
+
+def test_a_hand_over_tells_no_creator_of_a_memo_never_sent_to_them(client, db, clock):
+    """It is the brand's own until it is sent, and the notice would give it away."""
+    brand, _, _ = waiting_memo(client, db, clock, "draft")
+    brand_id = db.scalars(
+        select(Brand.id).where(Brand.account_id == brand.account_id)
+    ).one()
+
+    assert creators_waiting_on(db, clock.now, brand_id) == {}
+
+
+def test_a_hand_over_tells_a_creator_of_a_memo_sent_to_them(client, db, clock):
+    brand, creator, _ = waiting_memo(client, db, clock, "sent")
+    brand_id = db.scalars(
+        select(Brand.id).where(Brand.account_id == brand.account_id)
+    ).one()
+
+    assert creators_waiting_on(db, clock.now, brand_id) == {creator.account_id: 1}

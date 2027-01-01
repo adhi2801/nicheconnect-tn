@@ -46,7 +46,8 @@ class ExportAlreadyDownloaded(DomainError):
 class ExportExpired(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "export_expired"
-    title = "That export was not downloaded within 24 hours; ask for a new one"
+    # Its 24 hours are over, or its file is gone without having been handed over.
+    title = "That export is no longer kept; ask for a new one"
 
 
 class DeletionHeldByDeals(DomainError):

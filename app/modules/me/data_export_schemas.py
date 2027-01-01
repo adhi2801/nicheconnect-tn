@@ -16,7 +16,7 @@ class DataExportRead(BaseModel):
         description=(
             "`preparing`, then `ready` (download it, once, before `expires_at`), "
             "then `downloaded`; or `failed`, or `expired` if not downloaded in "
-            "24 hours. Ask for a new one after any of the last three."
+            "24 hours or no longer stored. Ask for a new one after any of the last three."
         )
     )
     requested_at: datetime
