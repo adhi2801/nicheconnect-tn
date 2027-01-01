@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.core import storage
 from app.core.clock import india_date
+from app.core.deadline import DeadlinePassed
 from app.modules.auth.models.account import Account
 from app.modules.deal_memo import proof_cleaning_service as cleaning
 from app.modules.deal_memo.draft_models import ContentDraft
@@ -268,6 +269,46 @@ def test_an_image_that_never_finished_uploading_is_refused(client, creator, memo
     assert_problem(
         show(client, creator, memo_id, [unsent]), 409, "proof_file_not_uploaded"
     )
+
+
+def test_storage_not_answering_says_so_and_loses_nothing(
+    client, db, clock, creator, memo_id, monkeypatch
+):
+    image = uploaded(client, clock, creator, memo_id)
+
+    def too_slow(key: str) -> None:
+        raise DeadlinePassed("a storage call passed its limit")
+
+    monkeypatch.setattr(storage.memory_store(), "describe", too_slow)
+    refused = show(client, creator, memo_id, [image])
+    monkeypatch.undo()
+
+    assert_problem(refused, 503, "storage_unavailable")
+    assert db.scalars(select(ContentDraft)).all() == []
+    assert db.get_one(ProofFile, uuid.UUID(image)).status == "pending"
+    shown(client, creator, memo_id, [image])
+
+
+@pytest.mark.parametrize("signed", ["upload_form", "view_url"])
+def test_a_link_that_cannot_be_signed_says_so(
+    client, db, clock, creator, memo_id, monkeypatch, signed
+):
+    """Signing needs credentials, which may have to be fetched."""
+    image = uploaded(client, clock, creator, memo_id)
+    draft = shown(client, creator, memo_id, [image])
+    cleaning.clean_attached(db, storage.memory_store(), lambda: clock.now)
+    assert db.get_one(ProofFile, uuid.UUID(image)).status == "cleaned"
+
+    def too_slow(*args, **kwargs):
+        raise DeadlinePassed("a storage call passed its limit")
+
+    monkeypatch.setattr(storage.memory_store(), signed, too_slow)
+    if signed == "upload_form":
+        answer = start_upload(client, creator, memo_id)
+    else:
+        url = f"{drafts_url(memo_id)}/{draft['id']}/files"
+        answer = client.get(url, headers=creator.headers)
+    assert_problem(answer, 503, "storage_unavailable")
 
 
 def test_an_unknown_image_is_refused(client, creator, memo_id):

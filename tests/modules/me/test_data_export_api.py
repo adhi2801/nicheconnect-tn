@@ -16,7 +16,7 @@ from sqlalchemy import select, update
 
 from app.core.deadline import Deadline, DeadlinePassed
 from app.core.rate_limit import limiter
-from app.core.storage import memory_store
+from app.core.storage import get_file_store, memory_store
 from app.modules.auth.models.step_up_challenge import StepUpChallenge
 from app.modules.me import data_export_service, export_service
 from app.modules.me.data_export_service import RECENT_EXPORTS
@@ -545,4 +545,212 @@ def test_a_file_storage_cannot_destroy_stays_due_and_the_rest_are_destroyed(
     )
     # Still due: the next run, with storage well again, destroys it.
     assert build_exports().expired == 1
+    assert memory_store().keys() == set()
+
+
+# --- storage failing (the check of C20) ------------------------------------------------
+
+
+@pytest.fixture
+def storage_that(client):
+    """The stand-in, with one of its calls made to fail or to do something first."""
+
+    def swap(name: str, instead) -> None:
+        real = getattr(memory_store(), name)
+
+        class Store:
+            def __getattr__(self, asked: str):
+                if asked == name:
+                    return lambda *args, **kwargs: instead(real, *args, **kwargs)
+                return getattr(memory_store(), asked)
+
+        client.app.dependency_overrides[get_file_store] = Store
+
+    yield swap
+    client.app.dependency_overrides.pop(get_file_store, None)
+
+
+def too_slow(real, *args, **kwargs):
+    raise DeadlinePassed("a storage call passed its limit")
+
+
+@pytest.mark.parametrize("call", ["read", "destroy"])
+def test_storage_not_answering_says_so_and_spends_nothing(
+    client, creator, storage_that, call
+):
+    export_id = ready_export(client, creator)
+    code = ask_for_code(client, creator.headers, "download_export", export_id=export_id)
+    url = f"{EXPORT_URL}/{export_id}/download"
+    headers = {**creator.headers, "Step-Up-Code": code}
+    storage_that(call, too_slow)
+
+    assert_problem(client.post(url, headers=headers), 503, "storage_unavailable")
+
+    # Nothing was given and nothing was lost: the same code works a moment later.
+    client.app.dependency_overrides.pop(get_file_store)
+    assert read(client, creator, export_id).json()["status"] == "ready"
+    assert client.post(url, headers=headers).status_code == 200
+
+
+def test_a_file_already_gone_is_said_to_be_gone(client, db, creator):
+    """Destroyed by a download whose answer, and our note of it, were lost."""
+    export_id = ready_export(client, creator)
+    memory_store().clear()
+
+    first = download_ready_export(client, creator.headers, export_id)
+
+    assert_problem(first, 409, "export_expired")
+    db.rollback()  # kept, not only said
+    assert read(client, creator, export_id).json()["status"] == "expired"
+    assert db.get_one(DataExport, uuid.UUID(export_id)).file_deleted_at is not None
+    assert client.post(EXPORT_URL, headers=creator.headers).status_code == 202
+
+
+def test_a_file_destroyed_whose_answer_was_lost_can_be_asked_for_anew(
+    client, creator, storage_that
+):
+    """The one case where trying again cannot give it: they are told what to do."""
+    export_id = ready_export(client, creator)
+
+    def then_lose_the_answer(real, key):
+        real(key)
+        too_slow(real)
+
+    storage_that("destroy", then_lose_the_answer)
+    url = f"{EXPORT_URL}/{export_id}/download"
+    code = ask_for_code(client, creator.headers, "download_export", export_id=export_id)
+    headers = {**creator.headers, "Step-Up-Code": code}
+    assert_problem(client.post(url, headers=headers), 503, "storage_unavailable")
+    client.app.dependency_overrides.pop(get_file_store)
+
+    assert_problem(client.post(url, headers=headers), 409, "export_expired")
+    assert client.post(EXPORT_URL, headers=creator.headers).status_code == 202
+
+
+class Loses:
+    """Storage that keeps a file and then loses the answer. `destroys` says
+    whether it can also destroy one."""
+
+    def __init__(self, destroys: bool = True) -> None:
+        self.destroys = destroys
+
+    def __getattr__(self, name: str):
+        return getattr(memory_store(), name)
+
+    def write(self, key: str, data: bytes, *, content_type: str) -> None:
+        memory_store().write(key, data, content_type=content_type)
+        raise DeadlinePassed("a storage call passed its limit")
+
+    def destroy(self, key: str) -> None:
+        if not self.destroys:
+            raise DeadlinePassed("a storage call passed its limit")
+        memory_store().destroy(key)
+
+
+def runs(db, store, now, times: int = 1):
+    for _ in range(times):
+        run = data_export_service.run_exports(lambda: nullcontext(db), store, now)
+    return run
+
+
+def test_what_a_failed_export_left_is_destroyed_once_storage_is_back(
+    client, db, clock, creator
+):
+    """And until then it stops nobody else's export."""
+    export_id = ask_for_export(client, creator.headers)
+    assert runs(db, Loses(destroys=False), clock.now, MAX_BUILD_ATTEMPTS).failed == 1
+    assert len(memory_store().keys()) == 1
+    other = creator_user(db, clock)
+    ask_for_export(client, other.headers)
+
+    class CannotDestroy(Loses):
+        write = property(lambda self: memory_store().write)
+
+    assert runs(db, CannotDestroy(destroys=False), clock.now).built == 1
+
+    runs(db, memory_store(), clock.now)
+    assert object_key_for(export_id) not in set(memory_store().keys())
+    assert len(memory_store().keys()) == 1
+
+
+def test_the_newest_leftover_is_destroyed_first(client, db, clock, creator):
+    """A run with time for few reaches the one tried least."""
+    newest_first = []
+    for person in (creator, creator_user(db, clock)):
+        export_id = ask_for_export(client, person.headers)
+        newest_first.insert(0, object_key_for(export_id))
+        runs(db, Loses(destroys=False), clock.now, MAX_BUILD_ATTEMPTS)
+        clock.advance(timedelta(minutes=5))
+    destroyed: list[str] = []
+
+    class Records(Loses):
+        def destroy(self, key: str) -> None:
+            destroyed.append(key)
+
+    runs(db, Records(), clock.now)
+
+    assert destroyed == newest_first
+
+
+def test_it_is_tried_for_an_hour_then_left_to_the_bucket(client, db, clock, creator):
+    ask_for_export(client, creator.headers)
+    runs(db, Loses(destroys=False), clock.now, MAX_BUILD_ATTEMPTS)
+
+    runs(db, memory_store(), clock.now + timedelta(hours=1))
+    assert len(memory_store().keys()) == 1
+
+
+def test_deleting_an_account_destroys_what_a_failed_export_left(
+    client, db, clock, creator
+):
+    ask_for_export(client, creator.headers)
+    runs(db, Loses(destroys=False), clock.now, MAX_BUILD_ATTEMPTS)
+
+    data_export_service.destroy_files_of(
+        lambda: nullcontext(db),
+        memory_store(),
+        creator.account_id,
+        clock.now + timedelta(days=1),
+    )
+    assert memory_store().keys() == set()
+
+
+def test_a_build_that_fails_late_never_takes_the_file_another_made_ready(
+    client, db, clock, creator
+):
+    export_id = ask_for_export(client, creator.headers)
+
+    class ReadyMeanwhile(Loses):
+        def write(self, key: str, data: bytes, *, content_type: str) -> None:
+            runs(db, memory_store(), clock.now)
+            raise DeadlinePassed("a storage call passed its limit")
+
+    run = runs(db, ReadyMeanwhile(), clock.now)
+
+    assert (run.built, run.failed) == (0, 0)
+    assert download_ready_export(client, creator.headers, export_id).status_code == 200
+
+
+def test_a_build_finished_after_another_run_gave_up_is_not_called_built(
+    client, db, clock, creator
+):
+    ask_for_export(client, creator.headers)
+
+    class FailedMeanwhile(Loses):
+        def write(self, key: str, data: bytes, *, content_type: str) -> None:
+            runs(db, Loses(), clock.now, MAX_BUILD_ATTEMPTS)
+            memory_store().write(key, data, content_type=content_type)
+
+    assert runs(db, FailedMeanwhile(), clock.now).built == 0
+    assert memory_store().keys() == set()
+
+
+def test_an_export_marked_failed_leaves_no_file_behind(client, db, clock, creator):
+    """Storage kept the file and then lost the answer, each time."""
+    export_id = ask_for_export(client, creator.headers)
+
+    run = runs(db, Loses(), clock.now, MAX_BUILD_ATTEMPTS)
+
+    assert run.failed == 1
+    assert read(client, creator, export_id).json()["status"] == "failed"
     assert memory_store().keys() == set()

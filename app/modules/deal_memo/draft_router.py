@@ -310,7 +310,10 @@ def _read_one(db: Session, memo: DealMemo, draft: ContentDraft) -> DraftRead:
             "`draft_review_not_agreed`; or `draft_already_decided`: a draft is approved"
         ),
         422: problem_doc("The type, size or fingerprint is invalid"),
-        503: problem_doc("File uploads are not available right now"),
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`); try again"
+        ),
     },
 )
 @shared_rate_limit(UPLOAD_LIMIT, scope=UPLOAD_SCOPE, key=per_account)
@@ -374,7 +377,10 @@ def start_draft_upload(
             "uploads for this deal (image errors keep proof's codes, as both "
             "share one upload pipeline)"
         ),
-        503: problem_doc("File uploads are not available right now"),
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`): nothing was submitted; try again"
+        ),
     },
 )
 @rate_limit(WRITE_LIMIT)
@@ -450,7 +456,13 @@ def list_drafts(
         "shown, to either side: the original, with its location data, is never "
         "served. Limit: 60 requests per minute."
     ),
-    responses={**_COMMON, 503: problem_doc("File uploads are not available right now")},
+    responses={
+        **_COMMON,
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`); try again"
+        ),
+    },
 )
 @rate_limit(READ_LIMIT, key=per_account)
 def view_draft_files(

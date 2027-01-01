@@ -9,7 +9,7 @@ handed over once, and destroyed then, or after EXPORT_KEPT_FOR unclaimed.
 
 What a row is in is worked out from its times, never stored as a status:
 preparing (no `ready_at`, no `failed_at`), failed, ready, downloaded, or
-expired (ready, never downloaded, `expires_at` passed).
+expired (ready, never downloaded, and `expires_at` passed or its file gone).
 """
 
 import uuid

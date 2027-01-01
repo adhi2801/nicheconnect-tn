@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core import storage
+from app.core.deadline import DeadlinePassed
 from app.modules.deal_memo.proof_file_service import (
     ABANDONED_AFTER,
     MAX_PENDING_UPLOADS_PER_MEMO,
@@ -301,6 +302,24 @@ def test_a_file_that_never_finished_uploading_is_refused(client, db, deal):
     )
     # Nothing half-done: no proof, and the file is still pending.
     assert db.get(ProofFile, upload_id).status == "pending"
+
+
+def test_storage_not_answering_says_so_and_loses_nothing(
+    client, clock, deal, monkeypatch
+):
+    _, creator, memo_id = deal
+    upload_id = uploaded(client, clock, creator, memo_id)
+
+    def too_slow(key: str) -> None:
+        raise DeadlinePassed("a storage call passed its limit")
+
+    monkeypatch.setattr(storage.memory_store(), "describe", too_slow)
+    refused = submit(client, creator, memo_id, file_ids=[upload_id])
+    monkeypatch.undo()
+
+    assert_problem(refused, 503, "storage_unavailable")
+    sent = submit(client, creator, memo_id, file_ids=[upload_id])
+    assert sent.status_code == 201, sent.text
 
 
 def test_an_unknown_file_is_refused_like_anyone_elses(client, deal):

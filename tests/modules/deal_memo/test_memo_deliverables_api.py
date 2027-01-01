@@ -339,6 +339,13 @@ def test_a_repeat_deal_keeps_the_list(client, db, brand, creator):
 
 def test_both_exports_hold_the_lists(client, db, clock, brand, creator):
     memo = draft(client, brand, accepted_application(client, brand, creator))
+    # The brand's own until it is sent: the creator's file says nothing of it.
+    unsent = export_service.build_export(
+        db, db.get_one(Account, creator.account_id), clock.now
+    )
+    assert unsent["data"]["memo_deliverables"] == []
+    sent = client.post(f"{MEMOS_URL}/{memo['id']}/send", headers=brand.headers)
+    assert sent.status_code == 200, sent.text
 
     brand_export = export_service.build_export(
         db, db.get_one(Account, brand.account_id), clock.now

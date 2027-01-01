@@ -456,7 +456,10 @@ def _decided(
         **_COMMON_ERRORS,
         409: problem_doc("The memo is not accepted, or too many uploads are unfinished"),
         422: problem_doc("The type, size or fingerprint is invalid"),
-        503: problem_doc("File uploads are not available right now"),
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`); try again"
+        ),
     },
 )
 @shared_rate_limit(UPLOAD_LIMIT, scope=UPLOAD_SCOPE, key=per_account)
@@ -510,7 +513,10 @@ def start_proof_upload(
             "A field is missing or invalid, there is neither a link nor a file, "
             "or a file is not one of your uploads for this deal"
         ),
-        503: problem_doc("File uploads are not available right now"),
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`): nothing was submitted; try again"
+        ),
     },
 )
 @rate_limit(WRITE_LIMIT)
@@ -598,7 +604,10 @@ def list_proof(
     responses={
         **_COMMON_ERRORS,
         404: problem_doc("No such memo or proof, or it is not yours"),
-        503: problem_doc("File uploads are not available right now"),
+        503: problem_doc(
+            "File uploads are not available right now, or storage did not answer "
+            "(`storage_unavailable`); try again"
+        ),
     },
 )
 @rate_limit(READ_LIMIT, key=per_account)

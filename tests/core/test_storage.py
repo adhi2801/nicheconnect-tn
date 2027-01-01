@@ -239,6 +239,25 @@ def test_with_a_bucket_the_store_is_s3(monkeypatch):
     assert store.bucket == BUCKET
 
 
+def test_a_client_that_cannot_be_made_says_storage_is_unavailable(monkeypatch):
+    """Its credentials are fetched as it is made: that failing is storage failing,
+    and the next request tries again."""
+    from botocore.exceptions import CredentialRetrievalError
+
+    def no_credentials():
+        raise CredentialRetrievalError(provider="iam-role", error_msg="no answer")
+
+    monkeypatch.setattr(storage.settings, "uploads_bucket", BUCKET)
+    monkeypatch.setattr(storage, "_s3_store", None)
+    with monkeypatch.context() as failing:
+        failing.setattr(storage, "s3_client", no_credentials)
+        with pytest.raises(storage.StorageUnavailable):
+            storage.get_file_store()
+
+    with mock_aws():
+        assert isinstance(storage.get_file_store(), S3FileStore)
+
+
 def test_without_a_bucket_tests_get_the_stand_in(monkeypatch):
     monkeypatch.setattr(storage.settings, "uploads_bucket", None)
 

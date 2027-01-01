@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ResponseDocs, problem_doc
 from app.core.idempotent_route import IdempotentRoute
+from app.core.openapi import retry_later_doc
 from app.core.rate_limit import rate_limit
 from app.core.storage import FileStore, get_file_store
 from app.db.session import get_db
@@ -160,7 +161,13 @@ def read_my_export(
         404: problem_doc("No such export of yours"),
         409: problem_doc(
             "`export_not_ready`, `export_failed`, `export_already_downloaded` "
-            "or `export_expired`"
+            "or `export_expired`: its 24 hours are over, or its file is gone"
+        ),
+        503: retry_later_doc(
+            "`storage_unavailable`: nothing was given and no code was spent; try "
+            "again, and if that answers `export_expired`, ask for a new export. Or "
+            "the app has no room for this request right now; wait the number of "
+            "seconds in the `Retry-After` header and send it again (`service_busy`)"
         ),
     },
 )

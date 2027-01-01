@@ -17,7 +17,7 @@ from app.modules.campaigns.dependencies import CurrentBrandProfile, CurrentCreat
 from app.modules.campaigns.models import Application, Campaign
 from app.modules.deal_memo.deal_seal import deal_began_since, deal_is_sealed
 from app.modules.deal_memo.exceptions import MemoNotFound
-from app.modules.deal_memo.models import DealMemo
+from app.modules.deal_memo.models import DealMemo, ever_sent
 from app.modules.deal_memo.stage import CREATOR, PAYMENT, stages_for
 
 MemoId = Annotated[uuid.UUID, Path(description="The memo's id")]
@@ -68,7 +68,7 @@ def get_creator_memo(
         .where(
             DealMemo.id == memo_id,
             Application.creator_id == creator.id,
-            DealMemo.status != "draft",
+            ever_sent(),
             deal_began_since(limited_since),
         )
     ).first()
@@ -130,7 +130,7 @@ def _sent_memo_for_creator(
         .where(
             DealMemo.id == memo_id,
             Creator.account_id == account_id,
-            DealMemo.status != "draft",
+            ever_sent(),
             deal_began_since(limited_since),
         )
     ).first()
