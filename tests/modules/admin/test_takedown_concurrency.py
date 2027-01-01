@@ -23,6 +23,7 @@ from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import Campaign
 from app.modules.notifications.models import Notification
+from app.modules.profiles.models import CreatorChannel
 from app.modules.safety.takedown_models import Takedown
 from app.modules.safety.takedown_service import move_owner
 from tests.factories import (
@@ -285,10 +286,20 @@ def test_a_takedown_placed_as_a_creator_is_erased_keeps_nothing_erased(world):
             release.wait(10)
             creator.display_name = "Deleted account"
             creator.bio = None
+            session.execute(
+                delete(CreatorChannel).where(CreatorChannel.creator_id == creator.id)
+            )
             session.commit()
 
     with SessionLocal() as session:
         session.get_one(Creator, world["creator"]).bio = "Salem food, every day."
+        session.add(
+            CreatorChannel(
+                creator_id=world["creator"],
+                platform="instagram",
+                profile_url="https://www.instagram.com/salem.food/",
+            )
+        )
         session.commit()
 
     place_during(world, "creator", erase_slowly, holding, release)
@@ -298,3 +309,4 @@ def test_a_takedown_placed_as_a_creator_is_erased_keeps_nothing_erased(world):
             select(Takedown.preserved).where(Takedown.subject_id == world["creator"])
         ).one()
     assert (kept["display_name"], kept["bio"]) == ("Deleted account", None)
+    assert kept["channels"] == []
