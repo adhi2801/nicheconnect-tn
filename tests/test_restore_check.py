@@ -841,14 +841,15 @@ def test_every_table_is_classified_for_the_one_percent_rule(production):
             assert (table not in copy_checks.NEVER_DELETED) is (kind == "deletes"), table
 
 
-def test_the_tables_classified_are_69_by_kind():
+def test_the_tables_classified_are_71_by_kind():
     """D-206 point 2 counted 61: 7 sealed, 2 kept, 52 that delete; D-235 adds
     `direct_offer_code`, whose rows the app deletes, and D-250 `brand_handover`: 54;
     D-251 `brand_handover_offer`: 55; D-254 `push_subscription` and
     `notification_delivery`: 57; AU1 `account_return`, its alerts and
-    `recovery_code`: 60."""
+    `recovery_code`: 60; D-261 `payment_reference_correction`, sealed: 8; D-271
+    `payment_sent_again`, sealed: 9."""
     assert {kind: len(names) for kind, names in CLASSES.items()} == {
-        "sealed": 8,
+        "sealed": 9,
         "kept": 2,
         "deletes": 60,
     }
