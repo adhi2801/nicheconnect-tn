@@ -5,7 +5,7 @@ its counts (testing.md section 4).
 """
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,8 @@ from app.modules.campaigns.models import Application
 from app.modules.deal_memo.deliverable_models import MemoDeliverable
 from app.modules.deal_memo.models import DealMemo
 from app.modules.profiles.models import CreatorChannel, CreatorPackage
-from tests.factories import build_brand, build_campaign, build_creator
+from app.modules.safety.takedown_models import Takedown
+from tests.factories import build_brand, build_campaign, build_creator, create_account
 
 PUBLISHED = datetime(2026, 5, 1, tzinfo=UTC)
 # A moment inside 2026-Q2, and the morning the report on it is built.
@@ -159,4 +160,36 @@ def suspend(db: Session, account_id: uuid.UUID) -> None:
     assert account is not None
     account.suspended_at = PUBLISHED
     account.suspension_reason = "fake_profile"
+    db.flush()
+
+
+def withhold(
+    db: Session,
+    kind: str,
+    subject_id: uuid.UUID,
+    owner_account_id: uuid.UUID,
+    *,
+    lifted: bool = False,
+) -> None:
+    """Hidden by an admin on a court's order; `lifted`, shown again since."""
+    admin = create_account(db, "admin")
+    db.add(
+        Takedown(
+            subject_kind=kind,
+            subject_id=subject_id,
+            owner_account_id=owner_account_id,
+            basis="court_order",
+            issued_by="High Court of Madras",
+            order_reference="WP 1 of 2026",
+            received_at=PUBLISHED,
+            due_at=PUBLISHED + timedelta(hours=3),
+            withheld_at=PUBLISHED,
+            withheld_by_account_id=admin.id,
+            lifted_at=PUBLISHED + timedelta(days=1) if lifted else None,
+            lifted_by_account_id=admin.id if lifted else None,
+            preserved={},
+            created_at=PUBLISHED,
+            updated_at=PUBLISHED,
+        )
+    )
     db.flush()

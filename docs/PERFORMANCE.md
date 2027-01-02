@@ -1128,3 +1128,13 @@ A brand with 5,062 payments among 105,000, 30,042 of them answered, in-process o
 A brand of thousands of deals is over the budget with the count off as well. At 250 deals most of the time is not the database's work (its own timings were 0.1 and 1.8 ms) but sending hundreds of ids one by one; giving them as one list is the first thing to try, before any brand nears a thousand deals.
 
 In the tests' own small database, in-process: cancelling took 83.6 ms at p50 and 125.0 at p95 with the count off (40 requests), 85.5 and 147.3 with it on (20), against 500. The records of 20 brands, as a page of matches reads them, took 9.7 and 16.6 ms off, 37.0 and 55.3 on (40 each): the records alone, not that route.
+
+## City figures and fair-rate guidance leaving out what is hidden (D-275, 2 January 2027)
+
+200 reads each through the test client, 5 not counted first, on a copy of the seeded local database (204 creators, 958 packages) with 20 creators withheld, on the development laptop. The code before and after, one run each, minutes apart.
+
+| Endpoint | p95 before, ms | p95 after, ms | Budget | Verdict |
+| --- | --- | --- | --- | --- |
+| `GET /cities` | 30.8 | 31.2 | 300 | OK |
+| `GET /cities/{city}/figures` | 44.1 | 42.4 | 300 | OK |
+| `GET /rate-guidance` (niche and city) | 39.0 | 33.8 | 300 | OK |

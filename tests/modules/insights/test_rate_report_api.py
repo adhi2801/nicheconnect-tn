@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.admin.models.admin_action import AdminAction
+from app.modules.insights import rate_report_rules as rules
 from app.modules.insights import rate_report_service as service
 from app.modules.insights.rate_report_models import CityRateReport
 from tests.deal_flow import User, brand_user, creator_user
@@ -15,6 +16,9 @@ from tests.rate_reports import World
 
 URL = "/api/v1/rate-reports"
 ADMIN_URL = "/api/v1/admin/rate-reports"
+# The version reports are built under, and the next one a test may move to.
+TODAY = rules.METHOD_VERSION
+NEWER = TODAY + 1
 REASON = {"reason": "A city's figures were built from a misspelt name."}
 
 
@@ -24,7 +28,7 @@ def built(db, quarter: str | None = None, *, at=FIXED_NOW) -> CityRateReport:
     body = service.build_body(db, quarter, at, agreed_fees=False).model_dump(mode="json")
     row = CityRateReport(
         quarter=quarter,
-        method_version=1,
+        method_version=TODAY,
         body=body,
         body_sha256=service.fingerprint(body),
         built_at=at,
@@ -411,7 +415,7 @@ def test_an_admin_s_read_is_logged(client, db, admin):
             AdminAction.action == "view_rate_report",
         )
     ).all()
-    assert notes == [f"Read the {row.quarter} report, method version 1."]
+    assert notes == [f"Read the {row.quarter} report, method version {TODAY}."]
 
 
 def test_an_unbuilt_quarter_reads_as_not_built(client, admin):
@@ -502,7 +506,7 @@ def test_only_a_lost_rebuild_is_answered_as_one_any_other_refusal_is_raised(
 def test_an_older_versions_body_is_read_as_stored_not_checked_against_today(
     client, db, admin, newer_method
 ):
-    """D-201 review: version 2's body may change shape; version 1's stored one
+    """D-201 review: a newer version's body may change shape; an older stored one
     must still read, not fail today's schema."""
     row = built(db)
     row.body = {"legacy_shape": [1, 2, 3]}
@@ -521,9 +525,7 @@ def rebuild(client, user: User, quarter: str):
 
 @pytest.fixture
 def newer_method(monkeypatch):
-    from app.modules.insights import rate_report_rules as rules
-
-    monkeypatch.setattr(rules, "METHOD_VERSION", 2)
+    monkeypatch.setattr(rules, "METHOD_VERSION", NEWER)
 
 
 def withdrawn(db, admin: User) -> CityRateReport:
@@ -543,14 +545,14 @@ def test_a_withdrawn_quarter_is_built_again_under_a_newer_method(
 
     assert response.status_code == 200, response.text
     answer = response.json()
-    assert answer["method_version"] == 2
+    assert answer["method_version"] == NEWER
     assert answer["supersedes_id"] == str(old.id)
     assert answer["published_at"] is None
     assert client.get(f"{URL}/{old.quarter}").status_code == 410  # until published
     db.expire_all()
     row = db.scalar(
         select(CityRateReport).where(
-            CityRateReport.quarter == old.quarter, CityRateReport.method_version == 2
+            CityRateReport.quarter == old.quarter, CityRateReport.method_version == NEWER
         )
     )
     assert row.body_sha256 == service.fingerprint(row.body)
@@ -563,7 +565,7 @@ def test_a_withdrawn_quarter_is_built_again_under_a_newer_method(
         )
     ).all()
     assert notes == [
-        f"Built the {old.quarter} report again, method version 2, to replace the "
+        f"Built the {old.quarter} report again, method version {NEWER}, to replace the "
         "withdrawn one."
     ]
 
@@ -579,16 +581,16 @@ def test_once_published_readers_get_the_correction(client, db, admin, newer_meth
 
     assert published_now.status_code == 200, published_now.text
     assert read.status_code == 200
-    assert read.json()["method_version"] == 2
+    assert read.json()["method_version"] == NEWER
     versions = sorted(
         (item["method_version"], item["withdrawn_at"] is not None)
         for item in listed["items"]
         if item["quarter"] == old.quarter
     )
-    assert versions == [(1, True), (2, False)]
-    assert admin_read(client, admin, old.quarter).json()["method_version"] == 2
+    assert versions == [(TODAY, True), (NEWER, False)]
+    assert admin_read(client, admin, old.quarter).json()["method_version"] == NEWER
     assert (
-        admin_read(client, admin, old.quarter, method_version=1).json()[
+        admin_read(client, admin, old.quarter, method_version=TODAY).json()[
             "withdrawn_reason"
         ]
         == (REASON["reason"])

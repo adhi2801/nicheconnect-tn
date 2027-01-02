@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.campaigns.models import Application
 from app.modules.insights import rate_report_rules as rules
 from app.modules.insights import rate_report_service as service
 from app.modules.insights.exceptions import RateReportWithdrawn
@@ -19,7 +20,7 @@ from app.modules.insights.rate_report_models import CityRateReport
 from app.modules.insights.rate_report_schemas import RateReportBody
 from tests.factories import unused_quarter
 from tests.query_counts import count_queries
-from tests.rate_reports import BUILT, World, suspend
+from tests.rate_reports import BUILT, World, suspend, withhold
 
 REEL = ("instagram", "reel")
 QUARTER = "2026-Q2"
@@ -99,6 +100,7 @@ def test_each_creator_counts_once_with_their_own_median(db):
         {"passport": False},
         {"rate_card": False},
         {"suspended": True},
+        {"hidden": True},
         {"city": "Somewhere else entirely"},
     ],
 )
@@ -109,9 +111,12 @@ def test_only_published_active_creators_of_the_city_count(db, left_out):
         world.creator(prices={REEL: [price]})
     left_out = dict(left_out)  # a copy: the parameter is reused on a rerun
     suspended = left_out.pop("suspended", False)
+    hidden = left_out.pop("hidden", False)
     fifth = world.creator(prices={REEL: [600_000]}, **left_out)
     if suspended:
         suspend(db, fifth.account_id)
+    if hidden:
+        withhold(db, "creator", fifth.id, fifth.account_id)
 
     assert asking(body(db), world).creators is None
 
@@ -284,6 +289,9 @@ def test_ten_paid_creators_show_the_median_and_quarters(db):
         {"accepted": datetime(2026, 6, 30, 18, 30, tzinfo=UTC)},
         {"suspended": "creator"},
         {"suspended": "brand"},
+        {"hidden": "creator"},
+        {"hidden": "brand"},
+        {"hidden": "campaign"},
     ],
 )
 def test_a_deal_that_does_not_count_leaves_the_cell_below_its_floor(db, excluded):
@@ -291,7 +299,15 @@ def test_a_deal_that_does_not_count_leaves_the_cell_below_its_floor(db, excluded
     creator, brand = people[4], people[7]
     excluded = dict(excluded)  # a copy: the parameter is reused on a rerun
     suspended = excluded.pop("suspended", None)
-    world.deal(creator, brand, **excluded)
+    hidden = excluded.pop("hidden", None)
+    memo = world.deal(creator, brand, **excluded)
+    if hidden == "creator":
+        withhold(db, "creator", creator.id, creator.account_id)
+    if hidden == "brand":
+        withhold(db, "brand", brand.id, brand.account_id)
+    if hidden == "campaign":
+        application = db.get_one(Application, memo.application_id)
+        withhold(db, "campaign", application.campaign_id, brand.account_id)
     if suspended == "creator":
         suspend(db, creator.account_id)
     if suspended == "brand":

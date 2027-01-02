@@ -11,12 +11,15 @@ What counts, and why:
   seen by strangers. Asking prices count only from published rate cards, as
   in fair-rate guidance (D-056).
 - **Suspended accounts never count** (D-061), nor their brands' campaigns.
+- **Nor does anything an admin has hidden** (D-102, D-275): a creator, a
+  campaign, or a brand's campaigns, until the takedown is lifted.
 - **Open campaigns** are public by design, so they are counted too.
 - **Nothing from deals.** A deal is private between its brand and its
   creator (D-071 declined even a public receipt), so no figure here is built
   from one.
 - **Counts and medians only, never a minimum or maximum**: each of those is
-  one person.
+  one person. A median is rounded to the nearest ₹100, as the rate report's
+  are: with five creators it is one creator's own price.
 - **Five or nothing.** Any figure resting on fewer than five creators or
   campaigns is None, meaning not enough to say, so no single person's price
   or presence can be read off a page (D-056).
@@ -37,6 +40,8 @@ from app.modules.auth.suspension import account_is_active, brand_is_active
 from app.modules.campaigns import applying
 from app.modules.campaigns.models import Campaign
 from app.modules.insights import asking_prices
+from app.modules.insights.rate_report_rules import round_paise
+from app.modules.safety.takedowns import campaign_not_withheld, not_withheld
 
 MIN_COUNT = 5  # as fair-rate guidance (D-056)
 
@@ -49,6 +54,7 @@ def _published_creators() -> list[ColumnElement[bool]]:
     return [
         Creator.passport_published_at.is_not(None),
         account_is_active(Creator.account_id),
+        not_withheld("creator", Creator.id),
     ]
 
 
@@ -129,6 +135,7 @@ def for_city(db: Session, city: str, today: date) -> CityFigures:
             # Open demand: only campaigns still taking creators (D-180).
             applying.taking_creators(today),
             brand_is_active(Campaign.brand_id),
+            campaign_not_withheld(Campaign.id, Campaign.brand_id),
             exists(
                 select(campaign_city).where(
                     func.lower(func.btrim(campaign_city)) == wanted
@@ -170,7 +177,7 @@ def _asking_prices(db: Session, creators: list[ColumnElement[bool]]) -> list[Ask
             platform=platform,
             format=package_format,
             creators=count,
-            median_paise=round(median),
+            median_paise=round_paise(median),
         )
         for platform, package_format, count, median in rows
     ]

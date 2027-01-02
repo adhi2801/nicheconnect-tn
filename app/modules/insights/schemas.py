@@ -45,9 +45,9 @@ class RateGuidanceRead(BaseModel):
     creators_counted: int = Field(
         description="Creators behind the figures, each counted once"
     )
-    lower_quarter_paise: int | None
-    median_paise: int | None
-    upper_quarter_paise: int | None
+    lower_quarter_paise: int | None = Field(description="To the nearest ₹100")
+    median_paise: int | None = Field(description="To the nearest ₹100")
+    upper_quarter_paise: int | None = Field(description="To the nearest ₹100")
     currency: str
     audience_self_reported: Literal[True] = Field(
         default=True,
@@ -73,7 +73,7 @@ class AskingPriceRead(BaseModel):
     platform: ChannelPlatform
     format: PackageFormat
     creators: int
-    median_paise: int
+    median_paise: int = Field(description="To the nearest ₹100")
     currency: str = CURRENCY
 
 

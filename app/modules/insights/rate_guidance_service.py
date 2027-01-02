@@ -14,7 +14,8 @@ The rules, each for a reason:
   own median first, so one creator with five Reel packages cannot outweigh
   four others.
 - **Quartiles only, never a minimum or maximum**: each of those is one
-  person's price.
+  person's price. Each is rounded to the nearest ₹100, as the rate report's
+  are, as with five creators it is one creator's own (D-275).
 - **Five creators or nothing.** Below that the figures are None, meaning *not
   enough to say*, as in the delivery record (D-038). Never zero, never an
   estimate.
@@ -32,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.core.taxonomy import Niche
 from app.modules.auth.models.creator import Creator
 from app.modules.insights import asking_prices
+from app.modules.insights.rate_report_rules import round_paise
 from app.modules.insights.schemas import AudienceBand
 from app.modules.profiles.models import CreatorPackage
 
@@ -137,9 +139,9 @@ def for_group(
                 niche=level_niche,
                 city=level_city,
                 creators_counted=count,
-                lower_quarter_paise=round(lower),
-                median_paise=round(median),
-                upper_quarter_paise=round(upper),
+                lower_quarter_paise=round_paise(lower),
+                median_paise=round_paise(median),
+                upper_quarter_paise=round_paise(upper),
                 audience_figures_from=figures_from,
             )
 

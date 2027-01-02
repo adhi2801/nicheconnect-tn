@@ -123,7 +123,10 @@ def test_rounding_never_reverses_order(a, b):
     low, high = sorted((a, b))
 
     assert rules.round_paise(low) <= rules.round_paise(high)
-    assert abs(rules.round_paise(a) - a) <= rules.ROUND_TO_PAISE / 2
+    if a == 0 or a >= rules.ROUND_TO_PAISE / 2:
+        assert abs(rules.round_paise(a) - a) <= rules.ROUND_TO_PAISE / 2
+    else:
+        assert rules.round_paise(a) == rules.ROUND_TO_PAISE
 
 
 @given(quarters)

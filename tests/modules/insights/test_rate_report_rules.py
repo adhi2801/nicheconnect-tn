@@ -110,7 +110,9 @@ def test_the_last_closed_quarter_turns_at_tamil_nadu_midnight(now, closed):
     ("paise", "rounded"),
     [
         (0, 0),
-        (4_999, 0),
+        # A price under ₹50 is never shown as nothing.
+        (1, 10_000),
+        (4_999, 10_000),
         (5_000, 10_000),
         (14_999, 10_000),
         (615_000, 620_000),

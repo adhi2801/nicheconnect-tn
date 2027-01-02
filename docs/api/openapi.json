@@ -2028,6 +2028,7 @@
             "type": "string"
           },
           "median_paise": {
+            "description": "To the nearest ₹100",
             "title": "Median Paise",
             "type": "integer"
           },
@@ -16237,6 +16238,7 @@
                 "type": "null"
               }
             ],
+            "description": "To the nearest ₹100",
             "title": "Lower Quarter Paise"
           },
           "median_paise": {
@@ -16248,6 +16250,7 @@
                 "type": "null"
               }
             ],
+            "description": "To the nearest ₹100",
             "title": "Median Paise"
           },
           "narrowed_to": {
@@ -16277,6 +16280,7 @@
                 "type": "null"
               }
             ],
+            "description": "To the nearest ₹100",
             "title": "Upper Quarter Paise"
           }
         },

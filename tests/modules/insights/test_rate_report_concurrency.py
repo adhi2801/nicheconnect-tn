@@ -119,7 +119,9 @@ def test_four_builds_at_once_leave_one_report(moment, monkeypatch):
 
 
 @pytest.fixture
-def built_report() -> Iterator[dict[str, object]]:
+def built_report(monkeypatch) -> Iterator[dict[str, object]]:
+    # Built under version 1, whatever today's is: the tests here correct it.
+    monkeypatch.setattr(rules, "METHOD_VERSION", 1)
     now = far_moment()
     with SessionLocal() as session:
         service.build_due(session, now, built_at=now, agreed_fees=False)

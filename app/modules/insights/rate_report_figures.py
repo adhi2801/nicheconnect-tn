@@ -24,6 +24,7 @@ from app.modules.deal_memo.models import DealMemo
 from app.modules.insights import asking_prices, city_figures_service
 from app.modules.insights.rate_guidance_service import AUDIENCE_BANDS
 from app.modules.insights.rate_report_rules import AskingCell, Deal, asking_cell
+from app.modules.safety.takedowns import campaign_not_withheld, not_withheld
 
 # (key, platform, format): the key a city, or an audience band.
 CellKey = tuple[str, str, str]
@@ -109,7 +110,8 @@ def agreed_by_city(
     A deal counts when its memo was accepted in [start, end) and is still
     accepted (never cancelled), it has exactly one deliverable, of quantity
     1, so its fee is for that one piece of work, and neither side's account
-    is suspended or deleted (D-061). Barter memos count, with no fee.
+    is suspended or deleted (D-061), nor the creator, the campaign or its
+    brand hidden by an admin (D-275). Barter memos count, with no fee.
     """
     deliverables_of_memo = (
         select(func.count())
@@ -141,6 +143,8 @@ def agreed_by_city(
             _city_key().in_(keys),
             account_is_active(Creator.account_id),
             brand_is_active(Campaign.brand_id),
+            not_withheld("creator", Creator.id),
+            campaign_not_withheld(Campaign.id, Campaign.brand_id),
         )
     ).all()
     found: dict[CellKey, list[Deal]] = defaultdict(list)

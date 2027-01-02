@@ -4,7 +4,7 @@ Everything here is a function of its inputs, with no database, so every
 branch is tested directly, its properties are tested by Hypothesis, and the
 nightly mutation run reads it (testing.md section 2). The queries that feed
 it are `rate_report_figures`; the plain-English method is
-`docs/RATE_REPORT_METHOD.md`, method version 1.
+`docs/RATE_REPORT_METHOD.md`, method version 2.
 
 **Quarters** are Tamil Nadu calendar quarters, keyed `YYYY-Qn`: Q1 is 1
 January to 31 March, and a quarter runs from midnight at its start in Tamil
@@ -39,8 +39,8 @@ deliverable of quantity 1, so the fee is for one platform and format:
   two largest taken away). Three who collude are not covered: the stated
   residual (`docs/RATE_REPORT_METHOD.md` section 4).
 
-**Every figure is rounded to the nearest ₹100** (half up), so a published
-figure is not one person's exact price. Below its floor a figure is None,
+**Every figure is rounded to the nearest ₹100** (half up), so none is given to
+the paisa; one can still equal a creator's published price that is round. Below its floor a figure is None,
 meaning *not enough to say*: never zero, never an estimate (D-038).
 """
 
@@ -53,7 +53,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from app.core.clock import IST_OFFSET, end_of_india_day, india_date
 
-METHOD_VERSION = 1
+METHOD_VERSION = 2
 
 ASKING_MIN_CREATORS = 5  # as city figures and fair-rate guidance (D-056, D-078)
 AGREED_MIN_DEALS = 5
@@ -162,8 +162,9 @@ def overdue_quarters(
 
 def round_paise(value: float) -> int:
     """To the nearest ₹100, a half going up. Monotone: a larger input never
-    rounds lower."""
-    return math.floor(value / ROUND_TO_PAISE + 0.5) * ROUND_TO_PAISE
+    rounds lower. A price under ₹50 is ₹100, never nothing (D-275)."""
+    nearest = math.floor(value / ROUND_TO_PAISE + 0.5) * ROUND_TO_PAISE
+    return ROUND_TO_PAISE if value > 0 and nearest == 0 else nearest
 
 
 def percentile_cont(values: Sequence[float], fraction: float) -> float:

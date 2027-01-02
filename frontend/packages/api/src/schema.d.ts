@@ -5562,7 +5562,10 @@ export interface components {
              * @enum {string}
              */
             format: "post" | "reel" | "story" | "short" | "video" | "live" | "other";
-            /** Median Paise */
+            /**
+             * Median Paise
+             * @description To the nearest ₹100
+             */
             median_paise: number;
             /**
              * Platform
@@ -11985,9 +11988,15 @@ export interface components {
              * @enum {string}
              */
             format: "post" | "reel" | "story" | "short" | "video" | "live" | "other";
-            /** Lower Quarter Paise */
+            /**
+             * Lower Quarter Paise
+             * @description To the nearest ₹100
+             */
             lower_quarter_paise: number | null;
-            /** Median Paise */
+            /**
+             * Median Paise
+             * @description To the nearest ₹100
+             */
             median_paise: number | null;
             /** @description The niche and city the figures are for. If one you asked for is null here, there were too few creators with it and the answer is wider */
             narrowed_to: components["schemas"]["NarrowedTo"];
@@ -12002,7 +12011,10 @@ export interface components {
              * @constant
              */
             source: "published_asking_prices";
-            /** Upper Quarter Paise */
+            /**
+             * Upper Quarter Paise
+             * @description To the nearest ₹100
+             */
             upper_quarter_paise: number | null;
         };
         /**

@@ -17,6 +17,7 @@ from app.modules.insights.rate_guidance_service import audience_band
 from app.modules.profiles.models import CreatorChannel, CreatorPackage
 from tests.deal_flow import User, brand_user, creator_user
 from tests.factories import FIXED_NOW, build_creator
+from tests.rate_reports import withhold
 
 URL = "/api/v1/rate-guidance"
 REEL_12K = {"platform": "instagram", "format": "reel", "followers": 12_000}
@@ -193,6 +194,30 @@ def test_unpublished_prices_are_never_counted(client, db, brand):
     assert body["creators_counted"] == 4
     assert body["median_paise"] is None
     assert "5000000" not in str(body)
+
+
+def test_a_hidden_creators_prices_are_never_counted(client, db, brand):
+    people = [pricer(db, price) for price in (100_000, 200_000, 300_000, 400_000)]
+    people.append(pricer(db, 500_000))
+
+    withhold(db, "creator", people[0].id, people[0].account_id, lifted=True)
+    assert guidance(client, brand)["creators_counted"] == 5
+    withhold(db, "creator", people[0].id, people[0].account_id)
+
+    body = guidance(client, brand)
+    assert body["creators_counted"] == 4
+    assert body["median_paise"] is None
+
+
+def test_every_figure_is_to_the_nearest_hundred_rupees(client, db, brand):
+    for price in (100_000, 212_345, 345_678, 456_789, 500_000):
+        pricer(db, price)
+
+    body = guidance(client, brand)
+
+    assert body["lower_quarter_paise"] == 210_000
+    assert body["median_paise"] == 350_000
+    assert body["upper_quarter_paise"] == 460_000
 
 
 def test_another_audience_band_is_not_counted(client, db, brand):

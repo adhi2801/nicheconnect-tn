@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.auth.models.account import Account
 from app.modules.profiles.models import CreatorPackage
-from tests.factories import build_campaign, build_creator
+from tests.factories import build_brand, build_campaign, build_creator
+from tests.rate_reports import withhold
 
 PUBLISHED = datetime(2026, 9, 1, tzinfo=UTC)
 URL = "/api/v1/cities"
@@ -114,6 +115,30 @@ def test_only_published_and_active_creators_count(client, db):
     assert figures(client, city)["published_creators"] is None
 
 
+def test_a_hidden_creator_counts_nowhere_in_their_city(client, db):
+    """Hidden by an admin on a court's order: not in a count, a price or the list."""
+    city = city_name()
+    people = [creator(db, city, reel_price=600_000) for _ in range(5)]
+
+    withhold(db, "creator", people[0].id, people[0].account_id, lifted=True)
+    assert figures(client, city)["published_creators"] == 5
+    withhold(db, "creator", people[0].id, people[0].account_id)
+
+    body = figures(client, city)
+    assert body["published_creators"] is None
+    assert niche_count(body, "food") is None
+    assert body["asking_prices"] == []
+    assert city not in [row["city"] for row in client.get(URL).json()]
+
+
+def test_a_median_is_to_the_nearest_hundred_rupees(client, db):
+    city = city_name()
+    for price in (100_000, 200_000, 345_678, 400_000, 500_000):
+        creator(db, city, reel_price=price)
+
+    assert figures(client, city)["asking_prices"][0]["median_paise"] == 350_000
+
+
 def test_cities_match_whatever_the_case_or_spaces(client, db):
     city = city_name()
     for spelling in (city, city.upper(), f"  {city}  ", city, city.lower()):
@@ -170,6 +195,23 @@ def test_open_campaigns_in_the_city_are_counted_from_five(client, db):
     db.add(build_campaign(db, cities=["Madurai", city]))
     db.flush()
     assert figures(client, city)["open_campaigns"] == 5
+
+
+@pytest.mark.parametrize("hidden", ["campaign", "brand"])
+def test_a_hidden_campaign_is_not_open_demand(client, db, hidden):
+    city = city_name()
+    brand = build_brand(db)
+    db.add(brand)
+    db.flush()
+    fifth = build_campaign(db, brand_id=brand.id, cities=[city])
+    db.add_all([fifth, *(build_campaign(db, cities=[city]) for _ in range(4))])
+    db.flush()
+    subject = fifth.id if hidden == "campaign" else brand.id
+
+    withhold(db, hidden, subject, brand.account_id, lifted=True)
+    assert figures(client, city)["open_campaigns"] == 5
+    withhold(db, hidden, subject, brand.account_id)
+    assert figures(client, city)["open_campaigns"] is None
 
 
 def test_a_campaign_past_its_closing_day_is_not_open_demand(client, db, clock):

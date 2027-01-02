@@ -3751,3 +3751,20 @@ Newest entries at the bottom.
   7. **What stays:** a genuine brand silent for 14 days claims again, with a new record. Once the record has been missing, a check we could not make names no day.
   8. Erode Harish's yes is owed before `docs/standards/trust-and-safety.md` says any of it.
 - Proven by: `tests/modules/profiles/test_brand_names.py`, `test_brand_names_properties.py`, `test_brand_domains.py`, `test_brand_domains_properties.py`, `test_brand_domain_api.py`, `test_brand_domain_model.py` and `test_domain_lookup.py`. 41 rules were broken on purpose. Four were not caught at first: three have a test now, and the fourth was a condition that changed nothing, removed. The first independent review found the build not ready, which is where the second column comes from.
+
+## D-275: What an admin has hidden counts in no city figure, and every asking price shown is rounded
+- Date: 2027-01-02
+- Approved by: Adhi, in session: "yes", to the question naming all three changes; and "yes carry on" to three things added while building: a price under ₹50 shown as ₹100, the rate report's version 2, and the same rule in the agreed-fee section, which is off. Reviewed by Adhi only; no second person.
+- Context: the check of capability C24 (item 22, D-056, D-078). Each fault was reproduced first. A creator withheld under a court's order was still counted in city figures, fair-rate guidance and the quarterly rate report. A withheld campaign, and a withheld brand's campaigns, still counted as open work in a city. And city figures and guidance gave a middle price to the paisa, which with five creators is one creator's own price, where the rate report rounds to ₹100 (D-200).
+- Options considered: A) leave them, as a count names nobody and the prices are public already · B) stop counting what is hidden, and round as the rate report does · C) B, and a higher floor than five
+- Chosen: B.
+- Reason: hidden should mean everywhere, and every other list already leaves these out. The UK Government Statistical Service's guidance on survey tables says business figures "should not be published if there are fewer than five contributors", and (read through a summary, 2 January 2027) that a median is an actual value or comes from a pair of them. Levels.fyi hides fields "when there are not enough similar data points" and changes its verified salaries slightly (read the same day). LinkedIn's salary paper requires a minimum group and names no figure. Nothing read calls for a floor above five where each price is already public, so C would only empty the pilot's cities.
+- Consequences / follow-ups:
+  1. `asking_prices.counted`, the published creators and the open campaigns of city figures, and the agreed-fee query (still switched off) leave out whatever has a takedown, until it is lifted.
+  2. Every price in city figures and guidance is to the nearest ₹100, by the rate report's own `round_paise`. A price under ₹50 is given as ₹100, never ₹0, in all three.
+  3. **What rounding does not do:** a price that is already a multiple of ₹100, as most are, stays as it was. With five creators each of the three figures can still equal one creator's price, which that creator has published. Nothing says whose it is.
+  4. The rate report's method becomes **version 2** (`docs/RATE_REPORT_METHOD.md` section 7). Reports already built stay as they are. One built under version 1 and not yet published can be corrected only by publishing and withdrawing it first (D-201); nothing is deployed, so none exists.
+  5. **The cost:** a city with exactly five creators says "not enough to say" while one of them is hidden, and a cached answer can be up to an hour behind a takedown.
+  6. **What stays:** five accounts of one person can still make a figure, as D-200 says.
+  7. The lines for `docs/standards/trust-and-safety.md` owe Erode Harish's yes.
+- Proven by: `tests/modules/insights/`, each new test seen failing on the code before it. 12 rules were broken on purpose, each caught. Speed: `docs/PERFORMANCE.md`.

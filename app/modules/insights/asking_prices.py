@@ -8,6 +8,8 @@ so the three can never drift apart:
   prices to strangers (D-056).
 - **Suspended accounts never count** (D-061): a fake profile's numbers must
   not shape what others are told is usual.
+- **Nor does a creator an admin has hidden** (D-102, D-275), until the
+  takedown is lifted.
 - **Rupees only** (D-015).
 - **Each creator counts once:** their packages in a group are reduced to
   their own median first, so one creator with five Reel packages cannot
@@ -31,6 +33,7 @@ from app.core.taxonomy import CURRENCY
 from app.modules.auth.models.creator import Creator
 from app.modules.auth.suspension import account_is_active
 from app.modules.profiles.models import CreatorChannel, CreatorPackage
+from app.modules.safety.takedowns import not_withheld
 
 
 def counted() -> list[ColumnElement[bool]]:
@@ -39,6 +42,7 @@ def counted() -> list[ColumnElement[bool]]:
     return [
         Creator.rate_card_public_at.is_not(None),
         account_is_active(Creator.account_id),
+        not_withheld("creator", Creator.id),
         CreatorPackage.currency == CURRENCY,
     ]
 
