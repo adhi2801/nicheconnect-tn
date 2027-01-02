@@ -16,7 +16,8 @@ from app.modules.deal_memo.stage import (
     stage_of,
 )
 from app.modules.deal_memo.unfinished import _holds
-from app.modules.payment_status.models import PaymentStatus
+from app.modules.payment_status.models import SENT_REST, PaymentStatus
+from app.modules.payment_status.sent_again_reads import ANSWERED, NO_ANSWERS_LEFT
 
 NOW = datetime(2026, 10, 4, 9, 0, tzinfo=UTC)
 
@@ -277,6 +278,43 @@ def test_money_said_to_be_sent_that_never_came_waits_on_the_brand():
 
     assert stage_of(memo(), work, sent, NOW).waiting_on == "creator"
     assert stage_of(memo(), work, never_came, NOW).waiting_on == "brand"
+
+
+@pytest.mark.parametrize(
+    ("said", "never_came", "waiting_on"),
+    [
+        ("never came", None, "brand"),
+        ("never came", ANSWERED, "creator"),
+        ("never came", NO_ANSWERS_LEFT, None),
+        # "Less came" has an answer of its own (D-257): this one never stands in.
+        ("less came", None, "brand"),
+        ("less came", ANSWERED, "brand"),
+        ("less came, answered", None, "creator"),
+        # Nothing is denied: the creator is still asked whether it came.
+        ("nothing", NO_ANSWERS_LEFT, "creator"),
+    ],
+)
+def test_whose_move_it_is_after_the_brand_answers_what_the_creator_says(
+    said, never_came, waiting_on
+):
+    """Item 160. The nightly run of 2 January 2027 found no test of stage_of with
+    the brand's answer."""
+    record = payment(marked=True)
+    if said == "never came":
+        record.not_received_at = NOW
+    elif said != "nothing":
+        record.received_less_at, record.received_less_paise = NOW, 500_000
+        if said.endswith("answered"):
+            record.brand_answered_at, record.brand_answer = NOW, SENT_REST
+
+    found = stage_of(memo(), [proof("approved")], record, NOW, never_came=never_came)
+
+    assert (found.stage, found.waiting_on) == ("payment", waiting_on)
+
+
+@pytest.mark.parametrize("record", [None, payment(marked=True)])
+def test_a_stage_carries_the_payment_it_was_read_from(record):
+    assert stage_of(memo(), [proof("approved")], record, NOW).payment is record
 
 
 def test_a_submitted_draft_waits_on_the_brand_and_an_approved_one_moves_the_deal_on():
