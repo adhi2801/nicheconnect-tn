@@ -1,5 +1,7 @@
 """Whether a brand's name looks like a protected brand's (item 75, D-118). Pure rules."""
 
+import time
+
 import pytest
 
 from app.modules.profiles import brand_names
@@ -42,6 +44,90 @@ SUGAR = ProtectedName("SUGAR Cosmetics", "sugarcosmetics.com")
 )
 def test_names_that_borrow_nykaa_resemble_it(name):
     assert resembles(name, NYKAA)
+
+
+WELL_KNOWN = {entry.name: entry for entry in curated()}
+
+
+@pytest.mark.parametrize(
+    ("name", "like"),
+    [
+        ("NykaaOfficial", "Nykaa"),
+        ("OfficialNykaa", "Nykaa"),
+        ("nykaaofficialindia", "Nykaa"),
+        ("TheNykaaTeam Chennai", "Nykaa"),
+        ("NykaaFashion", "Nykaa"),
+        ("Nykaa4Creators", "Nykaa"),
+        ("Team MyNykaa", "Nykaa"),
+        ("MyNykaaDeals", "Nykaa"),
+        ("A N y k a a B", "Nykaa"),
+        ("N.y.k.a.a Beauty", "Nykaa"),
+        ("N Y K A A", "Nykaa"),
+        # "m" reads as two letters, and is still one standing alone.
+        ("M y n t r a Deals", "Myntra"),
+        ("N" + CYRILLIC_U + "kaaOfficial", "Nykaa"),
+        ("SugarCosmeticsOfficial", "SUGAR Cosmetics"),
+        ("Sugar CosmeticsDeals", "SUGAR Cosmetics"),
+        ("TanishqOfficial", "Tanishq"),
+        ("LakmeIndia", "Lakme"),
+        ("TeamPothys", "Pothys"),
+        ("PlumOfficial", "Plum"),
+        ("TeamPlum", "Plum"),
+        ("AmazonOfficial", "Amazon"),
+    ],
+)
+def test_leaving_the_space_out_hides_no_well_known_name(name, like):
+    """D-273: "Nykaa Official" was held and "NykaaOfficial" was not."""
+    found = flag_for(name, None, curated())
+
+    assert found is not None
+    assert (found.resembles, found.holds) == (WELL_KNOWN[like], True)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Tanishqraj Textiles",
+        "Lakmeshwari Stores",
+        "Pothysamy",
+        "Sripothys",
+        "Amazonite Jewels",
+        "Amazonia Spa",
+        "Plumeria Salon",
+        "Plumber Kovai",
+        "PlumCakes",
+        "Boathouse Cafe",
+        "Sugarcane Juice",
+        "Sugar Candy Shop",
+        "Pothigai Silks",
+        "Swathi Silks",
+        "Zomaland",
+        "Meeshal Textiles",
+        "A R Silks",
+        "K.P.N. Travels",
+        "Indiamart",
+        "Myna Crafts",
+        "Lenskraft Studio",
+    ],
+)
+def test_honest_names_that_share_letters_are_not_held(name):
+    assert flag_for(name, None, curated()) is None
+
+
+def test_a_name_glued_to_one_here_is_still_not_warned_about():
+    """D-248 chose whole names only for brands here, and this leaves that alone."""
+    here = ProtectedName("Chennai Bakes", "chennaibakes.in", "exact", holds=False)
+
+    assert not resembles("ChennaiBakesOfficial", here)
+
+
+@pytest.mark.parametrize("word", ["official", "co", "collab", "team", "the", "m"])
+def test_a_long_name_made_to_be_slow_is_read_quickly(word):
+    started = time.perf_counter()
+
+    flag_for((word * 150)[:150], None, curated())
+
+    assert time.perf_counter() - started < 0.5
 
 
 @pytest.mark.parametrize(
@@ -263,10 +349,10 @@ def test_a_copy_of_a_curated_brand_earns_no_protection():
 
 def test_a_name_like_a_curated_one_and_one_here_is_held():
     """The hold is found first: a brand here must not turn it into a warning."""
-    here = protected_here("Nykaass", "nykaass.in")
-    assert here is not None and resembles("Nykaas", here)
+    here = protected_here("Nyxaas", "nyxaas.in")
+    assert here is not None and resembles("Nyxaa", here)
 
-    flag = flag_for("Nykaas", None, [*curated(), here])
+    flag = flag_for("Nyxaa", None, [*curated(), here])
 
     assert flag is not None and flag.holds
 

@@ -10,7 +10,8 @@ the registry says it was registered: a fact they can check, never the word
 "verified" on its own (legal.md rule 3).
 
 A claim is **pending** until a check finds the token, **verified** after,
-and **lapsed** once three daily checks in a row find it gone. A lapsed claim
+and **lapsed** once three checks in a row find it gone, two days or more after
+it was last seen, or once the domain has been silent for 14 days. A lapsed claim
 is never revived: the brand claims again and gets a new token, so a domain
 that changed hands never inherits an old verification (the draft, 9.13).
 
@@ -39,7 +40,7 @@ from app.db.base import Base
 
 DOMAIN_STATUSES: tuple[str, ...] = ("pending", "verified", "lapsed")
 # found: both resolvers saw the token. absent: both answered, and not both
-# saw it. unknown: a resolver could not be asked. taken: found, but another
+# saw it. unknown: a resolver could not say. taken: found, but another
 # brand already holds the domain.
 CHECK_RESULTS: tuple[str, ...] = ("found", "absent", "unknown", "taken")
 DOMAIN_MAX_LENGTH = 253
@@ -50,8 +51,9 @@ DOMAIN_PATTERN = (
 )
 TOKEN_LENGTH = 26  # 128 bits, base32, lower case
 TOKEN_PATTERN = r"^[a-z2-7]{26}$"  # noqa: S105 - a format check, not a secret
-# Three daily checks in a row without the token, and a verified domain
-# lapses: a DNS outage of a day or two never costs a brand its mark.
+# Three checks in a row without the token, and a verified domain lapses. Two
+# days must have passed too (`brand_domains.ABSENT_FOR`): a brand may ask for
+# checks itself, minutes apart.
 MAX_ABSENT_CHECKS = 3
 
 
@@ -92,6 +94,21 @@ class BrandDomain(Base):
         CheckConstraint(
             "verified_at IS NULL OR verified_at >= claimed_at",
             name="verified_after_claimed",
+        ),
+        # Seen is what verified it, so each comes with the other.
+        CheckConstraint(
+            "(last_found_at IS NULL) = (verified_at IS NULL)",
+            name="found_once_verified",
+        ),
+        CheckConstraint(
+            "last_found_at IS NULL OR last_found_at >= verified_at",
+            name="found_since_verified",
+        ),
+        # A silence begins after the record was last seen, so only once it was.
+        CheckConstraint(
+            "silent_since IS NULL"
+            " OR (last_found_at IS NOT NULL AND silent_since >= last_found_at)",
+            name="silent_since_seen",
         ),
         CheckConstraint(
             "lapsed_at IS NULL OR lapsed_at >= verified_at",
@@ -157,6 +174,16 @@ class BrandDomain(Base):
         DateTime(timezone=True), nullable=True
     )
     last_result: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # When both resolvers last saw the record: what creators are shown as the last
+    # check, since one that saw nothing says nothing. NULL until verified.
+    last_found_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # When the domain's own servers went silent, with no other answer since. NULL
+    # when the last check heard anything else, or could not ask.
+    silent_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     consecutive_absent: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, server_default=text("0")
     )

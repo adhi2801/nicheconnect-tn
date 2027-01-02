@@ -1059,7 +1059,7 @@ export interface paths {
         put?: never;
         /**
          * Check the TXT record now
-         * @description Accepted at once, and checked within a minute: Cloudflare's and Google's resolvers must both see the record. Read the claim again for the result, or see it in `GET /api/v1/me/attention`. A verified domain is also checked every day; three days in a row without the record, and it lapses. Limit: 10 a day.
+         * @description Accepted at once, and checked within a minute: Cloudflare's and Google's resolvers must both see the record. Read the claim again for the result, or see it in `GET /api/v1/me/attention`. A verified domain is also checked every day. It lapses after three checks in a row without the record, never sooner than 2 days after it was last seen, or once your domain's own servers have been silent for 14 days. Limit: 10 a day.
          */
         post: operations["check_domain_api_v1_brands_me_domain_check_post"];
         delete?: never;
@@ -5955,7 +5955,7 @@ export interface components {
             check_waiting: boolean;
             /**
              * Consecutive Absent
-             * @description Daily checks in a row that found the record gone; at 3 it lapses
+             * @description Checks in a row that found the record gone. At 3 it lapses, and never sooner than 2 days after the record was last seen
              */
             consecutive_absent: number;
             /** Dnssec Validated */
@@ -5968,7 +5968,7 @@ export interface components {
             last_checked_at: string | null;
             /**
              * Last Result
-             * @description found: both resolvers saw the record. absent: they answered without it. unknown: a resolver could not be asked, which never counts against you. taken: another brand already holds the domain
+             * @description found: both resolvers saw the record. absent: they answered without it. unknown: a resolver could not say. That counts against you only when your domain's own servers have been silent for 14 days. taken: another brand already holds the domain
              */
             last_result: ("found" | "absent" | "unknown" | "taken") | null;
             /**
@@ -5996,7 +5996,7 @@ export interface components {
             registered_on: string | null;
             /**
              * Status
-             * @description pending until a check finds the record; verified after; lapsed once three daily checks in a row find it gone, after which the domain is claimed again for a new token
+             * @description pending until a check finds the record; verified after; lapsed once the record has been gone, or the domain's own servers silent, for too long (see `POST .../check`), after which the domain is claimed again for a new token
              * @enum {string}
              */
             status: "pending" | "verified" | "lapsed";
@@ -13813,6 +13813,7 @@ export interface components {
             /**
              * Last Checked At
              * Format: date-time
+             * @description When the record was last seen. A later check that could not see it does not move this
              */
             last_checked_at: string;
             /**

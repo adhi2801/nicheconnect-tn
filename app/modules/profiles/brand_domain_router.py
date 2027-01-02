@@ -103,8 +103,10 @@ def read_domain(
         "Accepted at once, and checked within a minute: Cloudflare's and "
         "Google's resolvers must both see the record. Read the claim again for "
         "the result, or see it in `GET /api/v1/me/attention`. A verified "
-        "domain is also checked every day; three days in a row without the "
-        "record, and it lapses. Limit: 10 a day."
+        "domain is also checked every day. It lapses after three checks in a row "
+        "without the record, never sooner than 2 days after it was last seen, or "
+        "once your domain's own servers have been silent for 14 days. Limit: 10 "
+        "a day."
     ),
     responses={
         **_ERRORS,

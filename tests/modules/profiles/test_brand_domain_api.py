@@ -373,6 +373,178 @@ def test_an_outage_never_counts_against_a_verified_domain(
     assert state["last_result"] == "unknown"
 
 
+def shown_to_creators(client, user: User, campaign: uuid.UUID) -> dict | None:
+    return client.get(f"/api/v1/campaigns/{campaign}", headers=user.headers).json()[
+        "verified_domain"
+    ]
+
+
+SILENT = ResolverAnswer(values=None, domain_silent=True)
+
+
+def test_a_domain_whose_servers_died_lapses_after_14_days_and_the_brand_is_told(
+    client, db, lookup, clock, brand
+):
+    """D-273: it used to stay verified for ever, "last checked" every day."""
+    found = verified(client, db, lookup, clock, brand)
+    campaign = open_campaign(db, brand)
+    # Silent from the first check that says so, a day after it was seen.
+    lapses_on = india_date(clock.now + timedelta(days=15)).isoformat()
+    lookup.records[found["record_name"]] = [SILENT, SILENT]
+
+    for day in range(1, 15):
+        clock.advance(timedelta(days=1))
+        run_job(db, lookup, clock)
+        seen = shown_to_creators(client, brand, campaign)
+        assert seen["last_checked_at"] == found["last_checked_at"], day
+        told = [(i["kind"], i["due_on"]) for i in attention(client, brand)]
+        assert told == ([] if day < 3 else [("fix_domain_record", lapses_on)]), day
+    clock.advance(timedelta(days=1))
+
+    assert run_job(db, lookup, clock).lapsed == 1
+    assert shown_to_creators(client, brand, campaign) is None
+    assert [i["kind"] for i in attention(client, brand)] == ["domain_lapsed"]
+
+
+def test_resolvers_we_cannot_reach_never_lapse_a_domain(client, db, lookup, clock, brand):
+    """Our own network down for a month must not cost every brand its domain, nor
+    the first bad moment after it."""
+    found = verified(client, db, lookup, clock, brand)
+    for answers in ([ResolverAnswer(values=None)] * 2, [SILENT, SILENT]):
+        lookup.records[found["record_name"]] = answers
+        for _ in range(30 if answers[0] != SILENT else 1):
+            clock.advance(timedelta(days=1))
+            run_job(db, lookup, clock)
+            assert attention(client, brand) == []
+
+    assert mine(client, brand)["status"] == "verified"
+
+
+@pytest.mark.parametrize("heard", ["unreachable", "absent"])
+def test_any_other_answer_breaks_a_silence(client, db, lookup, clock, brand, heard):
+    found = verified(client, db, lookup, clock, brand)
+    other = [ResolverAnswer(values=None if heard == "unreachable" else ())] * 2
+    for answers, days in (([SILENT] * 2, 13), (other, 1), ([SILENT] * 2, 13)):
+        lookup.records[found["record_name"]] = answers
+        for _ in range(days):
+            clock.advance(timedelta(days=1))
+            run_job(db, lookup, clock)
+
+    assert mine(client, brand)["status"] == "verified"
+
+
+def test_a_claim_never_proved_stays_pending_through_a_silence(
+    client, db, lookup, clock, brand
+):
+    body = claim(client, brand, a_domain()).json()
+    lookup.records[body["record_name"]] = [SILENT, SILENT]
+    asked = client.post(CHECK, headers=brand.headers)
+    assert asked.status_code == 202, asked.text
+
+    run_job(db, lookup, clock)
+
+    row = db.scalar(select(BrandDomain).where(BrandDomain.domain == body["domain"]))
+    assert (row.status, row.last_result) == ("pending", "unknown")
+    assert row.silent_since is None
+
+
+def test_a_domain_lapsed_by_silence_can_be_claimed_again(
+    client, db, lookup, clock, brand
+):
+    found = verified(client, db, lookup, clock, brand)
+    lookup.records[found["record_name"]] = [SILENT, SILENT]
+    for _ in range(15):
+        clock.advance(timedelta(days=1))
+        run_job(db, lookup, clock)
+    assert mine(client, brand)["status"] == "lapsed"
+
+    again = claim(client, brand, found["domain"])
+
+    assert again.status_code == 201, again.text
+    assert mine(client, brand)["status"] == "pending"
+
+
+def test_the_day_it_lapses_is_named_only_when_it_is_known(
+    client, db, lookup, clock, brand
+):
+    """Missing once, then silent, then not to be asked: each says its own day."""
+    found = verified(client, db, lookup, clock, brand)
+    told = []
+    for answers in (
+        [ResolverAnswer(values=())] * 2,
+        [SILENT] * 2,
+        [SILENT] * 2,
+        [ResolverAnswer(values=None)] * 2,
+    ):
+        lookup.records[found["record_name"]] = answers
+        clock.advance(timedelta(days=1))
+        run_job(db, lookup, clock)
+        ((item),) = attention(client, brand)
+        told.append(item["due_on"])
+
+    first = clock.now - timedelta(days=3)
+    silent_until = india_date(first + timedelta(days=15)).isoformat()
+    assert told == [
+        india_date(first + timedelta(days=2)).isoformat(),
+        silent_until,
+        silent_until,
+        None,
+    ]
+
+
+def test_a_run_that_finishes_late_never_moves_the_last_sight_back(
+    client, db, lookup, clock, brand
+):
+    found = verified(client, db, lookup, clock, brand)
+    row = db.scalar(select(BrandDomain).where(BrandDomain.domain == found["domain"]))
+    seen_last = row.last_found_at
+    due = service.DueCheck(row.id, row.domain, row.token, False)
+    outcome = rules.CheckOutcome(result="found", dnssec_validated=True)
+
+    service.apply_check(db, due, outcome, None, seen_last - timedelta(minutes=6))
+
+    db.refresh(row)
+    assert (row.status, row.last_found_at) == ("verified", seen_last)
+
+
+def test_a_domain_heard_again_starts_its_14_days_afresh(client, db, lookup, clock, brand):
+    found = verified(client, db, lookup, clock, brand)
+    record = found["record_name"]
+    for days, answers in ((13, [SILENT] * 2), (1, None), (13, [SILENT] * 2)):
+        if answers is None:
+            publish(lookup, found)
+        else:
+            lookup.records[record] = answers
+        for _ in range(days):
+            clock.advance(timedelta(days=1))
+            run_job(db, lookup, clock)
+
+    assert mine(client, brand)["status"] == "verified"
+
+
+def test_asking_for_checks_in_a_row_never_lapses_a_domain_early(
+    client, db, lookup, clock, brand
+):
+    """D-273: three taps in three minutes used to cost a brand its domain."""
+    found = verified(client, db, lookup, clock, brand)
+    seen_last = clock.now
+    lookup.records.clear()
+
+    for _ in range(4):
+        clock.advance(timedelta(minutes=1))
+        assert client.post(CHECK, headers=brand.headers).status_code == 202
+        assert run_job(db, lookup, clock).lapsed == 0
+
+    (item,) = attention(client, brand)
+    lapses = india_date(seen_last + timedelta(days=2)).isoformat()
+    assert (item["kind"], item["due_on"]) == ("fix_domain_record", lapses)
+    clock.advance(timedelta(days=1))
+    assert run_job(db, lookup, clock).lapsed == 0
+    clock.advance(timedelta(days=1))
+    assert run_job(db, lookup, clock).lapsed == 1
+    assert mine(client, brand)["verified_at"] == found["verified_at"]
+
+
 def test_the_record_coming_back_resets_the_count(client, db, lookup, clock, brand):
     body = verified(client, db, lookup, clock, brand)
     lookup.records.clear()
@@ -520,6 +692,9 @@ def test_the_brand_s_export_holds_the_claim_but_never_the_token(
     client, db, lookup, clock, brand
 ):
     found = verified(client, db, lookup, clock, brand)
+    lookup.records[found["record_name"]] = [SILENT, SILENT]
+    clock.advance(timedelta(days=1))
+    run_job(db, lookup, clock)
 
     response = download_export(client, brand.headers)
 
@@ -527,6 +702,8 @@ def test_the_brand_s_export_holds_the_claim_but_never_the_token(
     (row,) = response.json()["data"]["website_domain"]
     assert row["domain"] == found["domain"]
     assert row["status"] == "verified"
+    assert row["last_found_at"] is not None
+    assert row["silent_since"] is not None
     assert not any("token" in key for key in row)
     assert found["record_value"].split("=")[1] not in str(row)
     db.expire_all()

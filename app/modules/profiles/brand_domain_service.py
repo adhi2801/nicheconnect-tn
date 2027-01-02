@@ -76,6 +76,8 @@ def claim(db: Session, brand: Brand, typed_domain: str, now: datetime) -> BrandD
         "checking_since": None,
         "last_checked_at": None,
         "last_result": None,
+        "last_found_at": None,
+        "silent_since": None,
         "consecutive_absent": 0,
         "verified_at": None,
         "lapsed_at": None,
@@ -325,6 +327,16 @@ def _locked(db: Session, claim_id: uuid.UUID) -> BrandDomain | None:
     ).first()
 
 
+def _silent_since(
+    row: BrandDomain, outcome: rules.CheckOutcome, now: datetime
+) -> datetime | None:
+    """When the domain went silent, kept only while every check says so: one that
+    hears anything, or cannot ask, ends it. So no trouble of ours ever adds up."""
+    if not outcome.domain_silent or row.last_found_at is None:
+        return None
+    return row.silent_since or max(now, row.last_found_at)
+
+
 def _record(
     row: BrandDomain,
     result: str,
@@ -332,7 +344,14 @@ def _record(
     registered_on: date | None,
     now: datetime,
 ) -> None:
-    move = rules.after_check(row.status, row.consecutive_absent, result)
+    row.silent_since = _silent_since(row, outcome, now)
+    move = rules.after_check(
+        row.status,
+        row.consecutive_absent,
+        result,
+        since_found=now - (row.last_found_at or now),
+        silent_for=None if row.silent_since is None else now - row.silent_since,
+    )
     row.status = move.status
     row.consecutive_absent = move.consecutive_absent
     if move.verified_now:
@@ -340,6 +359,8 @@ def _record(
     if move.lapsed_now:
         row.lapsed_at = now
     if result == "found":
+        # A run held up past its lease can finish after a newer one.
+        row.last_found_at = max(now, row.last_found_at or now)
         row.dnssec_validated = outcome.dnssec_validated
     if registered_on is not None:
         row.registered_on = registered_on
@@ -375,6 +396,8 @@ EXPORT_FIELDS = allow(
     "claimed_at",
     "last_checked_at",
     "last_result",
+    "last_found_at",
+    "silent_since",
     "consecutive_absent",
     "verified_at",
     "lapsed_at",

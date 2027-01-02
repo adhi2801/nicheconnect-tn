@@ -347,9 +347,10 @@ def test_brands_verified_domains(db):
     db.execute(
         text(
             "INSERT INTO brand_domain (brand_id, domain, token, status, claimed_at,"
-            " token_expires_at, verified_at, last_checked_at, last_result)"
+            " token_expires_at, verified_at, last_checked_at, last_result,"
+            " last_found_at)"
             " VALUES (:brand, :domain, repeat('a', 26), 'verified', now(),"
-            " now() + interval '7 days', now(), now(), 'found')"
+            " now() + interval '7 days', now(), now(), 'found', now())"
         ),
         {"brand": brand.id, "domain": f"d{uuid.uuid4().hex[:12]}.in"},
     )

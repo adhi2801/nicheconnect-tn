@@ -15,6 +15,11 @@ India". Three steps, in order:
    caught; a shorter protected name ("Plum") must match exactly, since one
    slip from it lands on ordinary words.
 
+A well-known name is looked for **glued** to other words too, since a space costs
+a copy nothing to leave out: with filler words around it ("NykaaOfficial"), inside
+a longer word ("NykaaFashion"), and spelled out ("N.y.k.a.a"). Ordinary words and
+people's names that share its letters ("Amazonite", "Tanishqraj") are left alone.
+
 A protected name matched as a **word** matches anywhere in the name
 ("Nykaa Beauty Partners"); one matched **exactly** ("Plum", "boAt", also
 everyday words) only when the whole name is it.
@@ -38,6 +43,7 @@ nykaa.com".
 
 import json
 import re
+import string
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache, lru_cache
@@ -127,6 +133,9 @@ class ProtectedName:
     match: MatchKind = "word"
     # Whether a name like it stops its brand publishing, or only warns creators.
     holds: bool = True
+    # Ordinary words or people's names hold it, as Amazonite and Tanishqraj do,
+    # and those are not copies.
+    in_ordinary_words: bool = False
 
 
 @dataclass(frozen=True)
@@ -147,7 +156,12 @@ def curated() -> tuple[ProtectedName, ...]:
     """The hand-curated list, read once."""
     data = json.loads(PROTECTED_LIST.read_text(encoding="utf-8"))
     return tuple(
-        ProtectedName(name=entry["name"], domain=entry["domain"], match=entry["match"])
+        ProtectedName(
+            name=entry["name"],
+            domain=entry["domain"],
+            match=entry["match"],
+            in_ordinary_words=entry.get("in_ordinary_words", False),
+        )
         for entry in data["brands"]
     )
 
@@ -208,11 +222,53 @@ def _same(candidate: str, protected: str, *, slip_allowed: bool) -> bool:
     )
 
 
+@cache
+def _single_letters() -> frozenset[str]:
+    """One letter in the comparable form, where "m" is the two it is mistaken for."""
+    return frozenset(_comparable(one) for one in string.ascii_lowercase + string.digits)
+
+
+@lru_cache(maxsize=REMEMBERED_NAMES)
+def _unspelled(name: str) -> tuple[str, ...]:
+    """The name's words, letters standing alone in a row made one: "N.y.k.a.a"."""
+    found: list[str] = []
+    alone = False
+    for word in words(name):
+        was_alone, alone = alone, word in _single_letters()
+        if alone and was_alone:
+            found[-1] += word
+        else:
+            found.append(word)
+    return tuple(found)
+
+
+@cache
+def _between_fillers(protected: str) -> re.Pattern[str]:
+    """A protected name with nothing but filler words glued around it."""
+    fillers = "|".join(sorted(_filler_forms()))
+    return re.compile(f"(?:{fillers})*{re.escape(protected)}(?:{fillers})*")
+
+
+def _glued(name: str, theirs: str, protected: ProtectedName) -> bool:
+    """Whether a well-known name is hidden by leaving spaces out, or putting them
+    between its letters. An everyday word still only counts as the whole name.
+    Never asked for a brand here, whose name only warns (D-248)."""
+    mine = _unspelled(name)
+    if protected.match == "exact" or len(words(protected.name)) > 1:
+        # A name of several words may have any of its spaces left out.
+        mine = ("".join(mine),)
+    if protected.match == "word" and not protected.in_ordinary_words:
+        return any(theirs in word for word in mine)
+    return any(_between_fillers(theirs).fullmatch(word) for word in mine)
+
+
 def resembles(name: str, protected: ProtectedName) -> bool:
     """Whether `name` reads as `protected`'s name, whole or, for a word match, inside."""
     mine, theirs = words(name), words(protected.name)
     if not mine or not theirs:
         return False
+    if protected.holds and _glued(name, "".join(theirs), protected):
+        return True
     slip_allowed = _letters(protected.name) >= MIN_LETTERS_FOR_A_SLIP
     if _same("".join(mine), "".join(theirs), slip_allowed=slip_allowed):
         return True

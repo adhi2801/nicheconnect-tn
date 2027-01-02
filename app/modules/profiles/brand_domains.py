@@ -13,8 +13,10 @@ letter in it reads as Nykaa to a person and as someone else to a computer.
 
 **Two resolvers must agree.** Cloudflare's and Google's, asked over HTTPS
 (`domain_lookup.py`). Found means both saw the token; absent means both
-answered and not both saw it; unknown means one could not be asked. Only an
-absent answer counts against a verified domain, so an outage never does.
+answered and not both saw it; unknown means one could not say. Two things count
+against a verified domain: absent answers, and its own servers being silent for
+SILENT_FOR, which the resolvers tell us. A resolver we cannot reach is our
+trouble or its own, and never counts.
 """
 
 import base64
@@ -32,6 +34,12 @@ from app.modules.profiles.brand_domain_models import (
 RECORD_PREFIX = "_nicheconnect-challenge"
 VALUE_PREFIX = "nicheconnect-domain-verification="
 TOKEN_LIFETIME = timedelta(days=7)
+# Absent checks lapse a domain only this long after its record was last seen.
+ABSENT_FOR = timedelta(days=2)
+# A domain whose own servers answer nobody this long, unbroken, lapses too.
+SILENT_FOR = timedelta(days=14)
+# This far into a silence the brand is told: its third daily check.
+SILENCE_TOLD_AFTER = timedelta(days=2)
 # A verified domain is checked again a day after its last check.
 RECHECK_AFTER = timedelta(hours=24)
 _LABEL_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -118,17 +126,22 @@ def record_value(token: str) -> str:
 
 @dataclass(frozen=True)
 class ResolverAnswer:
-    """One resolver's answer for the record. `values` is None when it could not be asked."""
+    """One resolver's answer for the record. `values` is None when it could not say."""
 
     values: tuple[str, ...] | None
     # The resolver validated DNSSEC for this answer (its AD bit).
     authenticated: bool = False
+    # It did answer, but the domain's own servers gave it nothing to say.
+    domain_silent: bool = False
 
 
 @dataclass(frozen=True)
 class CheckOutcome:
     result: str  # found, absent or unknown (CHECK_RESULTS less taken)
     dnssec_validated: bool
+    # Unknown because of the domain itself: every resolver was reached, and none
+    # saw the record.
+    domain_silent: bool = False
 
 
 def classify(answers: list[ResolverAnswer], token: str) -> CheckOutcome:
@@ -139,7 +152,14 @@ def classify(answers: list[ResolverAnswer], token: str) -> CheckOutcome:
 def classify_value(answers: list[ResolverAnswer], wanted: str) -> CheckOutcome:
     """Whether every resolver saw this record. Every resolver must answer."""
     if not answers or any(answer.values is None for answer in answers):
-        return CheckOutcome(result="unknown", dnssec_validated=False)
+        silent = bool(answers) and all(
+            answer.domain_silent
+            or (answer.values is not None and wanted not in answer.values)
+            for answer in answers
+        )
+        return CheckOutcome(
+            result="unknown", dnssec_validated=False, domain_silent=silent
+        )
     seen = [wanted in (answer.values or ()) for answer in answers]
     if all(seen):
         return CheckOutcome(
@@ -160,13 +180,23 @@ class Transition:
     lapsed_now: bool = False
 
 
-def after_check(status: str, consecutive_absent: int, result: str) -> Transition:
+def after_check(
+    status: str,
+    consecutive_absent: int,
+    result: str,
+    *,
+    since_found: timedelta,
+    silent_for: timedelta | None = None,
+) -> Transition:
     """A claim's next state after a check with this result.
 
     Pending becomes verified on `found`, and stays pending otherwise. Verified
-    stays verified on `found` and `unknown` (an outage is not evidence),
-    and lapses on the MAX_ABSENT_CHECKS-th `absent` in a row. Lapsed never
-    changes: the brand claims again, with a new token.
+    stays verified on `found`. It lapses on `absent` once that is at least the
+    MAX_ABSENT_CHECKS-th in a row and ABSENT_FOR has passed since the record was
+    seen (`since_found`), and on `unknown` only once the domain itself has been
+    silent for SILENT_FOR without a break (`silent_for`; None when this check could
+    not tell). Lapsed never changes: the brand claims again, with a
+    new token.
     """
     if status == "pending":
         if result == "found":
@@ -176,10 +206,12 @@ def after_check(status: str, consecutive_absent: int, result: str) -> Transition
         if result in ("found", "taken"):
             return Transition("verified", 0)
         if result == "unknown":
+            if silent_for is not None and silent_for >= SILENT_FOR:
+                return Transition("lapsed", consecutive_absent, lapsed_now=True)
             return Transition("verified", consecutive_absent)
-        absent = consecutive_absent + 1
-        if absent >= MAX_ABSENT_CHECKS:
-            return Transition("lapsed", MAX_ABSENT_CHECKS, lapsed_now=True)
+        absent = min(consecutive_absent + 1, MAX_ABSENT_CHECKS)
+        if absent == MAX_ABSENT_CHECKS and since_found >= ABSENT_FOR:
+            return Transition("lapsed", absent, lapsed_now=True)
         return Transition("verified", absent)
     return Transition(status, consecutive_absent)
 

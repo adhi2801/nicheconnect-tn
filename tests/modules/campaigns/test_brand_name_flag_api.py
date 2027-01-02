@@ -50,6 +50,7 @@ def verify_domain(db, clock, brand: Brand, domain: str) -> None:
             token_expires_at=clock.now + TOKEN_LIFETIME,
             verified_at=clock.now,
             last_checked_at=clock.now,
+            last_found_at=clock.now,
             last_result="found",
         )
     )

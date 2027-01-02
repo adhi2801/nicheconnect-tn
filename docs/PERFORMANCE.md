@@ -882,6 +882,10 @@ index on the searched text:** a measured word-search p95 above 150 ms, or
 100,000 published creators. It would be a migration, so it needs its own
 approval.
 
+## Added 2 January 2027: names written without their spaces (D-273)
+
+Only the check itself was timed, not a route: 20 names, a page of campaigns, against the 17 curated ones, 60 pages, three runs each, on the development machine. First sight of a name: 4.0 to 4.1 ms at p50 and 6.3 to 8.4 at p95 before, 4.6 to 6.1 and 7.3 to 9.4 after. Names seen before: 2.5 to 3.1 ms at p50 and 4.2 to 14.1 at p95 before, 4.2 to 4.6 and 6.5 to 12.2 after. No query is added.
+
 ## Added 24 December: look-alike names with 500 verified brands (D-248)
 
 Timed in-process on the seeded database plus 500 made-up verified brands, inside one rolled-back transaction, 50 runs a route, on a laptop with other test runs going, on 25 December, on the final code; the script was scratch, not kept. Budget 300 ms for reads, 500 for writes. "First" is the first request with every remembered name forgotten; only the first row's is also the process's first.

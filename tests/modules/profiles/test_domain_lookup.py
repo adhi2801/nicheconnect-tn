@@ -50,6 +50,13 @@ def test_a_failure_to_answer_is_never_read_as_absent(body):
     assert lookup.parse_doh_answer(body).values is None
 
 
+@pytest.mark.parametrize(
+    ("body", "silent"), [({"Status": 2}, True), ({"Status": 5}, False), (None, False)]
+)
+def test_only_servfail_says_the_domain_itself_is_silent(body, silent):
+    assert lookup.parse_doh_answer(body).domain_silent is silent
+
+
 def test_records_of_other_types_are_ignored():
     body = doh(0, RECORD)
     body["Answer"].append({"name": NAME, "type": 5, "data": "elsewhere.example."})

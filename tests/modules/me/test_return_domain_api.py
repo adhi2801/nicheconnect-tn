@@ -85,6 +85,7 @@ def domain(db, clock, brand) -> BrandDomain:
         token_expires_at=then + brand_domains.TOKEN_LIFETIME,
         verified_at=then,
         last_checked_at=clock.now,
+        last_found_at=clock.now,
         last_result="found",
     )
     db.add(made)
@@ -318,6 +319,7 @@ def test_a_domain_lost_between_asking_and_the_check_proves_nothing(
     dns.publish(record["record_name"], record["record_value"])
     ask(client, phone)
     domain.verified_at = back.opened_at + timedelta(seconds=1)
+    domain.last_found_at = domain.verified_at
     db.commit()
 
     assert run(db, dns, clock) == 0

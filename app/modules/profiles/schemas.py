@@ -256,8 +256,9 @@ class BrandDomainRead(BaseModel):
     status: DomainStatus = Field(
         description=(
             "pending until a check finds the record; verified after; lapsed once "
-            "three daily checks in a row find it gone, after which the domain is "
-            "claimed again for a new token"
+            "the record has been gone, or the domain's own servers silent, for too "
+            "long (see `POST .../check`), after which the domain is claimed again "
+            "for a new token"
         )
     )
     record_type: Literal["TXT"] = "TXT"
@@ -277,12 +278,16 @@ class BrandDomainRead(BaseModel):
     last_result: CheckResult | None = Field(
         description=(
             "found: both resolvers saw the record. absent: they answered without "
-            "it. unknown: a resolver could not be asked, which never counts "
-            "against you. taken: another brand already holds the domain"
+            "it. unknown: a resolver could not say. That counts against you only "
+            "when your domain's own servers have been silent for 14 days. taken: "
+            "another brand already holds the domain"
         )
     )
     consecutive_absent: int = Field(
-        description="Daily checks in a row that found the record gone; at 3 it lapses"
+        description=(
+            "Checks in a row that found the record gone. At 3 it lapses, and never "
+            "sooner than 2 days after the record was last seen"
+        )
     )
     verified_at: datetime | None
     lapsed_at: datetime | None
@@ -303,7 +308,12 @@ class VerifiedDomainRead(BaseModel):
 
     domain: str = Field(examples=["smallshop.in"])
     verified_since: datetime
-    last_checked_at: datetime
+    last_checked_at: datetime = Field(
+        description=(
+            "When the record was last seen. A later check that could not see it "
+            "does not move this"
+        )
+    )
     registered_on: date | None = Field(
         description=(
             "When the registry says the domain was registered: a domain a few "
@@ -320,7 +330,7 @@ def to_verified_domain_read(row: BrandDomain) -> VerifiedDomainRead:
     return VerifiedDomainRead(
         domain=row.domain,
         verified_since=row.verified_at or row.claimed_at,
-        last_checked_at=row.last_checked_at or row.claimed_at,
+        last_checked_at=row.last_found_at or row.claimed_at,
         registered_on=row.registered_on,
         dnssec_validated=row.dnssec_validated,
     )

@@ -22,9 +22,9 @@ PENDING = (
 )
 VERIFIED = (
     "INSERT INTO brand_domain (brand_id, domain, token, status, claimed_at,"
-    " token_expires_at, verified_at, last_checked_at, last_result)"
+    " token_expires_at, verified_at, last_checked_at, last_result, last_found_at)"
     " VALUES (:brand, :domain, repeat('b', 26), 'verified', now(),"
-    " now() + interval '7 days', now(), now(), 'found') RETURNING id"
+    " now() + interval '7 days', now(), now(), 'found', now()) RETURNING id"
 )
 
 
@@ -95,9 +95,16 @@ def test_the_valid_rows_are_accepted(db, pending, verified):
         ("last_checked_at = now()", "ck_brand_domain_checked_with_a_result"),
         ("last_result = 'absent'", "ck_brand_domain_checked_with_a_result"),
         # Pending with a verification time.
-        ("verified_at = now()", "ck_brand_domain_verified_at_once_verified"),
+        (
+            "verified_at = now(), last_found_at = now()",
+            "ck_brand_domain_verified_at_once_verified",
+        ),
         # Verified without one.
         ("status = 'verified'", "ck_brand_domain_verified_at_once_verified"),
+        # Seen, and so verified, yet not.
+        ("last_found_at = now()", "ck_brand_domain_found_once_verified"),
+        # Silent, though never seen.
+        ("silent_since = now()", "ck_brand_domain_silent_since_seen"),
         ("consecutive_absent = -1", "ck_brand_domain_consecutive_absent_range"),
         ("consecutive_absent = 4", "ck_brand_domain_consecutive_absent_range"),
     ],
@@ -121,6 +128,15 @@ def test_a_pending_claim_breaking_a_rule_is_refused(db, pending, change, rule):
         (
             "status = 'lapsed', lapsed_at = verified_at - interval '1 minute'",
             "ck_brand_domain_lapsed_after_verified",
+        ),
+        ("last_found_at = NULL", "ck_brand_domain_found_once_verified"),
+        (
+            "last_found_at = verified_at - interval '1 second'",
+            "ck_brand_domain_found_since_verified",
+        ),
+        (
+            "silent_since = last_found_at - interval '1 second'",
+            "ck_brand_domain_silent_since_seen",
         ),
         # Back to pending would forget it was ever verified.
         ("status = 'pending'", "ck_brand_domain_verified_at_once_verified"),

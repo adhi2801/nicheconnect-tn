@@ -51,8 +51,9 @@ CALL_LIMIT_SECONDS = 15.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 TXT_TYPE = 16
 # DNS response codes: 0 is an answer, 3 is "no such name", which is an
-# answer too (the record is absent). Anything else is a failure to answer.
-NOERROR, NXDOMAIN = 0, 3
+# answer too (the record is absent). 2 is the domain's own servers failing.
+# Anything else is a failure to answer.
+NOERROR, SERVFAIL, NXDOMAIN = 0, 2, 3
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 # The bootstrap file changes rarely; a day is plenty.
 BOOTSTRAP_TTL_SECONDS = 24 * 60 * 60
@@ -79,6 +80,10 @@ def parse_doh_answer(body: Any) -> ResolverAnswer:
     status = body["Status"]
     if status == NXDOMAIN:
         return ResolverAnswer(values=(), authenticated=body.get("AD") is True)
+    if status == SERVFAIL:
+        # The resolver is well, and got nothing it could use from the domain's
+        # own servers: they are gone, or their DNSSEC is broken.
+        return ResolverAnswer(values=None, domain_silent=True)
     if status != NOERROR:
         return ResolverAnswer(values=None)
     records = body.get("Answer") or []

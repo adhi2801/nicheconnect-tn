@@ -49,6 +49,20 @@ def test_filler_words_around_a_name_never_hide_it(entry, before, after):
     assert resembles(" ".join([*before, entry.name, *after]), entry)
 
 
+@given(PROTECTED, FILLERS, FILLERS)
+def test_filler_words_glued_to_a_name_never_hide_it(entry, before, after):
+    glued = "".join([*before, entry.name.replace(" ", ""), *after])
+
+    assert resembles(glued, entry)
+
+
+@given(PROTECTED, st.sampled_from([" ", ".", "_", "-", " . "]), FILLERS)
+def test_spelling_a_name_out_never_hides_it(entry, between, after):
+    spelled = between.join(entry.name.replace(" ", ""))
+
+    assert resembles(" ".join([spelled, *after]), entry)
+
+
 @given(PROTECTED, st.sampled_from(["upper", "lower", "title", "swapcase"]))
 def test_case_never_hides_a_name(entry, case):
     assert resembles(getattr(entry.name, case)(), entry)
