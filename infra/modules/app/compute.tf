@@ -141,6 +141,9 @@ locals {
     # The rate report's agreed fees (item 84, D-200): off until the lawyer
     # answers and a founder amends D-078.
     { name = "RATE_REPORT_AGREED_FEES", value = tostring(var.rate_report_agreed_fees) },
+    # A brand's cancellations counted (item 163, D-272): off until the lawyer
+    # has read the words.
+    { name = "BRAND_CANCELLATIONS_COUNTED", value = tostring(var.brand_cancellations_counted) },
     # Error tracking (D-074): off while empty. The release is the image's git
     # commit, so each error names the build that produced it.
     { name = "SENTRY_DSN", value = var.sentry_dsn },

@@ -56,7 +56,7 @@ FIELD_LISTS: dict[str, tuple[str, ...]] = {
     "auth_session": export_service.SESSION_EXPORT_FIELDS,
     "campaign": campaigns_service.CAMPAIGN_EXPORT_FIELDS,
     "application": campaigns_service.APPLICATION_EXPORT_FIELDS,
-    "deal_memo": deal_memo_service.MEMO_EXPORT_FIELDS,
+    "deal_memo": deal_memo_service.CREATOR_MEMO_EXPORT_FIELDS,  # the brand's and one more
     "deliverable_proof": deal_memo_service.PROOF_EXPORT_FIELDS,
     "proof_file": deal_memo_service.PROOF_FILE_EXPORT_FIELDS,
     "proof_file_reading": deal_memo_service.PROOF_FILE_READING_EXPORT_FIELDS,

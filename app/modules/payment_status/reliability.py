@@ -54,21 +54,27 @@ paid. The brand handed over keeps its own record whole.
 deal can be for is one paisa, so three of them with friends read as three paid
 on time. No count or share changes, since each is true; `mostly_very_small`
 says what the record rests on.
+
+Beside these, and never mixed into them: how many deals the brand cancelled after
+the creator had started (`deal_memo.brand_cancellations`, D-272).
 """
 
 import statistics
 import uuid
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.clock import india_date
+from app.core.config import settings
 from app.modules.auth.models.brand import Brand
 from app.modules.auth.models.brand_team import BrandHandover
 from app.modules.campaigns.models import Application, Campaign
+from app.modules.deal_memo import brand_cancellations
+from app.modules.deal_memo.brand_cancellations import BrandCancellations
 from app.modules.deal_memo.models import DealMemo
 from app.modules.disputes import service as disputes
 from app.modules.payment_status import late_confirmation
@@ -158,6 +164,8 @@ class ReliabilityRecord:
     # Whether more than half the settled deals were for very little. One paid by
     # commission is never called small. None when fewer than three are not.
     mostly_very_small: bool | None
+    # None while the count is switched off, which is not "none cancelled".
+    cancellations: BrandCancellations | None = None
 
     @property
     def has_history(self) -> bool:
@@ -370,7 +378,8 @@ def for_brands(
 
     Five queries whatever the number of brands: every payment, those that
     follow a brand's owner from one they handed over, their live disputes, and
-    those confirmed long after the creator denied them, or said less came. Calling
+    those confirmed long after the creator denied them, or said less came; and
+    those of `brand_cancellations.for_brands`, once that count is on. Calling
     `for_brand` per row would be one query per brand, the N+1 that backend.md
     rules out. Each record is built by the same
     `build_record`, so a brand reads identically here and on its own.
@@ -405,9 +414,24 @@ def for_brands(
             fee_is_part.add(payment.id)
     disputed = disputes.open_on(db, set(creator_of), today).by_creator
     denied, no_day = late_confirmation.confirmed_late(db, set(creator_of))
+    cancellations = (
+        brand_cancellations.for_brands(db, brand_ids)
+        if settings.brand_cancellations_counted
+        else {}
+    )
     return {
-        brand_id: build_record(
-            payments, brand_id, today, disputed, creator_of, denied, no_day, fee_is_part
+        brand_id: replace(
+            build_record(
+                payments,
+                brand_id,
+                today,
+                disputed,
+                creator_of,
+                denied,
+                no_day,
+                fee_is_part,
+            ),
+            cancellations=cancellations.get(brand_id),
         )
         for brand_id, payments in by_brand.items()
     }

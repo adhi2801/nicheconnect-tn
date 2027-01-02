@@ -1113,3 +1113,18 @@ A brand with 5,062 payments among 105,000, 30,042 of them answered, in-process o
 | `GET .../payment` | 64.7 | 79.1 | 300 |
 | `GET /payments/mine`, 50 a page | 133.7 | 154.4 | 300 |
 | `GET /me/attention` (creator, one deal) | 60.8 | 96.1 | 300 |
+
+## A brand's cancellations beside how it pays (D-272, 2 January 2027)
+
+`GET /brands/{id}/reliability`, in-process on the development laptop, 20 requests after the first, two runs each way, on a copy with 105,000 payments. Budget 300 ms. The script was scratch, not kept. The count adds seven queries however many deals.
+
+| Brand | Count | p50 ms | p95 ms |
+|---|---|---|---|
+| 250 deals, 25 cancelled | off | 160.1, 166.7 | 207.4, 357.2 |
+| 250 deals, 25 cancelled | on | 185.9, 180.0 | 233.5, 232.9 |
+| 5,084 deals, 300 cancelled | off | 1,284.7, 1,278.3 | 1,502.3, 1,618.2 |
+| 5,084 deals, 300 cancelled | on | 1,461.0 | 1,667.0 |
+
+A brand of thousands of deals is over the budget with the count off as well. At 250 deals most of the time is not the database's work (its own timings were 0.1 and 1.8 ms) but sending hundreds of ids one by one; giving them as one list is the first thing to try, before any brand nears a thousand deals.
+
+In the tests' own small database, in-process: cancelling took 83.6 ms at p50 and 125.0 at p95 with the count off (40 requests), 85.5 and 147.3 with it on (20), against 500. The records of 20 brands, as a page of matches reads them, took 9.7 and 16.6 ms off, 37.0 and 55.3 on (40 each): the records alone, not that route.

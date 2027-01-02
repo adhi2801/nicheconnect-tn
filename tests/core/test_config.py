@@ -372,6 +372,14 @@ def test_agreed_fees_are_left_out_of_rate_reports_by_default(monkeypatch):
     assert load(rate_report_agreed_fees=True).rate_report_agreed_fees is True
 
 
+def test_a_brands_cancellations_are_not_counted_by_default(monkeypatch):
+    """Off until a lawyer has read the words (D-272)."""
+    monkeypatch.delenv("BRAND_CANCELLATIONS_COUNTED", raising=False)
+
+    assert load().brand_cancellations_counted is False
+    assert load(brand_cancellations_counted=True).brand_cancellations_counted is True
+
+
 # --- results read from proof (D-070) ---------------------------------------------------
 
 

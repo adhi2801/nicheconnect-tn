@@ -2423,7 +2423,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel the memo (brand)
-         * @description Ends the deal. Before any work is submitted this is recorded as `withdrawn_early`; afterwards as `cancelled_by_brand`, unless the brand approved nothing and could never open anything it was sent (D-255). While proof waits inside its review window the brand answers it first, approving it or asking for a fix (409 `proof_awaiting_answer`, D-147). After asking, or after we sent back a proof nobody could open, it leaves the creator 7 whole days to send the work again (409 `fix_awaited`, D-252).
+         * @description Ends the deal. Before any work is submitted this is recorded as `withdrawn_early`; afterwards as `cancelled_by_brand`, unless the brand approved nothing and could never open anything it was sent (D-255). While proof waits inside its review window the brand answers it first, approving it or asking for a fix (409 `proof_awaiting_answer`, D-147). After asking, or after we sent back a proof nobody could open, it leaves the creator 7 whole days to send the work again (409 `fix_awaited`, D-252). One that will be counted on the brand's record is asked about first (409 `cancellation_counts`, D-272): say so to the person in plain words, then send it again with `count_understood=true`.
          */
         post: operations["memo_cancel_api_v1_deal_memos__memo_id__cancel_post"];
         delete?: never;
@@ -5913,6 +5913,36 @@ export interface components {
             updated_at: string;
         };
         /**
+         * BrandCancellationsRead
+         * @description Deals the brand cancelled after the creator had started work (D-272).
+         *
+         *     What happened, never why. Say all of it together: "cancelled after work had
+         *     started: 2 of 15 deals, with 2 creators". It takes nothing from how the brand
+         *     pays. Left out: a deal cancelled before any work, one whose work was approved,
+         *     one where the creator sent nothing for more than 7 days after being asked for a
+         *     change or after we sent back a file nobody could open, one the creator had left undelivered, and one whose creator could not
+         *     have sent anything.
+         */
+        BrandCancellationsRead: {
+            /**
+             * Barter Deals Cancelled
+             * @description Barter, shown apart and in none of the other three (D-026)
+             */
+            barter_deals_cancelled: number;
+            /** Deals Cancelled */
+            deals_cancelled: number;
+            /**
+             * Deals Started
+             * @description Every deal whose creator had started work, however it ended
+             */
+            deals_started: number;
+            /**
+             * Distinct Creators
+             * @description How many different creators the cancelled deals were with
+             */
+            distinct_creators: number;
+        };
+        /**
          * BrandCheckRead
          * @description What a creator reads about the brand before agreeing.
          */
@@ -6209,6 +6239,8 @@ export interface components {
             brand_id: string;
             /** @description Set when the brand's name looks like another brand's whose domain it has not verified, or mixes look-alike letters (item 75). Show it beside the brand's name; null when there is nothing to say */
             brand_name_flag?: components["schemas"]["BrandNameFlagRead"] | null;
+            /** @description Deals cancelled after work had started, always reported, whatever `status` says. Null while this is switched off: show nothing then, never that there were none */
+            cancellations?: components["schemas"]["BrandCancellationsRead"] | null;
             /** Currently Overdue */
             currently_overdue: number;
             /** Deals Completed */
@@ -7334,7 +7366,7 @@ export interface components {
             deals_delivered: number;
             /**
              * Deals Not Delivered
-             * @description Cancelled by the creator after work had started, or nothing delivered 14 days after the date it was due by (the agreed date, moved by the brand's time on drafts shown in time; the 14 days grow by its time on late drafts, D-140)
+             * @description Cancelled by the creator after work had started, or nothing delivered 14 days after the date it was due by (the agreed date, moved by the brand's time on drafts shown in time; the 14 days grow by its time on late drafts, D-140). Once D-272 is switched on, the 14 days never end sooner than 14 after the brand last asked for a change, and such a deal stays here until work is approved: cancelling it, or sending late work that is not approved yet, does not take it off
              */
             deals_not_delivered: number;
             /**
@@ -27124,7 +27156,10 @@ export interface operations {
     };
     memo_cancel_api_v1_deal_memos__memo_id__cancel_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The person was told this cancellation will be counted */
+                count_understood?: boolean;
+            };
             header?: {
                 /** @description The brand to act for, for someone in more than one (D-148). Leave it out to act for your own brand, or your only one. */
                 "Brand-Id"?: string | null;
@@ -27187,7 +27222,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description The memo is not in a state where that is allowed. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
+            /** @description The memo is not in a state where that is allowed, or the brand has not said it knows the cancellation counts. Or: A request with the same Idempotency-Key is still being processed; wait a moment and retry */
             409: {
                 headers: {
                     [name: string]: unknown;

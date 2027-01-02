@@ -336,6 +336,11 @@ class Settings(BaseSettings):
     # which says no public figure is built from a deal. A report keeps what
     # was true when it was built, so switching this on changes no past report.
     rate_report_agreed_fees: bool = False
+    # A brand's cancellations after work had started, counted beside how it pays,
+    # and a deal the creator had left undelivered staying so when it is cancelled
+    # (item 163, D-272). Off until a lawyer has read the words both are shown in:
+    # legal.md section 3.12, what we say about people.
+    brand_cancellations_counted: bool = False
     # Connected Instagram and YouTube accounts (item 29, D-134): numbers read
     # from the platform with the creator's consent. Off until Meta App Review
     # and Google's verification approve the apps, and the connect notice's

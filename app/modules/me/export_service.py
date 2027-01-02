@@ -222,7 +222,9 @@ ABOUT_YOU_NOT_EXPORTED: dict[str, str] = {
     "deal_memo": (
         "Whether a brand is drafting a deal memo for a creator and has not sent "
         "it. It is the brand's own until it is sent. This line is in everyone's "
-        "file. Every memo you wrote or were sent is in this file."
+        "file. Every memo you wrote or were sent is in this file. Whether a "
+        "creator's account was suspended when a brand cancelled is only in that "
+        "creator's own file."
     ),
     "deal_feedback": (
         "Feedback the other side of a deal gave about you, until both have given "

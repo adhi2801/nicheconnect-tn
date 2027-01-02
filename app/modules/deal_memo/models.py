@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     ColumnElement,
     Date,
@@ -79,6 +80,11 @@ class DealMemo(Base):
         CheckConstraint(
             "(status = 'cancelled') = (cancellation_kind IS NOT NULL)",
             name="cancellation_kind_matches_status",
+        ),
+        CheckConstraint(
+            "NOT cancelled_while_suspended OR (cancellation_kind IS NOT NULL"
+            " AND cancellation_kind = 'cancelled_by_brand')",
+            name="suspended_only_if_brand_cancelled",
         ),
         CheckConstraint(f"currency = '{CURRENCY}'", name="currency_allowed"),
         # Barter memos carry no fee; a fee, when present, is real money.
@@ -212,6 +218,11 @@ class DealMemo(Base):
         DateTime(timezone=True), nullable=True
     )
     cancellation_kind: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # The creator was suspended when the brand cancelled, so it does not count
+    # against the brand (D-272). Kept, as lifting a suspension forgets its date.
+    cancelled_while_suspended: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     # When the creator declined. NULL on any other memo, and on memos declined
     # before 12 October 2026, when it was first kept (item 24).
     declined_at: Mapped[datetime | None] = mapped_column(

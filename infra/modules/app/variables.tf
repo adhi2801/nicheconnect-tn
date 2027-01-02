@@ -164,6 +164,12 @@ variable "rate_report_agreed_fees" {
   description = "The quarterly rate report's agreed-fee section (item 84, D-200): true only once the lawyer answers and a founder amends D-078."
 }
 
+variable "brand_cancellations_counted" {
+  type        = bool
+  default     = false
+  description = "A brand's cancellations after work had started, counted beside how it pays (item 163, D-272): true only once the lawyer has read the words."
+}
+
 variable "proof_reader_model" {
   type        = string
   default     = "claude-opus-5-5"

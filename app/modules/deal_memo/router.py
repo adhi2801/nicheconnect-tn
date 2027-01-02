@@ -280,20 +280,57 @@ send_memo = _brand_move(
         "(D-038). Barter memos may leave it empty."
     ),
 )
-cancel_memo_as_brand = _brand_move(
-    "cancel",
-    "cancelled",
-    "Cancel the memo (brand)",
-    (
+
+
+@router.post(
+    "/{memo_id}/cancel",
+    response_model=MemoRead,
+    summary="Cancel the memo (brand)",
+    description=(
         "Ends the deal. Before any work is submitted this is recorded as "
         "`withdrawn_early`; afterwards as `cancelled_by_brand`, unless the brand "
         "approved nothing and could never open anything it was sent (D-255). "
         "While proof waits inside its review window the brand answers it first, "
         "approving it or asking for a fix (409 `proof_awaiting_answer`, D-147). "
         "After asking, or after we sent back a proof nobody could open, it leaves "
-        "the creator 7 whole days to send the work again (409 `fix_awaited`, D-252)."
+        "the creator 7 whole days to send the work again (409 `fix_awaited`, D-252). "
+        "One that will be counted on the brand's record is asked about first (409 "
+        "`cancellation_counts`, D-272): say so to the person in plain words, then "
+        "send it again with `count_understood=true`."
     ),
+    name="memo_cancel",
+    responses={
+        **_COMMON_ERRORS,
+        404: problem_doc("No such memo, or it is not yours"),
+        409: problem_doc(
+            "The memo is not in a state where that is allowed, or the brand has not "
+            "said it knows the cancellation counts"
+        ),
+    },
 )
+@rate_limit(MOVE_LIMIT)
+def memo_cancel(
+    request: Request,
+    memo: BrandMemo,
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+    count_understood: Annotated[
+        bool,
+        Query(description="The person was told this cancellation will be counted"),
+    ] = False,
+) -> MemoRead:
+    """End the deal, as the brand."""
+    return _read(
+        db,
+        service.change_status(
+            db,
+            memo,
+            "cancelled",
+            now,
+            actor="brand",
+            count_understood=count_understood,
+        ),
+    )
 
 
 def _creator_move(

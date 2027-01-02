@@ -34,7 +34,7 @@ Two rules on top of proof's clock (D-025, `review_clock`), Adhi's choices of
   its waiting stops at the cancellation.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import date, datetime, time, timedelta
 
 from app.core.clock import IST, india_date
@@ -161,15 +161,32 @@ def _held(
 ) -> tuple[set[date], set[date], set[object]]:
     """The dates the brand held drafts shown in time, those it held late ones, and the in-time ids.
 
-    Drafts are taken in the order shown, whatever order they were read in.
-    One is in time if shown on or before the due date as the drafts before it
-    moved it. Its dates run from the day it was shown to the day it was
-    answered, both included (today while it waits), never past the day of a
-    cancellation; each date counts once however many rounds it held.
+    Each date counts once however many rounds it held.
     """
     in_time: set[date] = set()
     late: set[date] = set()
     ids: set[object] = set()
+    for draft, days, was_in_time in held_steps(memo, drafts, now):
+        if was_in_time:
+            in_time |= days
+            ids.add(draft.id)
+        else:
+            late |= days  # shown late: the brand's time cannot wash that out
+    return in_time, late, ids
+
+
+def held_steps(
+    memo: DealMemo, drafts: Sequence[ContentDraft], now: datetime
+) -> Iterator[tuple[ContentDraft, set[date], bool]]:
+    """Each draft, the dates the brand held it, and whether it was shown in time.
+
+    Drafts are taken in the order shown, whatever order they were read in.
+    One is in time if shown on or before the due date as the drafts before it
+    moved it. Its dates run from the day it was shown to the day it was
+    answered, both included (today while it waits), never past the day of a
+    cancellation.
+    """
+    in_time: set[date] = set()
     for draft in sorted(drafts, key=lambda d: (d.created_at, d.id)):
         shown = india_date(draft.created_at)
         end = answered_at(memo, draft, drafts, now)
@@ -186,14 +203,12 @@ def _held(
             shown + timedelta(days=offset)
             for offset in range(max(0, (answer_day - shown).days) + 1)
         }
-        if memo.content_due_on is not None and shown > memo.content_due_on + timedelta(
-            days=len(in_time)
-        ):
-            late |= days  # shown late: the brand's time cannot wash that out
-        else:
+        was_in_time = memo.content_due_on is None or (
+            shown <= memo.content_due_on + timedelta(days=len(in_time))
+        )
+        if was_in_time:
             in_time |= days
-            ids.add(draft.id)
-    return in_time, late, ids
+        yield draft, days, was_in_time
 
 
 def delivery_due_on(

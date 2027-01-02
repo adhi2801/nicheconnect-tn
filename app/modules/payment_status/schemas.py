@@ -1,6 +1,7 @@
 """Request and response shapes for payment records."""
 
 import uuid
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -371,6 +372,29 @@ ReliabilityStatus = Literal["new_brand_no_history_yet", "has_payment_history"]
 ensure_same_values("ReliabilityStatus", ReliabilityStatus, (NO_HISTORY_YET, HAS_HISTORY))
 
 
+class BrandCancellationsRead(BaseModel):
+    """Deals the brand cancelled after the creator had started work (D-272).
+
+    What happened, never why. Say all of it together: "cancelled after work had
+    started: 2 of 15 deals, with 2 creators". It takes nothing from how the brand
+    pays. Left out: a deal cancelled before any work, one whose work was approved,
+    one where the creator sent nothing for more than 7 days after being asked for a
+    change or after we sent back a file nobody could open, one the creator had left undelivered, and one whose creator could not
+    have sent anything.
+    """
+
+    deals_cancelled: int
+    deals_started: int = Field(
+        description="Every deal whose creator had started work, however it ended"
+    )
+    distinct_creators: int = Field(
+        description="How many different creators the cancelled deals were with"
+    )
+    barter_deals_cancelled: int = Field(
+        description="Barter, shown apart and in none of the other three (D-026)"
+    )
+
+
 class BrandReliabilityRead(BaseModel):
     """How a brand pays, from what happened rather than from opinions.
 
@@ -457,6 +481,14 @@ class BrandReliabilityRead(BaseModel):
             "we hold only its fixed part. Null below three completed deals of other kinds (D-268)"
         )
     )
+    cancellations: BrandCancellationsRead | None = Field(
+        default=None,
+        description=(
+            "Deals cancelled after work had started, always reported, whatever "
+            "`status` says. Null while this is switched off: show nothing then, never "
+            "that there were none"
+        ),
+    )
     verified_domain: VerifiedDomainRead | None = Field(
         default=None,
         description=(
@@ -495,6 +527,9 @@ def to_reliability_read(
         median_days_to_pay=record.median_days_to_pay,
         distinct_creators=record.distinct_creators,
         mostly_very_small=record.mostly_very_small,
+        cancellations=None
+        if record.cancellations is None
+        else BrandCancellationsRead(**asdict(record.cancellations)),
         verified_domain=None if domain is None else to_verified_domain_read(domain),
         brand_name_flag=None if name_flag is None else to_brand_name_flag_read(name_flag),
     )

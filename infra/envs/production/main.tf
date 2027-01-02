@@ -66,6 +66,11 @@ variable "rate_report_agreed_fees" {
   default = false
 }
 
+variable "brand_cancellations_counted" {
+  type    = bool
+  default = false
+}
+
 variable "sentry_dsn" {
   type        = string
   description = "Required: where errors and the restore test's alerts go (D-206 decision B)."
@@ -129,6 +134,7 @@ module "app" {
   msg91_whatsapp_number        = var.msg91_whatsapp_number
   proof_reading_enabled        = var.proof_reading_enabled
   rate_report_agreed_fees      = var.rate_report_agreed_fees
+  brand_cancellations_counted  = var.brand_cancellations_counted
   sentry_dsn                   = var.sentry_dsn
   upi_notice_version           = var.upi_notice_version
   web_push_contact             = var.web_push_contact

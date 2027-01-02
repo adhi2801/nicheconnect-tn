@@ -150,6 +150,18 @@ def may_ask_for_changes(
     )
 
 
+def worth_judging(history: Sequence[DeliverableProof]) -> list[DeliverableProof]:
+    """Every submission the brand could open or asked about, oldest first."""
+    return _seen(sorted(history, key=lambda proof: (proof.created_at, proof.id)))
+
+
+def fix_asked_on(history: Sequence[DeliverableProof]) -> date | None:
+    """The day work was last asked for again, if nothing has come since: by the
+    brand, or by us where all there ever was could not be opened."""
+    until = fix_awaited_until(history)
+    return None if until is None else until - timedelta(days=FIX_DAYS)
+
+
 def fix_awaited_until(history: Sequence[DeliverableProof]) -> date | None:
     """The last day the brand must leave the creator to send a proof it can
     judge, or None when nothing is awaited.

@@ -396,7 +396,10 @@ class CreatorDeliveryRead(BaseModel):
             "Cancelled by the creator after work had started, or nothing "
             "delivered 14 days after the date it was due by (the agreed date, "
             "moved by the brand's time on drafts shown in time; the 14 days grow "
-            "by its time on late drafts, D-140)"
+            "by its time on late drafts, D-140). Once D-272 is switched on, the 14 "
+            "days never end sooner than 14 after the brand last asked for a change, "
+            "and such a deal stays here until work is approved: cancelling it, or "
+            "sending late work that is not approved yet, does not take it off"
         )
     )
     currently_overdue: int = Field(

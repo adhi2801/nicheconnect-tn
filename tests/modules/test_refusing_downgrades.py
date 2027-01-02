@@ -24,6 +24,7 @@ import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.admin.models.report import Report
@@ -89,6 +90,7 @@ REFUSING = {
     "5e9c1a7d30b4": "answers about less than agreed arriving, and their entries",
     "35180212908a": "direct offers, their hidden campaigns and applications, sealed entries",
     "b3f8a1c6d290": "brands' answers to payments that never came, and both came",
+    "e7b2d9c4a610": "deals a brand cancelled while the creator was suspended",
 }
 
 
@@ -1217,3 +1219,33 @@ def test_two_kinds_of_open_report_about_one_item(db):
     db.flush()
 
     assert "1 item(s) have two open reports by one person" in refusal(db, "a7d2c95e1b48")
+
+
+def test_a_deal_cancelled_while_its_creator_was_suspended(client, db, clock):
+    before = count(db, "SELECT count(*) FROM deal_memo WHERE cancelled_while_suspended")
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    db.execute(
+        text(
+            "UPDATE deal_memo SET status = 'cancelled', cancelled_at = now(),"
+            " cancellation_kind = 'cancelled_by_brand', cancelled_while_suspended = true"
+            " WHERE id = :id"
+        ),
+        {"id": memo_id},
+    )
+
+    assert f"{before + 1} deal(s) were cancelled while" in refusal(db, "e7b2d9c4a610")
+
+
+@pytest.mark.parametrize("ended", ["NULL", "'withdrawn_early'", "'cancelled_by_creator'"])
+def test_only_a_brands_cancellation_can_say_so(client, db, clock, ended):
+    memo_id = accepted_memo(client, brand_user(db, clock), creator_user(db, clock))
+    status = "accepted" if ended == "NULL" else "cancelled"
+
+    with pytest.raises(IntegrityError, match="suspended_only_if_brand_cancelled"):
+        db.execute(
+            text(
+                f"UPDATE deal_memo SET status = '{status}', cancellation_kind = {ended},"  # noqa: S608
+                " cancelled_while_suspended = true WHERE id = :id"
+            ),
+            {"id": memo_id},
+        )

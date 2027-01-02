@@ -14,6 +14,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
+from app.core.config import settings
 from app.core.export import (
     MAX_ROWS_PER_SECTION,
     ExportedSection,
@@ -28,7 +29,7 @@ from app.modules.auth.models.creator import Creator
 from app.modules.campaigns import offer_service as offers
 from app.modules.campaigns.deliverable_models import CampaignDeliverable
 from app.modules.campaigns.models import Application, Campaign
-from app.modules.deal_memo import proof_rules
+from app.modules.deal_memo import brand_cancellations, proof_rules
 from app.modules.deal_memo import record_service as record
 from app.modules.deal_memo.deal_seal import deal_began_since
 from app.modules.deal_memo.deliverable_models import MemoDeliverable
@@ -36,6 +37,7 @@ from app.modules.deal_memo.draft_models import ContentDraft
 from app.modules.deal_memo.exceptions import (
     ApplicationNotAccepted,
     BarterMemoHasNoFee,
+    CancellationCounts,
     CreatorLeft,
     DraftReviewNeedsNewTerms,
     DueDateHasPassed,
@@ -108,6 +110,9 @@ MEMO_EXPORT_FIELDS = allow(
     "created_at",
     "updated_at",
 )
+
+# In the creator's own file only: it says something about them, not the brand.
+CREATOR_MEMO_EXPORT_FIELDS = (*MEMO_EXPORT_FIELDS, *allow("cancelled_while_suspended"))
 
 DELIVERABLE_EXPORT_FIELDS = allow(
     "id",
@@ -381,6 +386,7 @@ NOT_REPEATED: dict[str, str] = {
     "work_started_at": "no work yet",
     "cancelled_at": "not cancelled",
     "cancellation_kind": "not cancelled",
+    "cancelled_while_suspended": "not cancelled",
     "declined_at": "not declined",
     "change_request_message": "the old deal's request, already answered",
     "terms_version": "the new memo's own, the current version (D-127)",
@@ -610,6 +616,18 @@ def _work_counts(db: Session, memo: DealMemo, actor: str) -> bool:
     return proof_rules.any_work(proofs)
 
 
+def _creator_suspended(db: Session, memo: DealMemo) -> bool:
+    """Whether the creator is locked out now, and so cannot send anything."""
+    return bool(
+        db.scalar(
+            select(Account.suspended_at.is_not(None))
+            .join(Creator, Creator.account_id == Account.id)
+            .join(Application, Application.creator_id == Creator.id)
+            .where(Application.id == memo.application_id)
+        )
+    )
+
+
 def change_status(
     db: Session,
     memo: DealMemo,
@@ -619,8 +637,12 @@ def change_status(
     actor: str,
     cancellation_kind: str | None = None,
     message: str | None = None,
+    count_understood: bool = False,
 ) -> DealMemo:
     """Move a memo on, as `actor` ("brand" or "creator").
+
+    `count_understood`: the brand knows this cancellation will be counted
+    (D-272); until it says so, one that will be is asked about.
 
     Raises MemoStatusConflict when that side may not make that move from here.
     """
@@ -657,13 +679,30 @@ def change_status(
     elif new_status == "declined":
         memo.declined_at = now  # the deal pass dates every step (item 24)
     elif new_status == "cancelled":
-        memo.cancelled_at = now
-        memo.cancellation_kind = cancellation_kind or (
+        kind = cancellation_kind or (
             # Before any work was submitted a cancellation costs nothing (D-026).
             f"cancelled_by_{actor}"
             if _work_counts(db, memo, actor)
             else "withdrawn_early"
         )
+        # Kept whether or not the count is switched on: it cannot be read later.
+        locked_out = (
+            kind == brand_cancellations.CANCELLED_BY_BRAND
+            and _creator_suspended(db, memo)
+        )
+        # Asked before anything is written: a refusal leaves the deal as it was.
+        if (
+            settings.brand_cancellations_counted
+            and not count_understood
+            and kind == brand_cancellations.CANCELLED_BY_BRAND
+            and not locked_out
+            and brand_cancellations.of_memo(db, memo, now)
+        ):
+            db.rollback()
+            raise CancellationCounts()
+        memo.cancelled_at = now
+        memo.cancellation_kind = kind
+        memo.cancelled_while_suspended = locked_out
 
     memo.status = new_status
     memo.updated_at = now
@@ -813,6 +852,8 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
     copy. The query reaches the memo from whichever side this account is on.
     """
     memos = memos_for_account(db, account_id, limit=MAX_ROWS_PER_SECTION + 1)
+    account = db.get(Account, account_id)
+    is_creator = account is not None and account.role == "creator"
 
     memo_ids = {memo.id for memo in memos}
     proofs: list[DeliverableProof] = []
@@ -869,7 +910,7 @@ def export_for_account(db: Session, account_id: uuid.UUID) -> list[ExportedSecti
                 "the memo ended. Money is recorded, never held by us."
             ),
             objects=memos,
-            fields=MEMO_EXPORT_FIELDS,
+            fields=CREATOR_MEMO_EXPORT_FIELDS if is_creator else MEMO_EXPORT_FIELDS,
         ),
         build_section(
             "memo_deliverables",

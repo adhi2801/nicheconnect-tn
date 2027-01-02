@@ -11,13 +11,16 @@ rules, for the same reasons (D-038):
    it. On a deal with a draft review that date is the agreed one moved by
    the brand's time on drafts shown in time, and the 14 days grow by the
    brand's time on late ones, since proof waits for the brand's answer
-   (`draft_rules`, item 27).
+   (`draft_rules`, item 27). Once D-272 is switched on, the 14 days also never
+   end sooner than 14 after the brand's last request, and only approved work
+   takes the deal off again (`time_to_deliver`).
 2. **"New" must not be a hiding place.** `currently_overdue` is reported
    always, below the three-deal floor as well as above it.
 3. **Nothing is smoothed.** The counts travel with the figures, and below
    three completed deals the figures are withheld rather than dressed up.
 
-Only what the creator did is counted. A cancellation by the brand, one
+Only what the creator did is counted. A cancellation by the brand (unless, once
+D-272 is switched on, the creator had already left the deal undelivered), one
 recorded as `withdrawn_early` (D-026, D-255), and the brand asking for
 changes are not the creator's failures and are left out. Barter is never scored (D-026): its outcomes are shown as their own
 counts, so a free-product trial that fell through is not weighed like a
@@ -45,6 +48,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.clock import india_date
+from app.core.config import settings
 from app.modules.auth.models.creator import Creator
 from app.modules.campaigns.models import DIRECT_CAMPAIGN_TYPE, Application, Campaign
 from app.modules.deal_memo.draft_models import ContentDraft
@@ -55,14 +59,18 @@ from app.modules.deal_memo.draft_rules import (
 )
 from app.modules.deal_memo.models import DealMemo
 from app.modules.deal_memo.proof_models import DeliverableProof
-from app.modules.deal_memo.proof_rules import answer_deadline, first_sent_at
+from app.modules.deal_memo.proof_rules import (
+    answer_deadline,
+    first_sent_at,
+)
+from app.modules.deal_memo.time_to_deliver import (
+    NOT_DELIVERED_AFTER_DUE_DAYS,
+    time_to_deliver,
+)
 from app.modules.safety.blocks import not_blocked
 
 # Below this, the figures are withheld (the same floor as D-027).
 MIN_DEALS_FOR_HISTORY = 3
-# How long past the agreed date before silence counts as not delivering.
-# The same 14 days a brand gets before a late payment becomes unpaid (D-027).
-NOT_DELIVERED_AFTER_DUE_DAYS = 14
 
 NO_HISTORY_YET = "new_creator_no_history_yet"
 HAS_HISTORY = "has_delivery_history"
@@ -76,7 +84,8 @@ class Outcome(StrEnum):
     # Past the agreed date with nothing delivered, but inside the 14 days.
     OVERDUE = "overdue"
     IN_PROGRESS = "in_progress"
-    # Not the creator's doing: withdrawn before work, or cancelled by the brand.
+    # Not the creator's doing: withdrawn before work, or cancelled by the brand
+    # before the creator had left it undelivered (D-272).
     NOT_COUNTED = "not_counted"
 
 
@@ -139,8 +148,15 @@ def classify(
     proofs: list[DeliverableProof],
     now: datetime,
     drafts: Sequence[ContentDraft] = (),
+    *,
+    cancelling_hides_nothing: bool = False,
 ) -> Outcome:
     """Where this accepted deal stands for the creator, as of `now`.
+
+    `cancelling_hides_nothing`: a deal already left undelivered when it was
+    cancelled stays so, whoever cancelled it; and the 14 days never end sooner
+    than 14 after the brand last asked for a change; once they have, only
+    approved work takes it off (D-272).
 
     On a deal with a draft review, the due date moves by every calendar day
     the brand held a draft shown in time, its answer day included
@@ -149,22 +165,56 @@ def classify(
     if memo.status == "cancelled":
         if memo.cancellation_kind == "cancelled_by_creator":
             return Outcome.NOT_DELIVERED
+        if (
+            cancelling_hides_nothing
+            and memo.cancelled_at is not None
+            and left_undelivered(memo, proofs, drafts, memo.cancelled_at)
+        ):
+            return Outcome.NOT_DELIVERED
         return Outcome.NOT_COUNTED
+    return _standing(memo, proofs, drafts, now, wait_for_fix=cancelling_hides_nothing)
 
+
+def left_undelivered(
+    memo: DealMemo,
+    proofs: list[DeliverableProof],
+    drafts: Sequence[ContentDraft],
+    at: datetime,
+) -> bool:
+    """Whether, at that moment, the creator had let the deal go undelivered."""
+    standing = _standing(memo, proofs, drafts, at, wait_for_fix=True)
+    return standing is Outcome.NOT_DELIVERED
+
+
+def _standing(
+    memo: DealMemo,
+    proofs: list[DeliverableProof],
+    drafts: Sequence[ContentDraft],
+    now: datetime,
+    *,
+    wait_for_fix: bool,
+) -> Outcome:
+    """Where the work stands, whatever became of the deal since."""
     if any(is_approved(memo, proof, proofs, now) for proof in proofs):
         return Outcome.DELIVERED
+    today = india_date(now)
+    time = time_to_deliver(memo, proofs, drafts, now) if wait_for_fix else None
+    if time is not None and time.had_run_out:
+        # Late work does not undo it, nor does a brand kind enough to answer:
+        # only approved work does (D-272).
+        return Outcome.NOT_DELIVERED
     if any(proof.status == "submitted" for proof in proofs):
         # Waiting on the brand's review, not on the creator.
         return Outcome.IN_PROGRESS
 
-    today = india_date(now)
     due_on, held_late = due_and_late_days(memo, drafts, now)
     if due_on is None or today <= due_on:
         return Outcome.IN_PROGRESS
     # The brand's days on a late draft wait for proof too: they extend the
     # limit, never the date (Adhi's choice, the sixth review of item 27).
     limit = NOT_DELIVERED_AFTER_DUE_DAYS + held_late
-    if today >= due_on + timedelta(days=limit):
+    ends_on = due_on + timedelta(days=limit) if time is None else time.ends_on
+    if today >= ends_on:
         return Outcome.NOT_DELIVERED
     return Outcome.OVERDUE
 
@@ -205,6 +255,8 @@ def build_record(
     now: datetime,
     brand_of: dict[uuid.UUID, uuid.UUID],
     drafts_by_memo: dict[uuid.UUID, list[ContentDraft]] | None = None,
+    *,
+    cancelling_hides_nothing: bool = False,
 ) -> DeliveryRecord:
     """Work the record out from rows. Pure, so it is easy to trust.
 
@@ -221,7 +273,13 @@ def build_record(
     drafts_of = drafts_by_memo or {}
     for memo, campaign_type in deals:
         proofs = proofs_by_memo.get(memo.id, [])
-        outcome = classify(memo, proofs, now, drafts_of.get(memo.id, ()))
+        outcome = classify(
+            memo,
+            proofs,
+            now,
+            drafts_of.get(memo.id, ()),
+            cancelling_hides_nothing=cancelling_hides_nothing,
+        )
         if campaign_type == "barter":
             if outcome is Outcome.DELIVERED:
                 barter_delivered += 1
@@ -367,6 +425,7 @@ def for_creators(
             now,
             brand_of,
             drafts_by_memo,
+            cancelling_hides_nothing=settings.brand_cancellations_counted,
         )
         for creator_id in creator_ids
     }

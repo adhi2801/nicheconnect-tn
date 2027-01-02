@@ -57,6 +57,16 @@ class FixAwaited(DomainError):
     title = "Give the creator time to send the work again"
 
 
+class CancellationCounts(DomainError):
+    # Asked, never refused for good: nobody is marked without being told first.
+    status_code = HTTPStatus.CONFLICT
+    code = "cancellation_counts"
+    title = (
+        "The creator has started work, so cancelling will be counted on your brand's "
+        "record. To cancel all the same, send it again with `count_understood`"
+    )
+
+
 class MemoNotEditable(DomainError):
     status_code = HTTPStatus.CONFLICT
     code = "memo_not_editable"
